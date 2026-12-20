@@ -25,14 +25,15 @@ Fonti principali: Android Authority (sondaggi e articoli 2025-2026), 9to5Google,
 | Backup e condivisione del layout | ✅ |
 | Cassetto organizzato | ✅ (sezioni) |
 | Ricerca profonda (impostazioni, contatti, calcoli) | ✅ |
-| Griglia | ⚠️ solo 4 o 5 colonne |
+| Griglia | ✅ 3-6 colonne, fino a 9 righe, cassetto separato |
 | Cartelle grandi | ✅ (2×2, le app si aprono dalla home) |
 | Barra di ricerca in basso, nascondibile | ✅ (dalla Fase 1) |
 | At a Glance più potente | ✅ data e meteo, poi musica, evento, sveglia o ricarica (Fase 1) |
 
-## Stato della Fase 1 (20 dicembre 2026)
-- Fatti: At a Glance senza scheda, barra di ricerca in basso, cassetto come un Pixel, valori predefiniti, menu della home vicino al dito.
-- Da fare: menu delle app con le scorciatoie in alto, animazioni di Material 3 Expressive.
+## Stato (20 dicembre 2026)
+- Fase 1 fatta: At a Glance senza scheda, barra di ricerca in basso, cassetto come un Pixel, valori predefiniti, menu della home vicino al dito, pulsanti rapidi nel menu delle app (le scorciatoie erano già in cima), tempi e curve di Material 3.
+- Fase 2 fatta: griglia da 3 a 6 colonne e fino a 9 righe, colonne del cassetto separate, forme delle icone di Android 16 con anteprima. Erano già presenti: cartelle grandi, widget di sistema raggruppati per app con anteprime, dock personalizzabile.
+- Prossima: Fase 3.
 
 ## Piano
 

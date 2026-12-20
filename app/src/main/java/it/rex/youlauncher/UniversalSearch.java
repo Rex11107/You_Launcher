@@ -419,7 +419,7 @@ class UniversalSearch extends ScrollView {
     private void appsSection(List<HomeActivity.AppEntry> apps, String title) {
         if (apps.isEmpty()) return;
         header(title);
-        int cols = TileGrid.COLS;
+        int cols = AppSections.cols();
         LinearLayout row = null;
         int s = px(54 * AppTile.SCALE);
         for (int i = 0; i < apps.size(); i++) {

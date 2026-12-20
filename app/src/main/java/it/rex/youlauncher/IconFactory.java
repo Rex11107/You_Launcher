@@ -36,7 +36,11 @@ final class IconFactory {
     /** Icone a colori: un po' più piccole della piastrella, perché un colore pieno pesa più di un simbolo. */
     private static final float COLOR_SIZE = 0.80f;
 
-    /** Forma delle icone: 0 cerchio, 1 squircle, 2 quadrato arrotondato, 3 quadrato. */
+    /**
+     * Forma delle icone: 0 cerchio, 1 squircle, 2 quadrato arrotondato, 3 quadrato, e le forme di Android 16:
+     * 4 arco, 5 biscotto a 4 lati, 6 biscotto a 7 lati, 7 trifoglio.
+     */
+    static final int SHAPES = 8;
     static int shape = 0;
 
     static android.graphics.Path shapePath(float size, float inset) {
@@ -58,10 +62,41 @@ final class IconFactory {
                 break;
             }
             case 2: path.addRoundRect(l, l, r, r, size * 0.24f, size * 0.24f, android.graphics.Path.Direction.CW); break;
+            case 4: {
+                // arco: semicerchio in alto, angoli appena arrotondati in basso
+                float rad = (r - l) / 2f, c = size * 0.16f;
+                path.moveTo(l, l + rad);
+                path.arcTo(new RectF(l, l, r, r), 180, 180, false);
+                path.lineTo(r, r - c);
+                path.quadTo(r, r, r - c, r);
+                path.lineTo(l + c, r);
+                path.quadTo(l, r, l, r - c);
+                path.close();
+                break;
+            }
+            case 5: polar(path, size, inset, 4, 0.075f); break;
+            case 6: polar(path, size, inset, 7, 0.06f); break;
+            case 7: polar(path, size, inset, 4, 0.2f); break;
             case 3: path.addRoundRect(l, l, r, r, size * 0.06f, size * 0.06f, android.graphics.Path.Direction.CW); break;
             default: path.addCircle(size / 2f, size / 2f, size / 2f - inset, android.graphics.Path.Direction.CW);
         }
         return path;
+    }
+
+    /** Forma a "biscotto" o a trifoglio: un cerchio con n lobi morbidi, profondi quanto depth (0..1). */
+    private static void polar(android.graphics.Path path, float size, float inset, int n, float depth) {
+        float cx = size / 2f, max = size / 2f - inset;
+        float base = max / (1f + depth);
+        int steps = 180;
+        for (int i = 0; i <= steps; i++) {
+            double t = Math.PI * 2 * i / steps;
+            // i lobi puntano in alto, come nelle forme di Android
+            float rr = base * (1f + depth * (float) Math.cos(n * (t + Math.PI / 2)));
+            float x = cx + (float) Math.cos(t) * rr, y = cx + (float) Math.sin(t) * rr;
+            if (i == 0) path.moveTo(x, y);
+            else path.lineTo(x, y);
+        }
+        path.close();
     }
 
     /** Immagine scelta dall'utente come icona: ritagliata al centro dentro la forma. */

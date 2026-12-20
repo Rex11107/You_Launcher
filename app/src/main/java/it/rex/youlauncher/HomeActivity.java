@@ -233,9 +233,10 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         cfgWidth = cfg.screenWidthDp;
         prefs = getSharedPreferences("dot", MODE_PRIVATE);
         ensureLayout();
-        TileGrid.COLS = prefs.getInt("cols", 4) == 5 ? 5 : 4;
+        TileGrid.COLS = Math.max(3, Math.min(6, prefs.getInt("cols", 4)));
+        AppSections.COLS = Math.max(0, Math.min(7, prefs.getInt("drawerCols", 0)));
         TileGrid.ROWS = Math.max(0, Math.min(9, prefs.getInt("rows", 0)));
-        IconFactory.shape = Math.max(0, Math.min(3, prefs.getInt("iconShape", 0)));
+        IconFactory.shape = Math.max(0, Math.min(IconFactory.SHAPES - 1, prefs.getInt("iconShape", 0)));
         AppTile.SCALE = Math.max(0.7f, Math.min(1.25f, prefs.getFloat("iconScale", 1f)));
         // le animazioni a punti seguono anche la "Scala animazione" di sistema (spente = niente animazioni)
         Draw.anim = prefs.getBoolean("anim", true) && Motion.systemOn();
@@ -6994,17 +6995,30 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 : IconFactory.COLOR.equals(icons) ? T.t("A colori (originali)")
                 : IconFactory.TINTED.equals(icons) ? T.t("Tinte: simbolo nel colore d'accento")
                 : IconFactory.CLEAR.equals(icons) ? T.t("Trasparenti: solo il simbolo e un bordo sottile")
-                : T.t("Monocromatiche"), () -> choose(T.t("Icone"),
-                new String[]{T.t("Monocromatiche"), T.t("Invertite"), T.t("A colori"), T.t("Tinte"), T.t("Trasparenti")},
+                : T.t("A tema"), () -> choose(T.t("Icone"),
+                new String[]{T.t("A tema"), T.t("Invertite"), T.t("A colori"), T.t("Tinte"), T.t("Trasparenti")},
                 new String[]{IconFactory.AUTO, IconFactory.INVERSE, IconFactory.COLOR, IconFactory.TINTED, IconFactory.CLEAR},
                 "icons", icons));
         st.row(SectionIcons.BAG, T.t("Pacchetto di icone"), packLabel(), this::pickIconPack);
-        final String[] shapes = {T.t("Cerchio"), "Squircle", T.t("Quadrato arrotondato"), T.t("Quadrato")};
-        st.row(SectionIcons.SHAPES, T.t("Forma delle icone"), shapes[IconFactory.shape], () ->
-                Sheet.list(this, th, T.t("Forma delle icone"), shapes, IconFactory.shape, w -> {
-                    prefs.edit().putInt("iconShape", w).apply();
-                    recreate();
-                }));
+        final String[] shapes = {T.t("Cerchio"), "Squircle", T.t("Quadrato arrotondato"), T.t("Quadrato"),
+                T.t("Arco"), T.t("Biscotto a 4 lati"), T.t("Biscotto a 7 lati"), T.t("Trifoglio")};
+        st.row(SectionIcons.SHAPES, T.t("Forma delle icone"), shapes[IconFactory.shape], () -> {
+            // anteprima di ogni forma nel colore primario
+            Bitmap[] prev = new Bitmap[shapes.length];
+            int cur = IconFactory.shape, s = px(26);
+            Paint sp = new Paint(Paint.ANTI_ALIAS_FLAG);
+            sp.setColor(th.accent);
+            for (int i = 0; i < shapes.length; i++) {
+                IconFactory.shape = i;
+                prev[i] = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+                new Canvas(prev[i]).drawPath(IconFactory.shapePath(s, 0), sp);
+            }
+            IconFactory.shape = cur;
+            Sheet.list(this, th, T.t("Forma delle icone"), shapes, prev, cur, w -> {
+                prefs.edit().putInt("iconShape", w).apply();
+                recreate();
+            }, null);
+        });
         final String[] scales = {T.t("Piccole"), T.t("Normali"), T.t("Grandi"), T.t("Molto grandi")};
         final float[] scaleV = {0.85f, 1f, 1.12f, 1.22f};
         int sIdx = 1;
@@ -7098,9 +7112,11 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                         }));
         st.row(SectionIcons.SEARCH, T.t("Barra di ricerca"), searchBarLabel(), this::chooseSearchBar);
         st.row(SectionIcons.GRID, T.t("Griglia"), TileGrid.COLS + T.t(" colonne"), () -> Sheet.list(this, th, T.t("Griglia della home"),
-                new String[]{T.t("4 colonne"), T.t("5 colonne")}, TileGrid.COLS == 5 ? 1 : 0, w -> setColumns(w == 1 ? 5 : 4)));
-        final String[] rowsL = {T.t("Automatiche"), T.t("4 righe"), T.t("5 righe"), T.t("6 righe"), T.t("7 righe"), T.t("8 righe")};
-        final int rowsCur = TileGrid.ROWS == 0 ? 0 : Math.max(0, Math.min(5, TileGrid.ROWS - 3));
+                new String[]{T.t("3 colonne"), T.t("4 colonne"), T.t("5 colonne"), T.t("6 colonne")}, TileGrid.COLS - 3,
+                w -> setColumns(w + 3)));
+        final String[] rowsL = {T.t("Automatiche"), T.t("4 righe"), T.t("5 righe"), T.t("6 righe"), T.t("7 righe"), T.t("8 righe"),
+                T.t("9 righe")};
+        final int rowsCur = TileGrid.ROWS == 0 ? 0 : Math.max(0, Math.min(6, TileGrid.ROWS - 3));
         st.row(SectionIcons.ROWS, T.t("Righe della home"), rowsL[rowsCur] + T.t(" · celle quadrate, centrate se servono"), () ->
                 Sheet.list(this, th, T.t("Righe della home"), rowsL, rowsCur, w -> {
                     prefs.edit().putInt("rows", w == 0 ? 0 : w + 3).apply();
@@ -7153,6 +7169,17 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private void settingsApps(SettingsScreen st) {
         st.section(T.t("Cassetto delle app"));
         final boolean px = drawerPixel();
+        final int dc = AppSections.cols();
+        st.row(SectionIcons.ROWS, T.t("Colonne del cassetto"), AppSections.COLS == 0
+                        ? T.t("Come la home") + " (" + dc + ")" : dc + T.t(" colonne"),
+                () -> Sheet.list(this, th, T.t("Colonne del cassetto"),
+                        new String[]{T.t("Come la home"), T.t("4 colonne"), T.t("5 colonne"), T.t("6 colonne"), T.t("7 colonne")},
+                        AppSections.COLS == 0 ? 0 : AppSections.COLS - 3, w -> {
+                            AppSections.COLS = w == 0 ? 0 : w + 3;
+                            prefs.edit().putInt("drawerCols", AppSections.COLS).apply();
+                            rebuildDrawer();
+                            refillSettings();
+                        }));
         st.row(SectionIcons.GRID, T.t("Stile del cassetto"), px ? T.t("Come un Pixel: tutte le app in ordine alfabetico")
                         : T.t("A sezioni: app divise per tipo, con la barra in basso"),
                 () -> Sheet.list(this, th, T.t("Stile del cassetto"),
@@ -7512,6 +7539,12 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         TileGrid.COLS = n;
         for (Item it : items) {
             if (it.isApp() || "folder".equals(it.type) || "shortcut".equals(it.type)) continue;
+            if (it.w > n || it.col + it.w > n) {
+                // più largo della nuova griglia: si stringe e, se serve, si riporta a sinistra
+                it.w = Math.min(it.w, n);
+                it.col = Math.max(0, Math.min(it.col, n - it.w));
+                continue;
+            }
             if (it.w != old) continue;
             if (n < old || canPlace(it, it.page, it.col, it.row, n, it.h)) it.w = n;
         }

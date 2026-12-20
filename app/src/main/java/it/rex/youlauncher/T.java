@@ -19,6 +19,16 @@ final class T {
     static {
         String[] a = {
             // ---------- You Launcher: Material You ----------
+            "3 colonne", "3 columns",
+            "6 colonne", "6 columns",
+            "7 colonne", "7 columns",
+            "9 righe", "9 rows",
+            "Colonne del cassetto", "Drawer columns",
+            "Come la home", "Same as home",
+            "Arco", "Arch",
+            "Biscotto a 4 lati", "4-sided cookie",
+            "Biscotto a 7 lati", "7-sided cookie",
+            "Trifoglio", "Clover",
             "Benessere", "Wellbeing",
             "Blocca", "Lock",
             "Sblocca", "Unlock",

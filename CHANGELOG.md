@@ -2,6 +2,13 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.5
+- **Menu delle app** come sui Pixel: sotto il nome, una riga di pulsanti rapidi per Info app, Benessere, Blocca e Disinstalla. Le scorciatoie dell'app restano in cima all'elenco.
+- **Griglia libera**: da 3 a 6 colonne e fino a 9 righe sulla home, con le colonne del cassetto scelte a parte (fino a 7).
+- **Forme delle icone di Android 16**: arco, biscotto a 4 e a 7 lati, trifoglio, oltre a cerchio, squircle e quadrati, con l'anteprima di ogni forma.
+- Le icone "monocromatiche" ora si chiamano **A tema**.
+- Animazioni con i tempi di Material 3 Expressive e un rimbalzo più morbido.
+
 ## 1.0.4
 - **Sfondo fermo**: cambiando pagina l'immagine resta al suo posto. Solo gli sfondi animati seguono ancora le pagine.
 - **Cassetto a sezioni** ridisegnato con Material 3: barra delle sezioni come una barra di navigazione, con indicatore a pillola sulla sezione attiva e il nome sotto ogni simbolo. Titoli più grandi e pulsanti tonali per ricerca, menu, browser e store.

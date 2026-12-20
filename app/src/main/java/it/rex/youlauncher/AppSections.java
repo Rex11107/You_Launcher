@@ -102,6 +102,13 @@ class AppSections extends LinearLayout {
         addView(barScroll, bl);
     }
 
+    /** Colonne del cassetto scelte nelle impostazioni; 0 = come la home. */
+    static int COLS = 0;
+
+    static int cols() {
+        return COLS > 0 ? COLS : TileGrid.COLS;
+    }
+
     /** Altezza della barra delle sezioni (dp): simbolo con indicatore e nome sotto. */
     private static final int BAR_H = 72;
 
@@ -237,7 +244,7 @@ class AppSections extends LinearLayout {
         col.addView(titleRow(title, menu));
 
         List<Cell> list = new ArrayList<>();
-        int cols = TileGrid.COLS;
+        int cols = cols();
         LinearLayout row = null;
         for (int i = 0; i < entries.size(); i++) {
             if (i % cols == 0) {
@@ -326,7 +333,7 @@ class AppSections extends LinearLayout {
         }
 
         // app suggerite: le più aperte negli ultimi giorni (servono i dati di utilizzo)
-        int cols = TileGrid.COLS;
+        int cols = cols();
         List<HomeActivity.AppEntry> sug = new ArrayList<>();
         for (HomeActivity.AppEntry a : apps) if (Freq.score(a.key) > 0) sug.add(a);
         Collections.sort(sug, (x, y) -> Integer.compare(Freq.score(y.key), Freq.score(x.key)));
@@ -465,7 +472,9 @@ class AppSections extends LinearLayout {
         c.setGravity(Gravity.CENTER_HORIZONTAL);
         c.setPadding(0, px(8), 0, px(12));
         View icon;
-        int s = px(54 * AppTile.SCALE);
+        // con molte colonne l'icona si rimpicciolisce per restare dentro la sua cella
+        int maxS = Math.round((getResources().getDisplayMetrics().widthPixels - px(40)) / (float) cols() * 0.78f);
+        int s = Math.min(px(54 * AppTile.SCALE), maxS);
         if (e.isFolder()) {
             Item fake = new Item("folder", 0, 0, 1, 1, 0, 0);
             List<String> vis = new ArrayList<>();
