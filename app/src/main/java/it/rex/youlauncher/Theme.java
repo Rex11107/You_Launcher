@@ -22,8 +22,18 @@ final class Theme {
     final boolean grey;          // non più usato: un solo tema scuro tonale
     final boolean nuovo;         // sempre vero: un solo stile, Material You
     final boolean wall;
-    final boolean glass;         // Material You non usa il vetro smerigliato
+    /** Materiale "vetro tonale": superfici tonali semitrasparenti, con lo sfondo sfocato dietro quando c'è. */
+    final boolean glassUi;
+    /** C'è la copia sfocata dello sfondo (applicato da You Launcher): widget e cartelle la disegnano dietro di sé. */
+    final boolean glass;
     final android.graphics.Bitmap glassBmp;
+    /** Icone a colori un po' più scure con il tema scuro, come il modo Scuro di iOS. */
+    final boolean dimIcons;
+    /** Angoli continui (squircle) per widget e schede, invece degli angoli tondi semplici. */
+    final boolean smooth;
+    /** Nomi sotto i widget e misura del contenuto dei widget (0,8 … 1,2). */
+    final boolean widgetLabels;
+    final float widgetScale;
     final boolean darkIcons;     // icone scure nelle barre di sistema
     final boolean dots;          // sempre falso: niente testo a puntini
     final boolean upperLabels;   // sempre falso: etichette normali
@@ -52,15 +62,20 @@ final class Theme {
         nuovo = true;
         dots = false;
         upperLabels = false;
-        glass = false;
-        glassBmp = null;
         wall = p.getBoolean("wall", true);
+        glassUi = wall && "glass".equals(p.getString("material", "tonal"));
+        glassBmp = glassUi ? Glass.get(c) : null;
+        glass = glassBmp != null;
+        smooth = p.getBoolean("smoothCorners", true);
+        widgetLabels = p.getBoolean("widgetLabels", false);
+        widgetScale = Math.max(0.8f, Math.min(1.2f, p.getFloat("widgetScale", 1f)));
 
         Palette pal = Palette.of(c, p.getInt("accentC", 0));
         palette = pal;
         final int A1 = Palette.A1, A2 = Palette.A2, A3 = Palette.A3, N1 = Palette.N1, N2 = Palette.N2;
-        // con lo sfondo visibile le schede sono appena trasparenti, così il colore dello sfondo affiora
-        int a = wall ? 0xF0000000 : 0xFF000000;
+        // con lo sfondo visibile le schede sono appena trasparenti, così il colore dello sfondo affiora;
+        // con il vetro tonale lo sono molto di più
+        int a = glassUi ? (light ? 0xB8000000 : 0xA6000000) : wall ? 0xF0000000 : 0xFF000000;
         if (light) {
             bg = pal.tone(N1, 98);
             tile = a | (0x00FFFFFF & pal.tone(N2, 94));      // surfaceContainer
@@ -77,7 +92,7 @@ final class Theme {
             tertiary = pal.tone(A3, 40);
             tertiaryContainer = pal.tone(A3, 90);
             outline = pal.tone(N2, 50);
-            drawerBg = Theme.alpha(pal.tone(N1, 98), 0.97f);
+            drawerBg = Theme.alpha(pal.tone(N1, 98), glassUi ? 0.72f : 0.97f);
             scrim = 0x14000000;
         } else {
             bg = pal.tone(N1, 6);
@@ -95,7 +110,7 @@ final class Theme {
             tertiary = pal.tone(A3, 80);
             tertiaryContainer = pal.tone(A3, 30);
             outline = pal.tone(N2, 60);
-            drawerBg = Theme.alpha(pal.tone(N1, 6), 0.97f);
+            drawerBg = Theme.alpha(pal.tone(N1, 6), glassUi ? 0.66f : 0.97f);
             scrim = 0x33000000;
         }
         // nessun bordo: in Material 3 le schede si distinguono per il tono, non per il contorno
@@ -111,6 +126,7 @@ final class Theme {
         titleFace = Fonts.custom != null ? Fonts.custom : Fonts.regular;
         bodyFace = Fonts.custom != null ? Fonts.custom : Fonts.regular;
         darkIcons = light;
+        dimIcons = !light && p.getBoolean("dimIcons", true);
         darkOnWall = wall ? wallpaperIsLight(c) : light;
         onWall = darkOnWall ? 0xFF1B1B1F : 0xFFFFFFFF;
         accentText = textOn(accent, 0xFF000000 | tile, light);
@@ -147,6 +163,36 @@ final class Theme {
         return target;
     }
 
+    /**
+     * Rettangolo con angoli continui (squircle, curvatura senza scatti) come le forme di Void e One UI:
+     * ogni angolo è un quarto di superellisse un po' più ampio del raggio, così appare morbido come un raggio r.
+     */
+    static android.graphics.Path smoothRect(float l, float t, float r, float b, float radius) {
+        android.graphics.Path path = new android.graphics.Path();
+        float w = r - l, h = b - t;
+        float s = Math.min(radius * 1.28f, Math.min(w, h) / 2f);
+        int n = 14;
+        // angoli: in alto a destra, in basso a destra, in basso a sinistra, in alto a sinistra
+        float[][] c = {{r - s, t + s, 0}, {r - s, b - s, 1}, {l + s, b - s, 2}, {l + s, t + s, 3}};
+        boolean first = true;
+        for (float[] k : c) {
+            double a0 = -Math.PI / 2 + k[2] * Math.PI / 2;
+            for (int i = 0; i <= n; i++) {
+                double a = a0 + (Math.PI / 2) * i / n;
+                double cs = Math.cos(a), sn = Math.sin(a);
+                // superellisse con esponente 4: |x|^4 + |y|^4 = 1
+                float x = k[0] + (float) (Math.signum(cs) * Math.pow(Math.abs(cs), 0.5) * s);
+                float y = k[1] + (float) (Math.signum(sn) * Math.pow(Math.abs(sn), 0.5) * s);
+                if (first) {
+                    path.moveTo(x, y);
+                    first = false;
+                } else path.lineTo(x, y);
+            }
+        }
+        path.close();
+        return path;
+    }
+
     /** Raggio degli angoli delle schede: forma "extra large" di Material 3 (28dp), mai oltre metà del lato. */
     static float radius(float minSide, float dp) {
         return Math.min(minSide * 0.5f, 28f * dp);
@@ -164,7 +210,9 @@ final class Theme {
                 + p.getString("iconPack", "") + "|"
                 + p.getBoolean("anim", true) + "|" + p.getInt("accentC", 0) + "|" + p.getInt("iconShape", 0) + "|"
                 + p.getFloat("iconScale", 1f) + "|" + p.getInt("rows", 0) + "|" + p.getString("font", "") + "|"
-                + p.getInt("dockMax", 5) + "|" + p.getBoolean("dockBg", false) + "|" + p.getBoolean("hideStatus", false);
+                + p.getInt("dockMax", 5) + "|" + p.getBoolean("dockBg", false) + "|" + p.getBoolean("hideStatus", false) + "|"
+                + p.getString("material", "tonal") + "|" + p.getBoolean("dimIcons", true) + "|" + p.getBoolean("smoothCorners", true) + "|"
+                + p.getBoolean("widgetLabels", false) + "|" + p.getFloat("widgetScale", 1f) + "|" + p.getString("drawerStyle", "pixel");
     }
 
     static int blend(int a, int b, float t) {

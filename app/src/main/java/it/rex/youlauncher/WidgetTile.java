@@ -162,27 +162,60 @@ class WidgetTile extends View {
         }
     }
 
+    /** Tono 3: trasparente, il widget sta direttamente sullo sfondo (come i widget "Trasparenti" di iOS 26). */
+    private boolean clear() {
+        return item.tone == 3;
+    }
+
     private int bgColor() {
-        return item.tone == 1 ? th.tileAlt : item.tone == 2 ? th.accent : th.tile;
+        return clear() ? 0 : item.tone == 1 ? th.tileAlt : item.tone == 2 ? th.accent : th.tile;
     }
 
     private int fg() {
-        return item.tone == 1 ? th.onTileAlt : item.tone == 2 ? th.onAccent : th.onTile;
+        return clear() ? th.onWall : item.tone == 1 ? th.onTileAlt : item.tone == 2 ? th.onAccent : th.onTile;
     }
 
     private int sub() {
+        if (clear()) return Theme.alpha(th.onWall, 0.78f);
         if (item.tone == 2) return Theme.alpha(th.onAccent, 0.8f);
         if (item.tone == 1) return Theme.alpha(th.onTileAlt, 0.6f);
         return th.sub;
     }
 
     private int acc() {
-        return item.tone == 2 ? th.onAccent : th.accent;
+        return clear() ? th.onWall : item.tone == 2 ? th.onAccent : th.accent;
     }
 
     /** Accento per le scritte: più chiaro del blu pieno, così si legge sulla tessera. */
     private int accT() {
-        return item.tone == 2 ? th.onAccent : th.accentText;
+        return clear() ? th.onWall : item.tone == 2 ? th.onAccent : th.accentText;
+    }
+
+    /** Altezza della parte disegnata: senza la riga del nome sotto il widget, se i nomi sono accesi. */
+    private float contentH() {
+        float H = getHeight();
+        if (!th.widgetLabels || "smartspace".equals(item.type)) return H;
+        return Math.max(1f, H - labelH());
+    }
+
+    private float labelH() {
+        return 20f * getResources().getDisplayMetrics().density;
+    }
+
+    /** Forma della scheda: cerchio (1×1), pillola (una sola riga o colonna) o rettangolo arrotondato. */
+    private Path shapePath(float W, float H) {
+        Path s = new Path();
+        float m = Math.min(W, H);
+        if (isCircle()) {
+            s.addCircle(W / 2f, H / 2f, m / 2f, Path.Direction.CW);
+        } else if (item.w == 1 || item.h == 1) {
+            s.addRoundRect(0, 0, W, H, m / 2f, m / 2f, Path.Direction.CW);
+        } else {
+            float r = Theme.radius(m, getResources().getDisplayMetrics().density);
+            if (th.smooth) return Theme.smoothRect(0, 0, W, H, r);
+            s.addRoundRect(0, 0, W, H, r, r, Path.Direction.CW);
+        }
+        return s;
     }
 
     private boolean isCircle() {
@@ -191,12 +224,36 @@ class WidgetTile extends View {
 
     @Override
     protected void onDraw(Canvas cv) {
-        float W = getWidth(), H = getHeight();
+        float W = getWidth(), H = contentH();
         if (W <= 0 || H <= 0) return;
         animating = false;
         chargeAnim = false;
+        boolean space = "smartspace".equals(item.type);
         // At a Glance sta direttamente sullo sfondo, senza scheda, come sui Pixel
-        if (!"smartspace".equals(item.type)) drawShape(cv, W, H);
+        if (!space) drawShape(cv, W, H);
+        if (th.widgetLabels && !space) {
+            // nome del widget sotto la scheda, come su One UI
+            float lh = labelH();
+            p.setTypeface(th.bodyFace);
+            p.setTextSize(lh * 0.62f);
+            p.setColor(th.onWall);
+            p.setTextAlign(Paint.Align.CENTER);
+            if (th.wall) p.setShadowLayer(lh * 0.15f, 0, lh * 0.03f, th.darkOnWall ? 0x33FFFFFF : 0x66000000);
+            String n = Widgets.name(item.type);
+            cv.drawText(fit(n, lh * 0.62f, W), W / 2f, getHeight() - lh * 0.28f, p);
+            p.clearShadowLayer();
+            p.setTextAlign(Paint.Align.LEFT);
+        }
+        // widget trasparente: un'ombra leggera tiene leggibili testi e simboli su qualsiasi sfondo
+        if (clear()) {
+            float dp = getResources().getDisplayMetrics().density;
+            p.setShadowLayer(3f * dp, 0, dp * 0.5f, th.darkOnWall ? 0x33FFFFFF : 0x66000000);
+        }
+        cv.save();
+        if (!space && th.widgetScale != 1f) {
+            if (th.widgetScale > 1f) cv.clipPath(shapePath(W, H));
+            cv.scale(th.widgetScale, th.widgetScale, W / 2f, H / 2f);
+        }
         switch (item.type) {
             case "smartspace": smartspace(cv, W, H); break;
             case "clock_dots": clockDots(cv, W, H); break;
@@ -235,6 +292,8 @@ class WidgetTile extends View {
             case "focus": focus(cv, W, H); break;
             case "glance": glance(cv, W, H); break;
         }
+        cv.restore();
+        p.clearShadowLayer();
         if (animating) postInvalidateOnAnimation();
         // l'animazione di ricarica continua solo se si vede davvero (pagina corrente, home non coperta)
         else if (chargeAnim && getWindowVisibility() == VISIBLE && isShown() && getGlobalVisibleRect(visRect))
@@ -244,15 +303,10 @@ class WidgetTile extends View {
     private void drawShape(Canvas cv, float W, float H) {
         p.setStyle(Paint.Style.FILL);
         float m = Math.min(W, H);
+        if (clear()) return; // trasparente: nessuna scheda
         if (th.glass && item.tone == 0) drawGlass(cv, W, H, m);
         p.setColor(bgColor());
-        if (isCircle()) {
-            cv.drawCircle(W / 2f, H / 2f, m / 2f, p);
-        } else {
-            float r = (item.w == 1 || item.h == 1) ? m / 2f : Theme.radius(m, getResources().getDisplayMetrics().density);
-            rf.set(0, 0, W, H);
-            cv.drawRoundRect(rf, r, r, p);
-        }
+        cv.drawPath(shapePath(W, H), p);
         if (th.stroke != 0 && item.tone == 0) {
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(Math.max(1f, getResources().getDisplayMetrics().density));
@@ -278,15 +332,8 @@ class WidgetTile extends View {
         float sy = g.getHeight() / (float) root.getHeight();
         src.set(Math.round(loc[0] * sx), Math.round(loc[1] * sy),
                 Math.round((loc[0] + W) * sx), Math.round((loc[1] + H) * sy));
-        clip.reset();
-        if (isCircle()) {
-            clip.addCircle(W / 2f, H / 2f, m / 2f, Path.Direction.CW);
-        } else {
-            float r = (item.w == 1 || item.h == 1) ? m / 2f : Theme.radius(m, getResources().getDisplayMetrics().density);
-            clip.addRoundRect(0, 0, W, H, r, r, Path.Direction.CW);
-        }
         cv.save();
-        cv.clipPath(clip);
+        cv.clipPath(shapePath(W, H));
         rf.set(0, 0, W, H);
         cv.drawBitmap(g, src, rf, bp);
         cv.restore();
@@ -996,12 +1043,7 @@ class WidgetTile extends View {
         }
         Bitmap b = Photos.get(getContext(), u, (int) Math.max(W, H), this);
         if (b == null) return;
-        clip.reset();
-        if (isCircle()) clip.addCircle(W / 2f, H / 2f, m / 2f, Path.Direction.CW);
-        else {
-            float r = (item.w == 1 || item.h == 1) ? m / 2f : Theme.radius(m, getResources().getDisplayMetrics().density);
-            clip.addRoundRect(0, 0, W, H, r, r, Path.Direction.CW);
-        }
+        clip.set(shapePath(W, H));
         // ritaglio centrale (center crop)
         float bw = b.getWidth(), bh = b.getHeight();
         float sc = Math.max(W / bw, H / bh);
@@ -1419,11 +1461,14 @@ class WidgetTile extends View {
 
     /** Pulsante della musica sotto l'ultimo tocco: 1 indietro, 2 play/pausa, 3 avanti, 0 nessuno. */
     int mediaHit() {
-        RectF[] b = mediaButtons(getWidth(), getHeight());
+        float W = getWidth(), H = contentH(), s = th.widgetScale;
+        RectF[] b = mediaButtons(W, H);
+        // il tocco riportato nelle coordinate del disegno (che può essere ingrandito o rimpicciolito)
+        float tx = W / 2f + (touchX - W / 2f) / s, ty = H / 2f + (touchY - H / 2f) / s;
         for (int i = 0; i < 3; i++) {
             RectF r = new RectF(b[i]);
             r.inset(-r.width() * 0.15f, -r.height() * 0.2f);
-            if (r.contains(touchX, touchY)) return i + 1;
+            if (r.contains(tx, ty)) return i + 1;
         }
         return 0;
     }

@@ -19,6 +19,21 @@ final class T {
     static {
         String[] a = {
             // ---------- You Launcher: Material You ----------
+            "Trasparente", "Clear",
+            "Aspetto dei widget", "Widget look",
+            "Nomi dei widget", "Widget labels",
+            "Il nome sotto ogni widget, come le app", "The name under each widget, like apps",
+            "Misura del contenuto", "Content size",
+            " · testi e simboli dentro i widget", " · text and symbols inside widgets",
+            "Materiale", "Material",
+            "Vetro tonale: superfici traslucide, lo sfondo si vede sfocato", "Tonal glass: translucent surfaces, the wallpaper shows through blurred",
+            "Tonale: superfici piene nei colori dello sfondo", "Tonal: solid surfaces in the wallpaper colors",
+            "Tonale", "Tonal",
+            "Vetro tonale", "Tonal glass",
+            "Angoli continui", "Smooth corners",
+            "Widget con angoli morbidi senza scatti (squircle)", "Widgets with seamless soft corners (squircle)",
+            "Icone scure con il tema scuro", "Darker icons in dark theme",
+            "Le icone a colori si abbassano di luminosità", "Color icons are slightly dimmed",
             "Forme morbide", "Soft shapes",
             "Colline", "Hills",
             "Onde pastello", "Pastel waves",

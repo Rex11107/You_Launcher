@@ -183,6 +183,17 @@ final class IconFactory {
      * accanto ai simboli su piastrella sembrerebbero più piccole e di forma diversa.
      */
     static Bitmap uniform(Drawable d, int size, Theme th) {
+        Bitmap out = uniformRaw(d, size, th);
+        if (!th.dimIcons || d instanceof AdaptiveIconDrawable) return out;
+        // icona non adattiva con il tema scuro: la si abbassa tutta di luminosità
+        Bitmap dim = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
+        p.setColorFilter(new android.graphics.LightingColorFilter(0xFFC4C4C4, 0));
+        new Canvas(dim).drawBitmap(out, 0, 0, p);
+        return dim;
+    }
+
+    private static Bitmap uniformRaw(Drawable d, int size, Theme th) {
         Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(out);
         android.graphics.Path shapePath = shapePath(size, 0);
@@ -200,7 +211,10 @@ final class IconFactory {
             if (a.getBackground() != null) {
                 Drawable b = a.getBackground();
                 b.setBounds(off - extra, off - extra, off + inner + extra, off + inner + extra);
+                // tema scuro: lo sfondo dell'icona diventa scuro e il simbolo resta a colori, come le icone scure di iOS
+                if (th.dimIcons) b.setColorFilter(new android.graphics.LightingColorFilter(0xFF4A4A4A, 0));
                 b.draw(c);
+                if (th.dimIcons) b.setColorFilter(null);
             }
             if (a.getForeground() != null) {
                 Drawable f = a.getForeground();

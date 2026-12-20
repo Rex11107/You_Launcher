@@ -246,6 +246,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         BadgeDrawable.configure(prefs);
         Freq.on = "freq".equals(prefs.getString("drawerOrder", "alpha"));
         th = Theme.build(this, prefs);
+        Sheet.glass = th.glassUi;
         themeSig = Theme.signature(prefs);
         h24 = prefs.getBoolean("h24", DateFormat.is24HourFormat(this));
         if (saved != null) {
@@ -1072,7 +1073,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(px(18), 0, px(6), 0);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(th.wall ? Theme.alpha(0xFF000000 | th.surfaceHigh, 0.94f) : th.surfaceHigh);
+        bg.setColor(th.glassUi ? Theme.alpha(0xFF000000 | th.surfaceHigh, 0.62f)
+                : th.wall ? Theme.alpha(0xFF000000 | th.surfaceHigh, 0.94f) : th.surfaceHigh);
         bg.setCornerRadius(px(26));
         bar.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(Theme.alpha(th.onTile, 0.12f)), bg, null));
@@ -1744,7 +1746,9 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         homeBox.setVisibility(View.VISIBLE);
         // withLayer: la home viene disegnata una volta in un'immagine e poi solo spostata e sfumata.
         // Senza, a ogni fotogramma la trasparenza costringe a ridisegnare tutte le tessere.
-        homeBox.animate().alpha(0.4f).scaleX(scale).scaleY(scale).translationX(dx).setDuration(Motion.ENTER)
+        // vetro tonale: la home sparisce e dietro al pannello resta lo sfondo sfocato (Android 12+)
+        windowBlur(th.glassUi);
+        homeBox.animate().alpha(th.glassUi ? 0f : 0.4f).scaleX(scale).scaleY(scale).translationX(dx).setDuration(Motion.ENTER)
                 .setInterpolator(Motion.EASE_OUT).withLayer().withEndAction(() -> {
                     // coperta del tutto: smette di disegnare (anche le animazioni dei widget)
                     if (drawerOpen || panelOpen || settingsOpen) homeBox.setVisibility(View.INVISIBLE);
@@ -1753,6 +1757,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     private void restoreHome(boolean animated) {
         updateLiveCover();
+        windowBlur(false);
         homeBox.animate().cancel();
         homeBox.setVisibility(View.VISIBLE);
         if (animated) {
@@ -1765,6 +1770,28 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             homeBox.setTranslationX(0);
         }
         refreshTiles(null);
+    }
+
+    /** Sfoca (o smette di sfocare) ciò che sta dietro la finestra del launcher, cioè lo sfondo. Android 12+. */
+    private boolean blurOn;
+
+    private void windowBlur(boolean on) {
+        if (Build.VERSION.SDK_INT < 31 || on == blurOn) return;
+        try {
+            WindowManager wmgr = (WindowManager) getSystemService(WINDOW_SERVICE);
+            if (on && (wmgr == null || !wmgr.isCrossWindowBlurEnabled())) return;
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            if (on) {
+                lp.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+                lp.setBlurBehindRadius(px(40));
+            } else {
+                lp.flags &= ~WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+                lp.setBlurBehindRadius(0);
+            }
+            getWindow().setAttributes(lp);
+            blurOn = on;
+        } catch (Exception ignored) {
+        }
     }
 
     private void closeDrawer() {
@@ -3631,7 +3658,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     }
 
     private void chooseTone(Item it) {
-        String[] labels = {"Standard", T.t("Contrasto"), T.t("Colore d'accento")};
+        String[] labels = {"Standard", T.t("Contrasto"), T.t("Colore d'accento"), T.t("Trasparente")};
         Sheet.list(this, th, T.t("Colore"), labels, it.tone, w -> {
             it.tone = w;
             saveLayout();
@@ -5332,7 +5359,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         dock.setVisibility(dockMax() == 0 ? View.GONE : View.VISIBLE);
         if (prefs.getBoolean("dockBg", false)) {
             GradientDrawable db = new GradientDrawable();
-            db.setColor(Theme.alpha(th.tile, th.wall ? 0.75f : 1f));
+            db.setColor(Theme.alpha(th.tile, th.glassUi ? 0.7f : th.wall ? 0.75f : 1f));
             db.setCornerRadius(px(36));
             if (th.stroke != 0) db.setStroke(Math.max(1, px(1)), th.stroke);
             dock.setBackground(db);
@@ -6978,6 +7005,13 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         final int accC = prefs.getInt("accentC", 0);
         st.row(SectionIcons.PALETTE, T.t("Colori"), accC == 0 ? T.t("Dinamici, presi dallo sfondo") : accentName(accC),
                 this::chooseAccent);
+        final boolean glassM = "glass".equals(prefs.getString("material", "tonal"));
+        st.row(SectionIcons.WALL, T.t("Materiale"), glassM ? T.t("Vetro tonale: superfici traslucide, lo sfondo si vede sfocato")
+                        : T.t("Tonale: superfici piene nei colori dello sfondo"),
+                () -> choose(T.t("Materiale"), new String[]{T.t("Tonale"), T.t("Vetro tonale")},
+                        new String[]{"tonal", "glass"}, "material", glassM ? "glass" : "tonal"));
+        st.toggle(SectionIcons.SHAPES, T.t("Angoli continui"), T.t("Widget con angoli morbidi senza scatti (squircle)"),
+                prefs.getBoolean("smoothCorners", true), on -> toggle("smoothCorners", !on));
         String font = prefs.getString("font", "");
         st.row(SectionIcons.FONT, T.t("Carattere"), font.isEmpty() ? T.t("Predefinito (carattere di sistema)")
                 : T.t("Personalizzato"), () -> Sheet.list(this, th, T.t("Carattere"),
@@ -7037,6 +7071,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 }));
         st.toggle(SectionIcons.NEWS, T.t("Nomi delle app"), T.t("Mostra il nome sotto le icone della home"),
                 prefs.getBoolean("labels", true), on -> toggle("labels", !on));
+        st.toggle(SectionIcons.MOON, T.t("Icone scure con il tema scuro"), T.t("Le icone a colori si abbassano di luminosità"),
+                prefs.getBoolean("dimIcons", true), on -> toggle("dimIcons", !on));
     }
 
     private void settingsAnim(SettingsScreen st) {
@@ -7162,6 +7198,19 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     private void settingsWidgets(SettingsScreen st) {
         String city = prefs.getString("city", "");
+        st.section(T.t("Aspetto dei widget"));
+        st.toggle(SectionIcons.NEWS, T.t("Nomi dei widget"), T.t("Il nome sotto ogni widget, come le app"),
+                prefs.getBoolean("widgetLabels", false), on -> toggle("widgetLabels", !on));
+        final float[] wsV = {0.8f, 0.9f, 1f, 1.1f, 1.2f};
+        final String[] wsL = {"80%", "90%", "100%", "110%", "120%"};
+        int wsI = 2;
+        for (int i = 0; i < wsV.length; i++) if (Math.abs(wsV[i] - th.widgetScale) < 0.01f) wsI = i;
+        final int wsCur = wsI;
+        st.row(SectionIcons.RESIZE, T.t("Misura del contenuto"), wsL[wsCur] + T.t(" · testi e simboli dentro i widget"),
+                () -> Sheet.list(this, th, T.t("Misura del contenuto"), wsL, wsCur, w -> {
+                    prefs.edit().putFloat("widgetScale", wsV[w]).apply();
+                    recreate();
+                }));
         st.section(T.t("Orologio"));
         st.toggle(SettingsScreen.CLOCK, T.t("Orologio a 24 ore"), h24 ? "14:30" : "2:30",
                 h24, on -> toggle("h24", !on));

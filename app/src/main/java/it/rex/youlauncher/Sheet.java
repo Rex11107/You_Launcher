@@ -427,6 +427,8 @@ final class Sheet {
     }
 
     private static java.lang.ref.WeakReference<Dialog> last;
+    /** Vetro tonale: i fogli sono appena traslucidi e sfocano ciò che sta dietro (Android 12+). */
+    static boolean glass;
 
     private static Dialog base(Activity a) {
         Dialog d = new Dialog(a);
@@ -454,7 +456,7 @@ final class Sheet {
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(th.sheetBg);
+        bg.setColor(glass ? Theme.alpha(0xFF000000 | th.sheetBg, 0.86f) : th.sheetBg);
         bg.setCornerRadius(px(dp, 28)); // forma "extra large" dei fogli di Material 3
         box.setBackground(bg);
         box.setPadding(px(dp, 10), px(dp, 20), px(dp, 10), px(dp, 12));
@@ -547,6 +549,11 @@ final class Sheet {
             WindowManager.LayoutParams lp = w.getAttributes();
             lp.y = px(dp, 20);
             lp.dimAmount = 0.45f;
+            if (glass && android.os.Build.VERSION.SDK_INT >= 31) {
+                lp.dimAmount = 0.2f;
+                lp.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+                lp.setBlurBehindRadius(px(dp, 24));
+            }
             w.setAttributes(lp);
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         }
