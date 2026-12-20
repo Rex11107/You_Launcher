@@ -127,7 +127,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private FrameLayout root;
     private LinearLayout homeBox;
     private SystemBars.Scrim scrim;
-    private boolean noLimits;
     private Pager pager;
     private int gestureBottom;
     private IndicatorView indicator;
@@ -1019,12 +1018,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         SystemBars.edgeToEdge(getWindow(), th.darkIcons);
         root.setOnApplyWindowInsetsListener((v, in) -> {
             int[] r = SystemBars.read(in);
-            if (noLimits && r[1] == 0) {
-                // piano di riserva: dimensioni delle barre lette dalle risorse di sistema
-                r[1] = SystemBars.systemDimen(this, "status_bar_height");
-                r[3] = SystemBars.systemDimen(this, "navigation_bar_height");
-                r[6] = r[3];
-            }
             if (th.wall) scrim.set(r[1], r[3], th.light ? 0x99FFFFFF : 0x80000000);
             homeBox.setPadding(r[0], r[1] + px(8), r[2], r[3] + px(6));
             drawer.setPadding(px(16) + r[0], r[1] + px(20), px(16) + r[2], r[7]);
@@ -1042,16 +1035,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             return in;
         });
         root.requestApplyInsets();
-        // Se MagicOS non ci lascia disegnare sotto la barra di stato, si usa l'opzione di riserva
-        root.post(() -> {
-            int[] loc = new int[2];
-            root.getLocationOnScreen(loc);
-            if (loc[1] > 0 && !noLimits) {
-                noLimits = true;
-                getWindow().addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
-                root.requestApplyInsets();
-            }
-        });
     }
 
     private void buildDrawer() {
@@ -4918,7 +4901,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 {"Nome e icona di un'app", "Tieni premuta l'app → Rinomina o Cambia icona.", null},
                 {"Colori, forme, caratteri e animazioni", "Impostazioni → Aspetto e icone, e Animazioni e gesti.", openLook},
                 {"Gesti", "Impostazioni → Animazioni e gesti: scegli cosa fanno scorrimenti, doppio tocco, due dita e pizzico.", openGest},
-                {"Indietro trascinando di lato", "Nelle impostazioni trascina di lato per tornare indietro. Su Honor e Huawei, se non funziona bene, spegni il dock in Impostazioni del telefono → Funzioni di accessibilità → Multi-finestra.", null},
+                {"Indietro trascinando di lato", "Nelle impostazioni trascina di lato per tornare indietro.", null},
                 {"Benessere digitale"},
                 {"Tempo di utilizzo", "Quanto usi ogni app oggi, con il numero di aperture.", (Runnable) this::showUsage},
                 {"Modalità focus", "Metti in pausa le app che distraggono per un po' di tempo.", (Runnable) this::focusMenu},

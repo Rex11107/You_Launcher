@@ -86,12 +86,6 @@ final class SystemBars {
         return r;
     }
 
-    /** Altezza di una risorsa di sistema (barra di stato / navigazione), per il piano di riserva. */
-    static int systemDimen(android.content.Context c, String name) {
-        int id = c.getResources().getIdentifier(name, "dimen", "android");
-        return id > 0 ? c.getResources().getDimensionPixelSize(id) : 0;
-    }
-
     /**
      * Sfumatura dietro barra di stato e barra di navigazione, come nei launcher moderni:
      * le icone di sistema restano leggibili su qualsiasi sfondo.

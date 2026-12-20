@@ -5,7 +5,7 @@ import android.widget.FrameLayout;
 
 /**
  * Contenitore che torna indietro trascinando di lato. Serve nelle schermate del launcher: su molti telefoni
- * (Honor compreso) il sistema tiene per sé il gesto indietro quando l'app è la home, e non lo passa.
+ * il sistema tiene per sé il gesto indietro quando l'app è la home, e non lo passa.
  * Il gesto si legge prima di passare il tocco ai figli, così funziona anche sopra elenchi che scorrono.
  */
 class SwipeBackFrame extends FrameLayout {
@@ -29,7 +29,7 @@ class SwipeBackFrame extends FrameLayout {
     }
 
     /**
-     * Trascinando di lato la pagina torna indietro da sola. Serve sopra la home: lì molti telefoni (Honor compreso)
+     * Trascinando di lato la pagina torna indietro da sola. Serve sopra la home: lì molti telefoni
      * tengono per sé il gesto indietro del sistema, perché per loro la home non ha niente "dietro".
      */
     void enableSwipeBack() {

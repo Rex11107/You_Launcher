@@ -6,7 +6,7 @@ body:
     id: telefono
     attributes:
       label: Telefono e versione di Android
-      placeholder: "Honor Magic5 Lite, Android 13 (MagicOS)"
+      placeholder: "Pixel 9, Android 16"
     validations:
       required: true
   - type: input

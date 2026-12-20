@@ -4,6 +4,7 @@ import android.app.AppOpsManager;
 import android.app.usage.UsageEvents;
 import android.app.usage.UsageStatsManager;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
@@ -91,8 +92,6 @@ final class Usage {
     static {
         IGNORED.add("android");
         IGNORED.add("com.android.systemui");
-        IGNORED.add("com.hihonor.android.launcher");
-        IGNORED.add("com.huawei.android.launcher");
     }
 
     /** Tempo in primo piano per app da {@code from} a adesso, ordinato dal più alto. Da chiamare fuori dal thread UI. */
@@ -109,6 +108,14 @@ final class Usage {
         }
         if (ev == null) return out;
         String me = c.getPackageName();
+        // le altre home installate (quella del produttore, Pixel Launcher…) non sono "uso" di un'app
+        Set<String> homes = new HashSet<>();
+        try {
+            Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+            for (android.content.pm.ResolveInfo ri : c.getPackageManager().queryIntentActivities(home, 0))
+                homes.add(ri.activityInfo.packageName);
+        } catch (Exception ignored) {
+        }
         Map<String, App> apps = new HashMap<>();
         Map<String, Set<String>> open = new HashMap<>();
         Map<String, Long> start = new HashMap<>();
@@ -130,7 +137,7 @@ final class Usage {
                 open.clear();
                 continue;
             }
-            if (pkg == null || pkg.equals(me) || IGNORED.contains(pkg)) continue;
+            if (pkg == null || pkg.equals(me) || IGNORED.contains(pkg) || homes.contains(pkg)) continue;
             String cls = e.getClassName() == null ? "" : e.getClassName();
             if (t == 1) { // ACTIVITY_RESUMED
                 Set<String> s = open.get(pkg);

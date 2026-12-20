@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="icon_bg">#EADDFF</color>
-    <!-- Barre di sistema trasparenti già dal tema: più affidabile del solo codice su MagicOS -->
+    <!-- Barre di sistema trasparenti già dal tema, prima ancora che parta il codice -->
     <style name="Dot.Base" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>

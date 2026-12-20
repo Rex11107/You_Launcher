@@ -181,7 +181,7 @@ public class WallpaperActivity extends Activity {
             tabViews[t] = tv;
         }
         selectTab(Math.max(0, Math.min(3, prefs.getInt("wallTab", 1))), pages, tabViews);
-        // aperta dalla home: anche qui Honor può tenersi il gesto indietro, quindi lo si legge da qui
+        // aperta dalla home: anche qui il sistema può tenersi il gesto indietro, quindi lo si legge da qui
         SwipeBackFrame frame = new SwipeBackFrame(this);
         frame.setOnSwipeBack(this::onBackPressed);
         frame.enableSwipeBack();
@@ -453,7 +453,7 @@ public class WallpaperActivity extends Activity {
      * Sfondo animato: si apre un'anteprima a due pagine. La prima mostra la scena in movimento con
      * "Imposta sfondo home"; scorrendo, la seconda mostra un fotogramma fisso della stessa scena con
      * "Imposta schermata home" e "Imposta schermata di blocco". Così la home e la schermata di blocco
-     * si impostano con due pulsanti separati (molti telefoni, Honor compreso, non animano la schermata di blocco).
+     * si impostano con due pulsanti separati (molti telefoni non animano la schermata di blocco).
      */
     private void applyAnimated(Class<?> svc, String pref, int scene) {
         if (busy) return;
