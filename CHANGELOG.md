@@ -2,6 +2,10 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.7
+- **Sfondo centrato**: la home comunica allo sfondo la posizione centrale in modo standard, anche tornando da un'altra app. Prima su alcune versioni di Android si vedeva il bordo sinistro dell'immagine.
+- Le foto si applicano già ritagliate al centro con le proporzioni dello schermo.
+
 ## 1.0.6
 - **Sfondi nuovi in stile Pixel**: 16 sfondi generati con le forme morbide di Material You (biscotti, trifogli, pillole, archi), colline, onde, gradienti, mare, tramonto, notte e aurora. Al posto dei vecchi motivi a puntini e con il rosso.
 - Le foto si applicano così come sono: niente più effetti a puntini o a strisce.

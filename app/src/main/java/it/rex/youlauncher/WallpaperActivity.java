@@ -326,8 +326,27 @@ public class WallpaperActivity extends Activity {
         exec.execute(() -> {
             try {
                 WallpaperManager wm = WallpaperManager.getInstance(this);
+                // ritaglio centrale con le proporzioni dello schermo: così lo sfondo resta centrato
+                // qualunque cosa faccia la home con la posizione dello sfondo
+                android.graphics.Rect crop = null;
                 try (InputStream in = getContentResolver().openInputStream(uri)) {
-                    wm.setStream(in, null, true, which);
+                    BitmapFactory.Options o = new BitmapFactory.Options();
+                    o.inJustDecodeBounds = true;
+                    BitmapFactory.decodeStream(in, null, o);
+                    if (o.outWidth > 0 && o.outHeight > 0) {
+                        float sr = sz[0] / (float) sz[1], ir = o.outWidth / (float) o.outHeight;
+                        if (ir > sr) {
+                            int cw = Math.round(o.outHeight * sr), l = (o.outWidth - cw) / 2;
+                            crop = new android.graphics.Rect(l, 0, l + cw, o.outHeight);
+                        } else {
+                            int ch = Math.round(o.outWidth / sr), t = (o.outHeight - ch) / 2;
+                            crop = new android.graphics.Rect(0, t, o.outWidth, t + ch);
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+                try (InputStream in = getContentResolver().openInputStream(uri)) {
+                    wm.setStream(in, crop, true, which);
                 }
                 Bitmap src = home(which) ? decode(uri, Math.max(sz[0], sz[1]) / 4) : null;
                 if (src != null) Glass.save(this, WallpaperGen.cover(src, sz[0] / 4, sz[1] / 4));

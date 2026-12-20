@@ -468,6 +468,10 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
+        // tornando sulla home (anche da un'altra app che ha toccato lo sfondo) la posizione si ripete
+        if (hasFocus && th != null && th.wall && pager != null) {
+            wallpaperOffset(pager.getChildCount() > 1 ? pager.getCurrent() / (float) (pager.getChildCount() - 1) : 0f);
+        }
         super.onWindowFocusChanged(hasFocus);
         homeFocused = hasFocus;
         updateLiveCover();
@@ -1024,7 +1028,9 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 wm.setWallpaperOffsetSteps(1f / (n - 1), 1f);
                 wm.setWallpaperOffsets(tok, pos, 0.5f);
             } else {
-                wm.setWallpaperOffsetSteps(0f, 0f);
+                // un passo valido (non zero) e la posizione al centro: alcune versioni di Android con passo zero
+                // mostrano il bordo sinistro dell'immagine
+                wm.setWallpaperOffsetSteps(1f, 1f);
                 wm.setWallpaperOffsets(tok, 0.5f, 0.5f);
             }
         } catch (Exception ignored) {
