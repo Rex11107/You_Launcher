@@ -1,0 +1,18 @@
+# Novità
+
+Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
+
+## 1.0 (prima versione)
+
+You Launcher nasce da Dot Launcher 2.0.114 con l'aspetto rifatto in Material You.
+
+- **Colori dinamici**: palette tonale del sistema (Android 12+) o calcolata dallo sfondo (Android 8-11), con i ruoli di colore di Material 3. Tema automatico, chiaro o scuro. Al posto del "colore d'accento" si può scegliere un colore di partenza della palette.
+- **Icone a tema** con i colori delle icone a tema di Android 13.
+- **Icone Material Symbols** al posto dei disegni a puntini, in widget, impostazioni, cassetto e ricerca.
+- **Carattere di sistema** (Google Sans dove c'è, altrimenti Roboto) al posto di Geist, Doto e Space Mono.
+- **Widget** come schede Material 3: angoli da 28dp, indicatori di avanzamento lineari e circolari, batteria a segmenti.
+- **Impostazioni e fogli**: interruttori, pulsanti di opzione, pulsanti e campi di testo di Material 3. Titoli di sezione nel colore primario, increspatura al tocco.
+- **Nuova icona dell'app**, con versione monocromatica per le icone a tema.
+- Tolti: stili Classico e Moderno, testo e sfondi a puntini, Dot Sveglia (sveglie e timer passano all'app Orologio), barra del volume, anello della fotocamera, orologio in carica, onda a puntini, effetto foto a puntini.
+- Le build di prova non propongono più di installare l'APK ufficiale, che non si installerebbe sopra.
+- Le note della release non vengono più sostituite dal rapporto di Lint.

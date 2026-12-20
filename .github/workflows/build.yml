@@ -1,0 +1,231 @@
+name: Build APK
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Calcola versione
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            tag="${{ github.ref_name }}"
+            if ! echo "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+              echo "::error title=Tag non valido::Il tag '$tag' non ha la forma vX.Y.Z."
+              exit 1
+            fi
+            code="${tag##*.}"
+            last="$(gh release view -R "${{ github.repository }}" --json tagName -q .tagName 2>/dev/null || true)"
+            if [ -n "$last" ]; then
+              last_code="${last##*.}"
+              if [ "$code" -le "$last_code" ]; then
+                echo "::error title=Tag non valido::Il numero di versione $code deve essere maggiore di quello dell'ultimo rilascio ($last)."
+                exit 1
+              fi
+            fi
+            echo "VERSION_NAME=${tag#v}" >> "$GITHUB_ENV"
+            echo "VERSION_CODE=$code" >> "$GITHUB_ENV"
+          else
+            echo "VERSION_NAME=1.0.${{ github.run_number }}-prova" >> "$GITHUB_ENV"
+            echo "VERSION_CODE=${{ github.run_number }}" >> "$GITHUB_ENV"
+            echo "APP_ID_SUFFIX=.prova" >> "$GITHUB_ENV"
+          fi
+
+      - name: Prepara la chiave di firma
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/dot.jks"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/dot.jks" >> "$GITHUB_ENV"
+            echo "::notice::Firma: chiave personale"
+          elif [ "${{ github.ref_type }}" = "tag" ]; then
+            echo "::error title=Manca la chiave di firma::Il segreto KEYSTORE_B64 è vuoto: la release ufficiale non viene pubblicata."
+            exit 1
+          else
+            echo "::notice::Firma: chiave temporanea (solo build di prova)"
+          fi
+
+      - name: Test
+        run: ./gradlew testDebugUnitTest --stacktrace
+
+      - name: Compila
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          set -o pipefail
+          if ! ./gradlew assembleRelease --stacktrace 2>&1 | tee build.log; then
+            msg=$(grep -E "error:|What went wrong|^e: |Lint found|Error:|\.xml:[0-9]+|FAILED" -A4 build.log | grep -v "^\s*at " | head -60 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
+            echo "::error title=Build fallita::$msg"
+            exit 1
+          fi
+
+      - name: Rinomina APK
+        run: cp app/build/outputs/apk/release/app-release.apk YouLauncher.apk
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: YouLauncher
+          path: YouLauncher.apk
+
+      - uses: softprops/action-gh-release@v3
+        if: github.ref_type == 'tag'
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: You Launcher ${{ env.VERSION_NAME }}
+          files: YouLauncher.apk
+          make_latest: true
+
+      - name: Android Lint
+        if: always()
+        continue-on-error: true
+        run: |
+          ./gradlew lintRelease --continue > lint.log 2>&1 || true
+          python3 - <<'EOF'
+          import os, collections, xml.etree.ElementTree as ET
+          path = "app/build/reports/lint-results-release.xml"
+          out = open(os.environ["GITHUB_STEP_SUMMARY"], "a")
+          if not os.path.exists(path):
+              out.write("## Android Lint\n\nRapporto non generato: vedi `lint.log` tra gli artefatti.\n")
+              raise SystemExit
+          issues = ET.parse(path).getroot().findall("issue")
+          by_sev = collections.Counter(i.get("severity") for i in issues)
+          by_id = collections.Counter((i.get("severity"), i.get("id"), i.get("category")) for i in issues)
+          out.write("## Android Lint\n\n")
+          out.write(" · ".join(f"**{n}** {s}" for s, n in by_sev.most_common()) or "Nessun problema", )
+          out.write("\n\n| Gravità | Problema | Categoria | Quanti |\n|---|---|---|---|\n")
+          order = {"Fatal": 0, "Error": 1, "Warning": 2, "Information": 3}
+          for (sev, iid, cat), n in sorted(by_id.items(), key=lambda x: (order.get(x[0][0], 9), -x[1])):
+              out.write(f"| {sev} | {iid} | {cat} | {n} |\n")
+          out.write("\nIl rapporto completo è nell'artefatto **lint-report**.\n")
+          with open("lint.md", "w") as md:
+              md.write("### Controllo del codice (Android Lint)\n\n")
+              md.write(" · ".join(f"**{n}** {s}" for s, n in by_sev.most_common()) or "Nessun problema")
+              md.write("\n\n<details><summary>Dettagli</summary>\n\n")
+              for i in sorted(issues, key=lambda i: (order.get(i.get("severity"), 9), i.get("id"))):
+                  if i.get("severity") not in ("Fatal", "Error", "Warning"):
+                      continue
+                  loc = i.find("location")
+                  f = loc.get("file", "").split("/app/", 1)[-1] if loc is not None else ""
+                  line = loc.get("line", "") if loc is not None else ""
+                  msg = i.get("message", "").replace("\n", " ").replace("|", "/")[:220]
+                  md.write(f"- {i.get('severity')} `{i.get('id')}` {f}:{line} — {msg}\n")
+              md.write("\n</details>\n")
+          shown = 0
+          for i in issues:
+              if i.get("severity") in ("Fatal", "Error") and shown < 30:
+                  loc = i.find("location")
+                  f = loc.get("file", "").split("/app/", 1)[-1] if loc is not None else ""
+                  line = loc.get("line", "1") if loc is not None else "1"
+                  msg = i.get("message", "").replace("%", "%25").replace("\n", " ")
+                  print(f"::warning file=app/{f},line={line},title=Lint {i.get('id')}::{msg}")
+                  shown += 1
+          EOF
+
+      # I rami diversi da main non passano se Lint trova errori veri (Fatal o Error); le release non si fermano mai qui
+      - name: Lint senza errori
+        if: always() && github.ref_type == 'branch' && github.ref_name != 'main'
+        run: |
+          python3 - <<'EOF'
+          import os, sys, xml.etree.ElementTree as ET
+          path = "app/build/reports/lint-results-release.xml"
+          if not os.path.exists(path):
+              print("::error title=Lint::Rapporto non generato")
+              sys.exit(1)
+          bad = [i for i in ET.parse(path).getroot().findall("issue") if i.get("severity") in ("Fatal", "Error")]
+          for i in bad:
+              loc = i.find("location")
+              f = loc.get("file", "").split("/app/", 1)[-1] if loc is not None else ""
+              print(f"::error file=app/{f},line={loc.get('line', '1') if loc is not None else '1'},title=Lint {i.get('id')}::{i.get('message', '')[:200]}")
+          sys.exit(1 if bad else 0)
+          EOF
+
+      - name: Analisi statica
+        if: always() && github.ref_type == 'branch' && github.ref_name != 'main'
+        continue-on-error: true
+        run: |
+          set +e
+          cd "$RUNNER_TEMP"
+          curl -sSLf -o pmd.zip https://github.com/pmd/pmd/releases/download/pmd_releases%2F7.7.0/pmd-dist-7.7.0-bin.zip && unzip -q pmd.zip
+          curl -sSLf -o sb.tgz https://repo1.maven.org/maven2/com/github/spotbugs/spotbugs/4.8.6/spotbugs-4.8.6.tgz && tar xzf sb.tgz
+          cat > rules.xml <<'XML'
+          <?xml version="1.0"?>
+          <ruleset name="dot" xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"
+              xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+              xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.sourceforge.io/ruleset_2_0_0.xsd">
+            <description>Controlli utili per You Launcher</description>
+            <rule ref="category/java/bestpractices.xml/UnusedPrivateField"/>
+            <rule ref="category/java/bestpractices.xml/UnusedPrivateMethod"/>
+            <rule ref="category/java/bestpractices.xml/UnusedLocalVariable"/>
+            <rule ref="category/java/bestpractices.xml/UnusedAssignment"/>
+            <rule ref="category/java/bestpractices.xml/UnusedFormalParameter"/>
+            <rule ref="category/java/codestyle.xml/UnnecessaryImport"/>
+            <rule ref="category/java/errorprone.xml/CompareObjectsWithEquals"/>
+            <rule ref="category/java/errorprone.xml/EqualsNull"/>
+            <rule ref="category/java/errorprone.xml/BrokenNullCheck"/>
+            <rule ref="category/java/errorprone.xml/MisplacedNullCheck"/>
+            <rule ref="category/java/errorprone.xml/ImplicitSwitchFallThrough"/>
+            <rule ref="category/java/errorprone.xml/IdempotentOperations"/>
+            <rule ref="category/java/errorprone.xml/JumbledIncrementer"/>
+            <rule ref="category/java/errorprone.xml/UselessOperationOnImmutable"/>
+            <rule ref="category/java/errorprone.xml/AvoidBranchingStatementAsLastInLoop"/>
+            <rule ref="category/java/errorprone.xml/ReturnFromFinallyBlock"/>
+            <rule ref="category/java/errorprone.xml/CloseResource"/>
+            <rule ref="category/java/design.xml/SimplifyBooleanReturns"/>
+            <rule ref="category/java/design.xml/CollapsibleIfStatements"/>
+            <rule ref="category/java/design.xml/SimplifiedTernary"/>
+            <rule ref="category/java/multithreading.xml/DoubleCheckedLocking"/>
+          </ruleset>
+          XML
+          src="$GITHUB_WORKSPACE/app/src/main/java"
+          PMD=$(ls -d pmd-bin-*)/bin/pmd
+          {
+            echo "### PMD"; echo; echo '<details><summary>Dettagli</summary>'; echo; echo '```'
+            $PMD check -d "$src" -R rules.xml -f text --no-progress --no-cache 2>/dev/null | sed "s#$src/##" | head -400
+            echo '```'; echo '</details>'; echo
+            echo "### Codice duplicato (CPD, almeno 100 token)"; echo; echo '<details><summary>Dettagli</summary>'; echo; echo '```'
+            $PMD cpd --minimum-tokens 100 -d "$src" --language java -f text 2>/dev/null | sed "s#$src/##" | grep -E "^Found|^Starting at" | head -200
+            echo '```'; echo '</details>'; echo
+            echo "### SpotBugs"; echo; echo '<details><summary>Dettagli</summary>'; echo; echo '```'
+            cls=$(find "$GITHUB_WORKSPACE/app/build/intermediates" -type d -path "*javac/release*classes" | head -1)
+            jar="$ANDROID_HOME/platforms/android-35/android.jar"
+            if [ -z "$cls" ]; then echo "Classi compilate non trovate"; else
+              java -jar spotbugs-*/lib/spotbugs.jar -textui -effort:max -medium -auxclasspath "$jar" -onlyAnalyze 'it.rex.youlauncher.-' "$cls" > sb.txt 2> sb.err
+              echo "uscita $?, classi in ${cls#$GITHUB_WORKSPACE/}"
+              if [ -s sb.txt ]; then head -400 sb.txt; else echo "Nessun problema di priorità media o alta"; fi
+              grep -v "^WARNING\|^$" sb.err | tail -5
+            fi
+            echo '```'; echo '</details>'
+          } > "$GITHUB_WORKSPACE/analisi.md"
+          wc -l "$GITHUB_WORKSPACE/analisi.md"
+
+      # le note della release restano quelle scritte a mano: il rapporto di Lint resta negli artefatti
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: lint-report
+          path: |
+            app/build/reports/lint-results-release.html
+            app/build/reports/lint-results-release.xml
+            lint.log
+          if-no-files-found: ignore
