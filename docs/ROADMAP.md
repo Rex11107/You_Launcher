@@ -33,7 +33,8 @@ Fonti principali: Android Authority (sondaggi e articoli 2025-2026), 9to5Google,
 ## Stato (20 dicembre 2026)
 - Fase 1 fatta: At a Glance senza scheda, barra di ricerca in basso, cassetto come un Pixel, valori predefiniti, menu della home vicino al dito, pulsanti rapidi nel menu delle app (le scorciatoie erano già in cima), tempi e curve di Material 3.
 - Fase 2 fatta: griglia da 3 a 6 colonne e fino a 9 righe, colonne del cassetto separate, forme delle icone di Android 16 con anteprima. Erano già presenti: cartelle grandi, widget di sistema raggruppati per app con anteprime, dock personalizzabile.
-- Prossima: Fase 3.
+- Fase 3 fatta: 16 sfondi generati nuovi in stile Pixel (forme morbide, colline, onde, gradienti); DotTile → WidgetTile, DotApp → YouApp, stili del tema "You". Restano con il vecchio nome, apposta, DotNotifications e DotAccessibility (rinominarli toglierebbe i permessi già concessi) e il file delle preferenze "dot" (si perderebbero le impostazioni).
+- Da fare sempre: prove sui telefoni (Pixel, Samsung, Xiaomi…).
 
 ## Piano
 

@@ -2,6 +2,11 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.6
+- **Sfondi nuovi in stile Pixel**: 16 sfondi generati con le forme morbide di Material You (biscotti, trifogli, pillole, archi), colline, onde, gradienti, mare, tramonto, notte e aurora. Al posto dei vecchi motivi a puntini e con il rosso.
+- Le foto si applicano così come sono: niente più effetti a puntini o a strisce.
+- Sotto il cofano: nomi interni senza "Dot" dove si poteva cambiare senza perdere permessi o impostazioni.
+
 ## 1.0.5
 - **Menu delle app** come sui Pixel: sotto il nome, una riga di pulsanti rapidi per Info app, Benessere, Blocca e Disinstalla. Le scorciatoie dell'app restano in cima all'elenco.
 - **Griglia libera**: da 3 a 6 colonne e fino a 9 righe sulla home, con le colonne del cassetto scelte a parte (fino a 7).

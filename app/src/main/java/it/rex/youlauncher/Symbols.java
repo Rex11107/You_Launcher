@@ -67,10 +67,10 @@ final class Symbols {
         put(Draw.STEPS, 0xf87d); // footprint
         put(Draw.PHOTO, 0xe3f4); // image
         put(Draw.PLUS, 0xe145); // add
-        put(DotTile.BULB, 0xf00b); // flashlight_on
-        put(DotTile.NOTE, 0xf1fc); // sticky_note_2
-        put(DotTile.HOURGLASS, 0xea5b); // hourglass_top
-        put(DotTile.TARGET, 0xe719); // target
+        put(WidgetTile.BULB, 0xf00b); // flashlight_on
+        put(WidgetTile.NOTE, 0xf1fc); // sticky_note_2
+        put(WidgetTile.HOURGLASS, 0xea5b); // hourglass_top
+        put(WidgetTile.TARGET, 0xe719); // target
         put(LeftPanel.SEND, 0xe163); // send
         put(SettingsScreen.CLOCK, 0xefd6); // schedule
         put(SettingsScreen.BACK, 0xe5c4); // arrow_back

@@ -3,7 +3,7 @@ package it.rex.youlauncher;
 import android.app.Application;
 
 /** Avvio dell'app: sceglie la lingua prima che si apra qualsiasi schermata. */
-public class DotApp extends Application {
+public class YouApp extends Application {
     @Override
     public void onCreate() {
         super.onCreate();

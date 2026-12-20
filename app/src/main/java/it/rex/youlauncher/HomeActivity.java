@@ -2278,7 +2278,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             if (it.kids().isEmpty()) return null;
             v = new StackTile(this, it, th, this);
         } else {
-            v = new DotTile(this, it, th, h24);
+            v = new WidgetTile(this, it, th, h24);
             v.setOnClickListener(x -> onTileClick(it));
             if ("glance".equals(it.type) || "smartspace".equals(it.type)) refreshGlance(false);
         }
@@ -2320,7 +2320,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private void refreshTiles(String prefix) {
         for (Item it : Item.leaves(items)) {
             // At a Glance mostra musica, meteo, ricarica ed eventi: si aggiorna con tutti
-            if (it.view instanceof DotTile && (prefix == null || it.type.startsWith(prefix) || "smartspace".equals(it.type))) {
+            if (it.view instanceof WidgetTile && (prefix == null || it.type.startsWith(prefix) || "smartspace".equals(it.type))) {
                 it.view.invalidate();
             }
         }
@@ -2344,7 +2344,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             }
             v = info == null ? missingWidget() : host.createView(getApplicationContext(), id, info);
         } else {
-            v = new DotTile(this, kid, th, h24);
+            v = new WidgetTile(this, kid, th, h24);
             v.setOnClickListener(x -> onTileClick(kid));
             if ("glance".equals(kid.type) || "smartspace".equals(kid.type)) refreshGlance(false);
         }
@@ -2577,9 +2577,9 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 break;
             }
             case "moon": {
-                double age = DotTile.moonAge();
-                int next = (int) Math.round((DotTile.SYNODIC / 2 - age + DotTile.SYNODIC) % DotTile.SYNODIC);
-                toast(DotTile.moonName(age) + T.t(" · luna piena tra ") + next + T.n(next, " giorno", " giorni"));
+                double age = WidgetTile.moonAge();
+                int next = (int) Math.round((WidgetTile.SYNODIC / 2 - age + WidgetTile.SYNODIC) % WidgetTile.SYNODIC);
+                toast(WidgetTile.moonName(age) + T.t(" · luna piena tra ") + next + T.n(next, " giorno", " giorni"));
                 break;
             }
             case "counter":
@@ -2594,8 +2594,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 if (it.view != null) it.view.invalidate();
                 break;
             case "dice":
-                if (it.view instanceof DotTile) {
-                    ((DotTile) it.view).roll();
+                if (it.view instanceof WidgetTile) {
+                    ((WidgetTile) it.view).roll();
                     it.view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                     saveLayout();
                 }
@@ -2620,7 +2620,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                     askNotificationAccess();
                     break;
                 }
-                int hit = it.view instanceof DotTile ? ((DotTile) it.view).mediaHit() : 0;
+                int hit = it.view instanceof WidgetTile ? ((WidgetTile) it.view).mediaHit() : 0;
                 if (hit > 0 && DotNotifications.mActive) {
                     DotNotifications.control(hit);
                     if (it.view != null) it.view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
@@ -3541,7 +3541,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 labels.add(T.t("Copia il proverbio"));
                 acts.add(() -> {
                     android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                    if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("proverbio", DotTile.proverb(it)));
+                    if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("proverbio", WidgetTile.proverb(it)));
                     toast(T.t("Copiato"));
                 });
                 break;
@@ -3572,7 +3572,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                             case 0: startActivity(new Intent(this, WallpaperActivity.class)); break;
                             case 1:
                                 Sheet.list(this, th, T.t("Widget"), new String[]{T.t("Widget di You Launcher"), T.t("Widget di sistema")}, -1, k -> {
-                                    if (k == 0) pickDotWidget(page, col, row);
+                                    if (k == 0) pickYouWidget(page, col, row);
                                     else pickSysWidget(page, col, row);
                                 });
                                 break;
@@ -3607,7 +3607,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         }
         Sheet.list(this, th, "Home", opts.toArray(new String[0]), bm, -1, w -> {
             switch (w) {
-                case 0: pickDotWidget(page, col, row); break;
+                case 0: pickYouWidget(page, col, row); break;
                 case 1: pickSysWidget(page, col, row); break;
                 case 2: pickAppForHome(page, col, row); break;
                 case 3:
@@ -3694,8 +3694,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         void pick(String type, int[] size);
     }
 
-    private void pickDotWidget(int page, int col, int row) {
-        widgetPicker(T.t("Widget di You Launcher"), null, (type, sz) -> addDotWidget(type, sz, page, col, row));
+    private void pickYouWidget(int page, int col, int row) {
+        widgetPicker(T.t("Widget di You Launcher"), null, (type, sz) -> addYouWidget(type, sz, page, col, row));
     }
 
     /** Scelta di un widget Dot; con {@code only} si mostrano solo quelli disponibili in quella misura. */
@@ -3846,7 +3846,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         return false;
     }
 
-    private void addDotWidget(String type, int[] s, int page, int col, int row) {
+    private void addYouWidget(String type, int[] s, int page, int col, int row) {
         int tone = "alarm".equals(type) ? 2 : 0;
         Item it = new Item(type, col, row, s[0], s[1], tone, page);
         addItem(it, page, col, row);
@@ -3899,7 +3899,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 break;
             case "world_clock": WData.put(it, "z", WData.DEFAULT_ZONES); break;
         }
-        DotTile v = new DotTile(this, it, th, h24);
+        WidgetTile v = new WidgetTile(this, it, th, h24);
         v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
         v.layout(0, 0, w, h);
@@ -4983,11 +4983,11 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private void wellbeingSettings(SettingsScreen st) {
         st.section(T.t("Benessere digitale"));
         boolean granted = Usage.granted(this);
-        st.row(DotTile.HOURGLASS, T.t("Tempo di utilizzo"), granted
+        st.row(WidgetTile.HOURGLASS, T.t("Tempo di utilizzo"), granted
                 ? (Usage.computedAt > 0 ? T.t("Oggi: ") + Usage.fmt(Usage.total) : T.t("Tocca per vedere le app di oggi"))
                 : T.t("Tocca per consentire l'accesso ai dati di utilizzo"), this::showUsage);
         long until = prefs.getLong("focusUntil", 0);
-        st.row(DotTile.TARGET, T.t("Modalità focus"), Usage.focusOn(prefs)
+        st.row(WidgetTile.TARGET, T.t("Modalità focus"), Usage.focusOn(prefs)
                 ? (until == Long.MAX_VALUE ? T.t("Attiva") : T.t("Attiva fino alle ") + hhmm(until)) : T.t("Spenta: tocca per iniziare"),
                 this::focusMenu);
         int nf = Usage.focusApps(prefs).size();
@@ -5042,7 +5042,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         Object[][] g = {
                 {"Home"},
                 {"Aggiungere un widget", "Tieni premuto uno spazio vuoto della home → Widget di You Launcher.",
-                        (Runnable) () -> pickDotWidget(pager.getCurrent(), 0, 0)},
+                        (Runnable) () -> pickYouWidget(pager.getCurrent(), 0, 0)},
                 {"Widget delle altre app", "Tieni premuto uno spazio vuoto → Widget di sistema.",
                         (Runnable) () -> pickSysWidget(pager.getCurrent(), 0, 0)},
                 {"Pila di widget", "Trascina un widget sopra un altro della stessa misura, poi scorri in verticale per cambiarlo.", null},
@@ -6622,7 +6622,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         // come sui Pixel: le azioni di sistema dell'app in una riga di pulsanti rapidi sotto il titolo
         View quick = null;
         if (a != null) {
-            String[][] qi = {SectionIcons.INFO, DotTile.HOURGLASS, SectionIcons.LOCK, SectionIcons.DELETE};
+            String[][] qi = {SectionIcons.INFO, WidgetTile.HOURGLASS, SectionIcons.LOCK, SectionIcons.DELETE};
             String[] ql = {T.t("Info app"), T.t("Benessere digitale…"),
                     appLocked(a.key) ? T.t("Togli il blocco") : T.t("Blocca con impronta o PIN"), T.t("Disinstalla")};
             String[] qs = {T.t("Info app"), T.t("Benessere"), appLocked(a.key) ? T.t("Sblocca") : T.t("Blocca"), T.t("Disinstalla")};
@@ -7146,7 +7146,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         st.section(T.t("Widget sulla home"));
         st.row(SectionIcons.WIDGETS, T.t("Aggiungi un widget di You Launcher"), Widgets.TYPES.length + T.t(" widget con anteprima"), () -> {
             closeSettings();
-            pickDotWidget(pager.getCurrent(), 0, 0);
+            pickYouWidget(pager.getCurrent(), 0, 0);
         });
         st.row(SectionIcons.PHONE, T.t("Aggiungi un widget di sistema"), T.t("Widget delle app installate"), () -> {
             closeSettings();
@@ -7411,7 +7411,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 + (nh == 0 ? "" : " · " + nh + T.n(nh, " app nascosta", " app nascoste")), () -> openSettingsPage(SP_APPS));
         st.row(Draw.BELL, T.t("Notifiche"), DotNotifications.active() ? T.t("Pallini: ") + badgeSummary()
                 : T.t("Accesso alle notifiche spento"), () -> openSettingsPage(SP_NOTIF));
-        st.row(DotTile.HOURGLASS, T.t("Benessere digitale"), Usage.focusOn(prefs) ? T.t("Focus attivo")
+        st.row(WidgetTile.HOURGLASS, T.t("Benessere digitale"), Usage.focusOn(prefs) ? T.t("Focus attivo")
                 : T.t("Tempo di utilizzo, focus e limiti"), () -> openSettingsPage(SP_WELL));
         st.row(SectionIcons.GEAR, T.t("Sistema"), T.t("Lingua, launcher predefinito, backup e privacy"), () -> openSettingsPage(SP_SYSTEM));
         st.row(SectionIcons.INFO, T.t("Informazioni"), T.t("Versione ") + versionName(), () -> openSettingsPage(SP_INFO));

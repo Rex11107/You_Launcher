@@ -30,19 +30,19 @@ Launcher Android in stile Material You, scritto in Java senza librerie esterne. 
 |---|---|---|
 | 2026-12-20 | Nuovo pacchetto `it.rex.youlauncher` | si installa accanto a Dot Launcher |
 | 2026-12-20 | Icone da Material Symbols ridotto ai simboli usati | stile Material senza librerie, ~74 kB |
-| 2026-12-20 | I nomi delle classi storiche (DotTile, DotNotifications, preferenze "dot") restano | meno rischi nel primo passaggio |
+| 2026-12-20 | DotNotifications, DotAccessibility e le preferenze "dot" mantengono il nome | rinominarli toglierebbe permessi e impostazioni già salvati |
 | 2026-12-20 | Sveglie e timer all'app Orologio | Dot Sveglia tolta |
 
 ## Problemi aperti
 - Il primo passaggio non è stato compilato con l'SDK Android: verificare la build su GitHub Actions.
 - Da provare sul telefono: contrasto dei colori, dimensioni dei simboli nei widget, schermate meno usate.
-- Gli sfondi generati (WallpaperGen) hanno ancora motivi a puntini e accenti rossi.
 
 ## Prossimi passi
 1. Verificare build e test su GitHub Actions e correggere gli errori.
 2. Provare l'APK di prova sul telefono, schermata per schermata.
-3. Rinominare le classi storiche (DotTile → WidgetTile, ecc.).
+3. Fasi 1-3 della roadmap concluse: decidere con l'utente i prossimi passi.
 
 ## Registro delle sessioni
 - 2026-12-20: creato You Launcher da Dot Launcher; restyling Material You (tema, icone, caratteri, widget, impostazioni, fogli, icona dell'app).
 - 2026-12-20: tolto il codice per Honor/MagicOS; Fase 1 (At a Glance, barra di ricerca, cassetto Pixel, menu della home); release da version.txt; pubblicata 1.0.3.
+- 2026-12-20: 1.0.4 sfondo fermo e cassetto a sezioni Material 3; 1.0.5 Fase 2 (griglia, forme Android 16, pulsanti rapidi); 1.0.6 Fase 3 (sfondi in stile Pixel, nomi interni).

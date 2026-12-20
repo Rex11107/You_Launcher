@@ -316,30 +316,21 @@ public class WallpaperActivity extends Activity {
         if (req != REQ_IMAGE || res != RESULT_OK || data == null || data.getData() == null) return;
         final Uri uri = data.getData();
         // la foto si applica così com'è: i colori del launcher la seguono da soli
-        askTarget(which -> applyPhoto(uri, 0, which));
+        askTarget(which -> applyPhoto(uri, which));
     }
 
-    private void applyPhoto(Uri uri, int mode, int which) {
+    private void applyPhoto(Uri uri, int which) {
         final int[] sz = screen();
         busy = true;
         toast(T.t("Applico lo sfondo…"));
         exec.execute(() -> {
             try {
                 WallpaperManager wm = WallpaperManager.getInstance(this);
-                if (mode == 0) {
-                    try (InputStream in = getContentResolver().openInputStream(uri)) {
-                        wm.setStream(in, null, true, which);
-                    }
-                    Bitmap src = home(which) ? decode(uri, Math.max(sz[0], sz[1]) / 4) : null;
-                    if (src != null) Glass.save(this, WallpaperGen.cover(src, sz[0] / 4, sz[1] / 4));
-                } else {
-                    Bitmap src = decode(uri, Math.max(sz[0], sz[1]) / 2);
-                    if (src == null) throw new Exception("decode");
-                    Bitmap b = mode == 3 ? WallpaperGen.ribbed(src, sz[0], sz[1], System.nanoTime())
-                            : WallpaperGen.dotify(src, sz[0], sz[1], mode == 2);
-                    wm.setBitmap(b, null, true, which);
-                    if (home(which)) Glass.save(this, b);
+                try (InputStream in = getContentResolver().openInputStream(uri)) {
+                    wm.setStream(in, null, true, which);
                 }
+                Bitmap src = home(which) ? decode(uri, Math.max(sz[0], sz[1]) / 4) : null;
+                if (src != null) Glass.save(this, WallpaperGen.cover(src, sz[0] / 4, sz[1] / 4));
                 if (home(which)) prefs.edit().putInt("wallStyle", -1).apply(); // foto: nessuno sfondo generato in uso
                 done(which);
             } catch (Exception e) {

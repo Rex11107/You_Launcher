@@ -19,6 +19,21 @@ final class T {
     static {
         String[] a = {
             // ---------- You Launcher: Material You ----------
+            "Forme morbide", "Soft shapes",
+            "Colline", "Hills",
+            "Onde pastello", "Pastel waves",
+            "Gradiente", "Gradient",
+            "Biscotto", "Cookie",
+            "Ciottoli", "Pebbles",
+            "Archi", "Arches",
+            "Petali", "Petals",
+            "Tramonto", "Sunset",
+            "Notte", "Night",
+            "Carta", "Paper",
+            "Cerchi", "Circles",
+            "Nastri", "Ribbons",
+            "Mare", "Sea",
+            "Trifogli", "Clovers",
             "3 colonne", "3 columns",
             "6 colonne", "6 columns",
             "7 colonne", "7 columns",

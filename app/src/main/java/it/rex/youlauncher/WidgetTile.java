@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.TimeZone;
 
 /** Widget integrato di You Launcher (scheda Material 3), disegnato interamente sul Canvas. */
-class DotTile extends View {
+class WidgetTile extends View {
     final Item item;
     private final Theme th;
     private final boolean h24;
@@ -78,7 +78,7 @@ class DotTile extends View {
         if (v == VISIBLE) invalidate();
     }
 
-    DotTile(Context c, Item item, Theme th, boolean h24) {
+    WidgetTile(Context c, Item item, Theme th, boolean h24) {
         super(c);
         this.item = item;
         this.th = th;
