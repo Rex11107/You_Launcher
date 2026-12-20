@@ -19,6 +19,22 @@ final class T {
     static {
         String[] a = {
             // ---------- You Launcher: Material You ----------
+            "Tonale chiaro", "Light tonal",
+            "Secondario", "Secondary",
+            "Terziario", "Tertiary",
+            "Gradiente tonale", "Tonal gradient",
+            "Gradiente notte", "Night gradient",
+            "Gradiente alba", "Dawn gradient",
+            "A pagine", "Pages",
+            "Libreria", "Library",
+            "A pagine: in ordine alfabetico, scorrendo di lato", "Pages: alphabetical, swipe sideways",
+            "Libreria: ogni sezione è un riquadro con quattro app", "Library: each section is a box with four apps",
+            "Tutte le app di ", "All apps in ",
+            "Tocca per aprire · tieni premuta per le opzioni", "Tap to open · long-press for options",
+            "Pila intelligente: attiva", "Smart stack: on",
+            "Pila intelligente: spenta", "Smart stack: off",
+            "La pila mostrerà da sola il widget più utile", "The stack will show the most useful widget by itself",
+            "Chiamata in corso", "Call in progress",
             "Trasparente", "Clear",
             "Aspetto dei widget", "Widget look",
             "Nomi dei widget", "Widget labels",

@@ -445,6 +445,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     protected void onResume() {
         super.onResume();
         homeResumed = true;
+        autoStacks();
         if (th.wall) {
             // lo sfondo può essere cambiato fuori dal launcher: si ricontrolla se è animato
             try {
@@ -1249,9 +1250,20 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         return "free".equals(prefs.getString("drawerOrder", "alpha"));
     }
 
-    /** Cassetto come sui Pixel (predefinito) invece che a sezioni. */
-    private boolean drawerPixel() {
-        return !"sections".equals(prefs.getString("drawerStyle", "pixel"));
+    /** Stile del cassetto: "pixel" (predefinito), "pages", "library" o "sections". */
+    private String drawerStyle() {
+        String s = prefs.getString("drawerStyle", "pixel");
+        return "sections".equals(s) || "pages".equals(s) || "library".equals(s) ? s : "pixel";
+    }
+
+    @Override
+    public void openSectionApps(String title, List<String> keys) {
+        Sheet.grid(this, th, title, keys.size(), i -> iconFor(keys.get(i), px(54)), i -> labelFor(keys.get(i)),
+                i -> launchKey(keys.get(i), null), i -> {
+                    AppEntry a = appsByKey.get(keys.get(i));
+                    if (a != null) showAppMenu(a, null);
+                },
+                T.t("Tocca per aprire · tieni premuta per le opzioni"));
     }
 
     /** Elenco app cambiato (installazioni, app nascoste, icone): riallinea ricerca e sezioni. */
@@ -1269,7 +1281,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private void rebuildDrawer() {
         if (secView == null) return;
         drawerDirty = false;
-        secView.setModel(sections, !drawerFree(), prefs.getBoolean("drawerAll", true), drawerPixel());
+        secView.setModel(sections, !drawerFree(), prefs.getBoolean("drawerAll", true), drawerStyle());
         secView.rebuild();
     }
 
@@ -1333,6 +1345,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         refreshAppViews();
         buildDock();
         if (secView != null) secView.updateBadges();
+        refreshTiles("smartspace"); // attività in corso in At a Glance
+        autoStacks();
     }
 
     private boolean wasPlaying;
@@ -2525,6 +2539,47 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         });
     }
 
+    // ---------- pila intelligente (come la Smart Stack di iOS) ----------
+
+    /** Punteggio di un widget adesso: più alto = più utile da mostrare in questo momento. */
+    private int stackScore(Item k) {
+        String t = k.type == null ? "" : k.type;
+        int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        if ("media".equals(t)) return DotNotifications.mPlaying ? 100 : 5;
+        if (t.startsWith("battery")) return State.charging ? 80 : 10;
+        if ("calendar".equals(t) || "glance".equals(t) || "week".equals(t) || "smartspace".equals(t)) {
+            NextEvent.Ev e = NextEvent.current;
+            if (e != null && e.begin - System.currentTimeMillis() < 2 * 3600 * 1000L) return 90;
+            return h >= 7 && h < 10 ? 50 : 20;
+        }
+        if (t.startsWith("weather") || "sun".equals(t)) return h >= 6 && h < 10 ? 60 : h >= 18 && h < 22 ? 40 : 25;
+        if ("alarm".equals(t) || "moon".equals(t)) return h >= 21 || h < 5 ? 55 : 10;
+        if ("steps".equals(t)) return h >= 17 && h < 22 ? 45 : 15;
+        if ("usage".equals(t) || "focus".equals(t)) return h >= 20 ? 35 : 10;
+        if (t.startsWith("clock")) return 15;
+        return 12;
+    }
+
+    /** Le pile con la rotazione intelligente mostrano il widget più utile adesso (solo se diverso). */
+    private void autoStacks() {
+        for (Item it : items) {
+            if (!it.isStack() || !"1".equals(WData.get(it, "auto", ""))) continue;
+            if (!(it.view instanceof StackTile)) continue;
+            List<Item> kids = it.kids();
+            int best = it.current, bestScore = Integer.MIN_VALUE;
+            for (int i = 0; i < kids.size(); i++) {
+                int s = stackScore(kids.get(i));
+                if (s > bestScore) {
+                    bestScore = s;
+                    best = i;
+                }
+            }
+            if (best != it.current && best >= 0 && best < kids.size()) {
+                ((StackTile) it.view).show(best, best > it.current ? 1 : -1);
+            }
+        }
+    }
+
     private void moveKid(Item stack, int from, int to) {
         List<Item> kids = stack.kids();
         Item k = kids.remove(from);
@@ -3190,6 +3245,16 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         if (it.isStack()) {
             labels.add(T.t("Widget nella pila…"));
             acts.add(() -> manageStack(it));
+            final boolean auto = "1".equals(WData.get(it, "auto", ""));
+            labels.add(auto ? T.t("Pila intelligente: attiva") : T.t("Pila intelligente: spenta"));
+            acts.add(() -> {
+                WData.put(it, "auto", auto ? "" : "1");
+                saveLayout();
+                if (!auto) {
+                    toast(T.t("La pila mostrerà da sola il widget più utile"));
+                    autoStacks();
+                }
+            });
             if (!lk) {
                 labels.add(T.t("Aggiungi un widget alla pila"));
                 acts.add(() -> pickForStack(it));
@@ -7223,7 +7288,14 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     private void settingsApps(SettingsScreen st) {
         st.section(T.t("Cassetto delle app"));
-        final boolean px = drawerPixel();
+        final String ds = drawerStyle();
+        final String[] dsV = {"pixel", "pages", "library", "sections"};
+        final String[] dsL = {T.t("Come un Pixel"), T.t("A pagine"), T.t("Libreria"), T.t("A sezioni")};
+        final String[] dsD = {T.t("Come un Pixel: tutte le app in ordine alfabetico"),
+                T.t("A pagine: in ordine alfabetico, scorrendo di lato"),
+                T.t("Libreria: ogni sezione è un riquadro con quattro app"),
+                T.t("A sezioni: app divise per tipo, con la barra in basso")};
+        final int dsI = Math.max(0, Arrays.asList(dsV).indexOf(ds));
         final int dc = AppSections.cols();
         st.row(SectionIcons.ROWS, T.t("Colonne del cassetto"), AppSections.COLS == 0
                         ? T.t("Come la home") + " (" + dc + ")" : dc + T.t(" colonne"),
@@ -7235,14 +7307,12 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                             rebuildDrawer();
                             refillSettings();
                         }));
-        st.row(SectionIcons.GRID, T.t("Stile del cassetto"), px ? T.t("Come un Pixel: tutte le app in ordine alfabetico")
-                        : T.t("A sezioni: app divise per tipo, con la barra in basso"),
-                () -> Sheet.list(this, th, T.t("Stile del cassetto"),
-                        new String[]{T.t("Come un Pixel"), T.t("A sezioni")}, px ? 0 : 1, w -> {
-                            prefs.edit().putString("drawerStyle", w == 0 ? "pixel" : "sections").apply();
-                            rebuildDrawer();
-                            refillSettings();
-                        }));
+        st.row(SectionIcons.GRID, T.t("Stile del cassetto"), dsD[dsI],
+                () -> Sheet.list(this, th, T.t("Stile del cassetto"), dsL, dsI, w -> {
+                    prefs.edit().putString("drawerStyle", dsV[w]).apply();
+                    rebuildDrawer();
+                    refillSettings();
+                }));
         final boolean free = drawerFree();
         final int order = free ? 2 : Freq.on ? 1 : 0;
         st.row(SectionIcons.CHART, T.t("Ordine delle app"), free ? T.t("Libero: le disponi trascinandole")

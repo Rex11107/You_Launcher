@@ -9,6 +9,7 @@ import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Outline;
+import android.graphics.Paint;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Bundle;
@@ -406,18 +407,58 @@ public class WallpaperActivity extends Activity {
     private static final int[] MONO = {0xFF000000, 0xFF1C1C1E, 0xFF3A3F47, 0xFFC9CCD1, 0xFFF4F1EA,
             0xFF0E1A33, 0xFF13261D, 0xFF3A0F17, 0xFFCDBB9B, 0};
 
+    /** Colori e gradienti presi dalla palette attuale (Material You), dopo le tinte fisse. */
+    private static final String[] TONAL_NAMES = {"Tonale chiaro", "Tonale", "Secondario", "Terziario",
+            "Gradiente tonale", "Gradiente notte", "Gradiente alba"};
+
+    private int monoCount() {
+        return MONO.length + TONAL_NAMES.length;
+    }
+
+    private String monoName(int i) {
+        return T.t(i < MONO.length ? MONO_NAMES[i] : TONAL_NAMES[i - MONO.length]);
+    }
+
+    /** {colore in alto, colore in basso}: uguali per le tinte unite, diversi per i gradienti. */
+    private int[] monoSpec(int i) {
+        if (i < MONO.length) {
+            int c = MONO[i] == 0 ? (0xFF000000 | th.accent) : MONO[i];
+            return new int[]{c, c};
+        }
+        Palette p = th.palette;
+        switch (i - MONO.length) {
+            case 0: return same(p.tone(Palette.A1, 90));
+            case 1: return same(p.tone(Palette.A1, 40));
+            case 2: return same(p.tone(Palette.A2, 80));
+            case 3: return same(p.tone(Palette.A3, 70));
+            case 4: return new int[]{p.tone(Palette.A1, 80), p.tone(Palette.A3, 40)};
+            case 5: return new int[]{p.tone(Palette.N1, 10), p.tone(Palette.A1, 30)};
+            default: return new int[]{p.tone(Palette.A3, 90), p.tone(Palette.A1, 60)};
+        }
+    }
+
+    private static int[] same(int c) {
+        return new int[]{c, c};
+    }
+
     private int monoColor(int i) {
-        return MONO[i] == 0 ? (0xFF000000 | th.accent) : MONO[i];
+        return monoSpec(i)[0];
     }
 
     private void applySolid(int i, int which) {
         final int[] sz = screen();
-        final int c = monoColor(i);
+        final int[] spec = monoSpec(i);
         busy = true;
         exec.execute(() -> {
             try {
-                Bitmap b = Bitmap.createBitmap(Math.max(1, sz[0] / 4), Math.max(1, sz[1] / 4), Bitmap.Config.RGB_565);
-                b.eraseColor(c);
+                Bitmap b = Bitmap.createBitmap(Math.max(1, sz[0] / 4), Math.max(1, sz[1] / 4), Bitmap.Config.ARGB_8888);
+                if (spec[0] == spec[1]) b.eraseColor(spec[0]);
+                else {
+                    Paint gp = new Paint(Paint.DITHER_FLAG);
+                    gp.setShader(new android.graphics.LinearGradient(0, 0, 0, b.getHeight(), spec[0], spec[1],
+                            android.graphics.Shader.TileMode.CLAMP));
+                    new Canvas(b).drawRect(0, 0, b.getWidth(), b.getHeight(), gp);
+                }
                 WallpaperManager.getInstance(this).setBitmap(b, null, true, which);
                 if (home(which)) {
                     Glass.save(this, b);
@@ -431,16 +472,18 @@ public class WallpaperActivity extends Activity {
     }
 
     private class MonoAdapter extends BaseAdapter {
-        @Override public int getCount() { return MONO.length; }
+        @Override public int getCount() { return monoCount(); }
         @Override public Object getItem(int i) { return i; }
         @Override public long getItemId(int i) { return i; }
 
         @Override
         public View getView(int pos, View convert, ViewGroup parent) {
-            int c = monoColor(pos);
+            int[] s = monoSpec(pos);
             boolean inUse = prefs.getBoolean("wall", true) && prefs.getInt("wallStyle", 0) == -100 - pos;
-            return card(new ColorDrawable(c), null, T.t(MONO_NAMES[pos]), inUse, Math.round(cardW * 1.1f),
-                    Color.luminance(c) > 0.5f ? 0xFF111111 : 0xFFFFFFFF);
+            android.graphics.drawable.Drawable bg = s[0] == s[1] ? new ColorDrawable(s[0])
+                    : new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, s);
+            return card(bg, null, monoName(pos), inUse, Math.round(cardW * 1.1f),
+                    Color.luminance(Theme.blend(s[0], s[1], 0.5f)) > 0.5f ? 0xFF111111 : 0xFFFFFFFF);
         }
     }
 

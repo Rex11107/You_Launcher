@@ -662,12 +662,31 @@ class WidgetTile extends View {
             case "event": return SectionIcons.CALENDAR;
             case "alarm": return SettingsScreen.CLOCK;
             case "charge": return Draw.BOLT;
+            case "call": return SectionIcons.PHONE;
+            case "nav": return SectionIcons.PIN;
+            case "timer": return SectionIcons.TIMER;
+            case "progress": return SectionIcons.DOWNLOAD;
             default: return null;
         }
     }
 
     /** {tipo, testo} della seconda riga di At a Glance, o null se non c'è niente da dire. */
     private String[] glanceContext() {
+        // prima le attività in corso: chiamata, navigazione, timer, download o consegne
+        String ok = DotNotifications.ongoingKind;
+        if (!ok.isEmpty() && !"progress".equals(ok) || "progress".equals(ok) && !DotNotifications.mPlaying) {
+            String txt = DotNotifications.ongoingText;
+            long w = DotNotifications.ongoingWhen;
+            if ("timer".equals(ok) && w > 0) {
+                long ms = DotNotifications.ongoingCountDown ? w - System.currentTimeMillis() : System.currentTimeMillis() - w;
+                long sec = Math.max(0, ms / 1000);
+                String clock = sec >= 3600 ? String.format(T.loc(), "%d:%02d:%02d", sec / 3600, sec / 60 % 60, sec % 60)
+                        : String.format(T.loc(), "%d:%02d", sec / 60, sec % 60);
+                txt = clock + (txt.isEmpty() ? "" : " · " + txt);
+                postInvalidateDelayed(1000); // il tempo scorre
+            }
+            if (!txt.isEmpty()) return new String[]{ok, txt};
+        }
         if (DotNotifications.mActive && DotNotifications.mPlaying && !DotNotifications.mTitle.isEmpty()) {
             String a = DotNotifications.mArtist;
             return new String[]{"music", DotNotifications.mTitle + (a == null || a.isEmpty() ? "" : " · " + a)};

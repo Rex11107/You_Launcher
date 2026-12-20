@@ -152,10 +152,74 @@ public class DotNotifications extends NotificationListenerService {
         rebuild();
     }
 
+    // ---------- attività in corso (per At a Glance, come la Now Bar di One UI) ----------
+
+    /** Tipo dell'attività in corso più importante: "call", "nav", "timer", "progress" o "" se non ce n'è. */
+    static volatile String ongoingKind = "";
+    static volatile String ongoingText = "";
+    /** Per i timer: istante di fine (conto alla rovescia) o di inizio (cronometro); 0 se non c'è. */
+    static volatile long ongoingWhen;
+    static volatile boolean ongoingCountDown;
+
+    private static int rank(String kind) {
+        switch (kind) {
+            case "call": return 4;
+            case "nav": return 3;
+            case "timer": return 2;
+            case "progress": return 1;
+            default: return 0;
+        }
+    }
+
+    /** Legge le notifiche fisse (chiamata, navigazione, timer, avanzamento) e tiene la più importante. */
+    private void readOngoing(StatusBarNotification[] all) {
+        String kind = "", text = "";
+        long when = 0;
+        boolean down = false;
+        if (all != null) {
+            for (StatusBarNotification n : all) {
+                if (!n.isOngoing()) continue;
+                String pkg = n.getPackageName();
+                if (pkg.equals(getPackageName()) || "android".equals(pkg) || "com.android.systemui".equals(pkg)) continue;
+                Notification no = n.getNotification();
+                String cat = no.category == null ? "" : no.category;
+                if (Notification.CATEGORY_TRANSPORT.equals(cat)) continue; // la musica ha già la sua riga
+                android.os.Bundle ex = no.extras;
+                boolean chrono = ex != null && ex.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER);
+                int max = ex == null ? 0 : ex.getInt(Notification.EXTRA_PROGRESS_MAX, 0);
+                String k;
+                if (Notification.CATEGORY_CALL.equals(cat)) k = "call";
+                else if (Notification.CATEGORY_NAVIGATION.equals(cat)) k = "nav";
+                else if (Notification.CATEGORY_STOPWATCH.equals(cat) || Notification.CATEGORY_ALARM.equals(cat) || chrono) k = "timer";
+                else if (Notification.CATEGORY_PROGRESS.equals(cat) || max > 0) k = "progress";
+                else continue;
+                if (rank(k) <= rank(kind)) continue;
+                CharSequence t = ex == null ? null : ex.getCharSequence(Notification.EXTRA_TITLE);
+                CharSequence x = ex == null ? null : ex.getCharSequence(Notification.EXTRA_TEXT);
+                String s = t == null ? "" : t.toString();
+                if (x != null && x.length() > 0) s = s.isEmpty() ? x.toString() : s + " · " + x;
+                if ("progress".equals(k) && max > 0) {
+                    int pr = ex.getInt(Notification.EXTRA_PROGRESS, 0);
+                    s = (s.isEmpty() ? "" : s + " · ") + Math.round(100f * pr / max) + "%";
+                }
+                if ("call".equals(k) && s.isEmpty()) s = T.t("Chiamata in corso");
+                kind = k;
+                text = s;
+                when = chrono ? no.when : 0;
+                down = chrono && android.os.Build.VERSION.SDK_INT >= 24 && ex.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN);
+            }
+        }
+        ongoingKind = kind;
+        ongoingText = text;
+        ongoingWhen = when;
+        ongoingCountDown = down;
+    }
+
     private void rebuild() {
         Map<String, List<StatusBarNotification>> m = new HashMap<>();
         try {
             StatusBarNotification[] all = getActiveNotifications();
+            readOngoing(all);
             if (all != null) {
                 for (StatusBarNotification n : all) {
                     Notification no = n.getNotification();

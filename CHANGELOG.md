@@ -2,6 +2,21 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.8
+**Aspetto**
+- **Vetro tonale** (Impostazioni › Aspetto e icone › Materiale): superfici traslucide nei colori dello sfondo. Su Android 12+ lo sfondo si sfoca dietro cassetto, pannelli e fogli, come sui Pixel.
+- **Widget trasparenti**: nuovo colore "Trasparente" per i widget, direttamente sullo sfondo.
+- **Icone scure con il tema scuro**: lo sfondo dell'icona si scurisce e il simbolo resta a colori.
+- **Angoli continui** (squircle) per i widget.
+- **Nomi dei widget** e **misura del contenuto** dall'80 al 120% (Impostazioni › Widget).
+
+**Funzioni**
+- **Pila intelligente**: tieni premuta una pila per attivarla. Mostra da sola il widget più utile: la musica quando suona, la batteria in carica, il calendario prima di un evento, il meteo al mattino.
+- **At a Glance con le attività in corso**: chiamata, navigazione, timer (con il tempo che scorre), download e consegne.
+- **Cassetto Libreria**: ogni sezione è un riquadro con tre app da aprire subito e le altre in piccolo.
+- **Cassetto A pagine**: tutte le app in ordine alfabetico, scorrendo di lato.
+- **Sfondi dalla palette**: colori e gradienti presi dai colori attuali (Sfondi › Monocromatici).
+
 ## 1.0.7
 - **Sfondo centrato**: la home comunica allo sfondo la posizione centrale in modo standard, anche tornando da un'altra app. Prima su alcune versioni di Android si vedeva il bordo sinistro dell'immagine.
 - Le foto si applicano già ritagliate al centro con le proporzioni dello schermo.

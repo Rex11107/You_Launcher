@@ -45,6 +45,8 @@ class AppSections extends LinearLayout {
         void openBrowser();
         void openStore(boolean fdroid);
         Bitmap storeIcon(boolean fdroid, int size);
+        /** Apre l'elenco completo delle app di una sezione (stile Libreria). */
+        void openSectionApps(String title, List<String> keys);
     }
 
     /** Cella sotto il dito durante un trascinamento. */
@@ -64,6 +66,9 @@ class AppSections extends LinearLayout {
     private boolean alpha = true, showAll = true;
     /** Cassetto come sui Pixel: un solo elenco alfabetico, ricerca in alto e app suggerite, senza sezioni. */
     private boolean pixel;
+    /** Stile del cassetto: "pixel", "pages" (alfabetico a pagine orizzontali), "library" (sezioni a riquadri) o "sections". */
+    private String style = "sections";
+    private int pagedCount = 1;
     private int current;
     private final List<List<Cell>> cells = new ArrayList<>();
     private final List<ScrollView> scrolls = new ArrayList<>();
@@ -125,10 +130,15 @@ class AppSections extends LinearLayout {
     }
 
     void setModel(Sections m, boolean alpha, boolean showAll, boolean pixel) {
+        setModel(m, alpha, showAll, pixel ? "pixel" : "sections");
+    }
+
+    void setModel(Sections m, boolean alpha, boolean showAll, String style) {
         this.model = m;
         this.alpha = alpha;
+        this.style = style;
+        this.pixel = !"sections".equals(style); // tutti gli stili tranne "A sezioni" non hanno la barra in basso
         this.showAll = showAll || pixel;
-        this.pixel = pixel;
         barScroll.setVisibility(pixel ? GONE : VISIBLE);
     }
 
@@ -138,6 +148,7 @@ class AppSections extends LinearLayout {
 
     /** Pagine "vere" (sezioni + eventuale Tutte), senza la pagina "+". */
     int realPages() {
+        if ("pages".equals(style)) return pagedCount;
         return sectionCount() + (showAll ? 1 : 0);
     }
 
@@ -186,7 +197,9 @@ class AppSections extends LinearLayout {
         hiCell = null;
         Set<String> hidden = host.hiddenKeys();
         if (pixel) {
-            addPixelPage(hidden);
+            if ("library".equals(style)) addLibraryPage(hidden);
+            else if ("pages".equals(style)) addPagedPages(hidden);
+            else addPixelPage(hidden);
             current = 0;
             pager.post(() -> pager.setPageNow(0));
             return;
@@ -274,6 +287,222 @@ class AppSections extends LinearLayout {
         scrolls.add(sv);
         pager.addView(sv);
         sv.post(() -> sv.fullScroll(View.FOCUS_DOWN));
+    }
+
+    /** Ricerca a pillola in cima al cassetto (tocco: ricerca universale; pressione: menu del cassetto). */
+    private View searchPill() {
+        LinearLayout pill = new LinearLayout(getContext());
+        pill.setOrientation(HORIZONTAL);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setPadding(px(18), 0, px(18), 0);
+        GradientDrawable pb = new GradientDrawable();
+        pb.setColor(th.glassUi ? Theme.alpha(0xFF000000 | th.surfaceHigh, 0.7f) : th.surfaceHigh);
+        pb.setCornerRadius(px(28));
+        pill.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(Theme.alpha(th.onTile, 0.12f)), pb, null));
+        ImageView lens = new ImageView(getContext());
+        lens.setImageBitmap(SectionIcons.bitmap(SectionIcons.SEARCH, px(24), th.onTile, th.accent, 0));
+        pill.addView(lens, new LayoutParams(px(24), px(24)));
+        TextView hint = new TextView(getContext());
+        hint.setText(T.t("Cerca app, contatti, impostazioni e web"));
+        hint.setTextColor(th.sub);
+        hint.setTypeface(th.bodyFace);
+        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        hint.setSingleLine(true);
+        hint.setEllipsize(TextUtils.TruncateAt.END);
+        hint.setPadding(px(14), 0, 0, 0);
+        pill.addView(hint, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        pill.setOnClickListener(v -> host.search());
+        pill.setOnLongClickListener(v -> {
+            host.allMenu();
+            return true;
+        });
+        LayoutParams pl = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(56));
+        pl.leftMargin = px(8);
+        pl.rightMargin = px(8);
+        pl.topMargin = px(8);
+        pl.bottomMargin = px(16);
+        pill.setLayoutParams(pl);
+        return pill;
+    }
+
+    /** Tutte le app visibili, in ordine alfabetico. */
+    private List<HomeActivity.AppEntry> sortedApps(Set<String> hidden) {
+        List<HomeActivity.AppEntry> apps = new ArrayList<>();
+        for (HomeActivity.AppEntry a : host.apps()) if (!hidden.contains(a.key)) apps.add(a);
+        final Collator coll = Collator.getInstance(T.loc());
+        Collections.sort(apps, (x, y) -> coll.compare(x.label, y.label));
+        return apps;
+    }
+
+    /** Stile "A pagine": l'elenco alfabetico diviso in pagine da scorrere di lato, come su One UI. */
+    private void addPagedPages(Set<String> hidden) {
+        List<HomeActivity.AppEntry> apps = sortedApps(hidden);
+        int cols = cols();
+        int avail = getHeight() > 0 ? getHeight() : Math.round(getResources().getDisplayMetrics().heightPixels * 0.7f);
+        int cellH = Math.min(px(54 * AppTile.SCALE), Math.round((getResources().getDisplayMetrics().widthPixels - px(40))
+                / (float) cols * 0.78f)) + px(54);
+        int rowsPer = Math.max(3, (avail - px(80)) / Math.max(1, cellH));
+        int per = rowsPer * cols;
+        pagedCount = Math.max(1, (apps.size() + per - 1) / per);
+        for (int pg = 0; pg < pagedCount; pg++) {
+            ScrollView sv = new ScrollView(getContext());
+            sv.setFillViewport(true);
+            sv.setVerticalScrollBarEnabled(false);
+            LinearLayout col = new LinearLayout(getContext());
+            col.setOrientation(VERTICAL);
+            col.setPadding(px(4), px(4), px(4), px(8));
+            sv.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+            col.addView(searchPill());
+            List<Cell> list = new ArrayList<>();
+            LinearLayout row = null;
+            int from = pg * per, to = Math.min(apps.size(), from + per);
+            for (int i = from; i < to; i++) {
+                if ((i - from) % cols == 0) {
+                    row = new LinearLayout(getContext());
+                    row.setOrientation(HORIZONTAL);
+                    col.addView(row, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                }
+                Sections.Entry e = new Sections.Entry();
+                e.app = apps.get(i).key;
+                Cell c = cell(e, null);
+                list.add(c);
+                row.addView(c, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            }
+            if (row != null) {
+                for (int i = (to - from) % cols; i != 0 && i < cols; i++) {
+                    row.addView(new View(getContext()), new LayoutParams(0, 1, 1f));
+                }
+            }
+            // numero di pagina in fondo
+            TextView num = new TextView(getContext());
+            num.setText((pg + 1) + " / " + pagedCount);
+            num.setTextColor(th.sub);
+            num.setTypeface(th.bodyFace);
+            num.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            num.setGravity(Gravity.CENTER);
+            num.setPadding(0, px(8), 0, 0);
+            col.addView(num, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            cells.add(list);
+            scrolls.add(sv);
+            pager.addView(sv);
+        }
+        if (getHeight() == 0) post(() -> {
+            if (getHeight() > 0) rebuild(); // ora si sa quanto spazio c'è: si ricalcolano le righe per pagina
+        });
+    }
+
+    /** Stile "Libreria": ogni sezione è un riquadro con quattro app, come l'App Library di iOS. */
+    private void addLibraryPage(Set<String> hidden) {
+        ScrollView sv = new ScrollView(getContext());
+        sv.setFillViewport(true);
+        sv.setVerticalScrollBarEnabled(false);
+        LinearLayout col = new LinearLayout(getContext());
+        col.setOrientation(VERTICAL);
+        col.setPadding(px(4), px(4), px(4), px(24));
+        sv.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        col.addView(searchPill());
+        LinearLayout row = null;
+        int n = 0;
+        for (int i = 0; i < model.list.size(); i++) {
+            Sections.Section s = model.list.get(i);
+            List<String> keys = new ArrayList<>();
+            for (Sections.Entry e : Sections.visible(s, hidden, alpha, host)) {
+                if (e.isFolder()) {
+                    for (String k : e.apps) if (!hidden.contains(k)) keys.add(k);
+                } else if (e.app != null) keys.add(e.app);
+            }
+            if (keys.isEmpty()) continue;
+            if (n % 2 == 0) {
+                row = new LinearLayout(getContext());
+                row.setOrientation(HORIZONTAL);
+                col.addView(row, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+            row.addView(libraryCard(T.t(s.name), keys), new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            n++;
+        }
+        if (row != null && n % 2 == 1) row.addView(new View(getContext()), new LayoutParams(0, 1, 1f));
+        cells.add(new ArrayList<>());
+        scrolls.add(sv);
+        pager.addView(sv);
+    }
+
+    /** Riquadro di una sezione: tre app da aprire subito e, nel quarto angolo, le altre in piccolo. */
+    private View libraryCard(String title, List<String> keys) {
+        LinearLayout box = new LinearLayout(getContext());
+        box.setOrientation(VERTICAL);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setPadding(px(8), px(6), px(8), px(14));
+        int sw = getResources().getDisplayMetrics().widthPixels;
+        int card = (sw - px(16) - px(32)) / 2;
+        LinearLayout grid = new LinearLayout(getContext());
+        grid.setOrientation(VERTICAL);
+        grid.setPadding(px(10), px(10), px(10), px(10));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(th.glassUi ? Theme.alpha(0xFF000000 | th.surfaceHigh, 0.7f) : th.surfaceHigh);
+        bg.setCornerRadius(px(28));
+        grid.setBackground(bg);
+        int cellS = (card - px(20)) / 2;
+        int icon = Math.round(cellS * 0.78f);
+        boolean more = keys.size() > 4;
+        for (int r = 0; r < 2; r++) {
+            LinearLayout line = new LinearLayout(getContext());
+            line.setOrientation(HORIZONTAL);
+            for (int c = 0; c < 2; c++) {
+                int idx = r * 2 + c;
+                FrameLayout slot = new FrameLayout(getContext());
+                if (idx == 3 && more) {
+                    // le altre app in piccolo: tocco = elenco completo della sezione
+                    LinearLayout mini = new LinearLayout(getContext());
+                    mini.setOrientation(VERTICAL);
+                    int ms = Math.round(icon * 0.46f);
+                    for (int mr = 0; mr < 2; mr++) {
+                        LinearLayout ml = new LinearLayout(getContext());
+                        ml.setOrientation(HORIZONTAL);
+                        for (int mc = 0; mc < 2; mc++) {
+                            int k = 3 + mr * 2 + mc;
+                            ImageView iv = new ImageView(getContext());
+                            if (k < keys.size()) iv.setImageBitmap(host.iconFor(keys.get(k), ms));
+                            LayoutParams il = new LayoutParams(ms, ms);
+                            il.setMargins(px(1), px(1), px(1), px(1));
+                            ml.addView(iv, il);
+                        }
+                        mini.addView(ml);
+                    }
+                    slot.addView(mini, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+                    slot.setContentDescription(T.t("Tutte le app di ") + title);
+                    slot.setOnClickListener(v -> host.openSectionApps(title, keys));
+                } else if (idx < keys.size()) {
+                    final String key = keys.get(idx);
+                    ImageView iv = new ImageView(getContext());
+                    iv.setImageBitmap(host.iconFor(key, icon));
+                    iv.setContentDescription(host.labelFor(key));
+                    slot.addView(iv, new FrameLayout.LayoutParams(icon, icon, Gravity.CENTER));
+                    slot.setOnClickListener(v -> host.launchKey(key, iv));
+                    slot.setOnLongClickListener(v -> {
+                        host.appLongPress(key, iv);
+                        return true;
+                    });
+                }
+                line.addView(slot, new LayoutParams(cellS, cellS));
+            }
+            grid.addView(line);
+        }
+        box.addView(grid, new LayoutParams(card, card));
+        TextView t = new TextView(getContext());
+        t.setText(title);
+        t.setTextColor(th.onTile);
+        t.setTypeface(th.bodyFace);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        t.setGravity(Gravity.CENTER);
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        t.setPadding(0, px(6), 0, 0);
+        box.addView(t, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return box;
     }
 
     /** L'elenco di tutte le app in ordine alfabetico, con la ricerca a pillola e le app suggerite in alto. */

@@ -65,6 +65,11 @@ Ricerca del 21 dicembre 2026. Per ogni sistema: stile, elementi e funzioni. In f
 | Barra di ricerca | iOS | ✅ |
 | Sfondi animati | Void | ✅ 4 sfondi dalla scheda grafica |
 
+## Stato
+- Blocco A fatto (1.0.8): vetro tonale, widget trasparenti, icone scure, angoli continui, nomi e misura dei widget.
+- Blocco B fatto (1.0.8): pila intelligente, attività in corso in At a Glance, cassetto Libreria, cassetto A pagine, colori e gradienti dalla palette negli sfondi.
+- Blocco C: da decidere.
+
 ## Cosa possiamo prendere, tradotto in Material You
 
 Material You non usa il vetro trasparente "neutro" di iOS: usa superfici tonali con i colori presi dallo sfondo. Dove gli altri mettono vetro, noi mettiamo **vetro tonale**: lo sfondo sfocato (c'è già, classe Glass) velato con il colore del contenitore di Material 3.
