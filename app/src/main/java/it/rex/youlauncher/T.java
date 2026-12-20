@@ -19,6 +19,9 @@ final class T {
     static {
         String[] a = {
             // ---------- You Launcher: Material You ----------
+            "Sfondo e stile", "Wallpaper & style",
+            "Impostazioni della home", "Home settings",
+            "Altro", "More",
             "Stile del cassetto", "App drawer style",
             "Come un Pixel: tutte le app in ordine alfabetico", "Like a Pixel: all apps in alphabetical order",
             "A sezioni: app divise per tipo, con la barra in basso", "Sections: apps grouped by type, with the bar at the bottom",

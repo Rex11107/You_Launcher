@@ -3530,6 +3530,38 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             });
             return;
         }
+        // come sui Pixel: un piccolo menu vicino al dito con sfondo e stile, widget e impostazioni della home
+        TileGrid g = page < grids.size() ? grids.get(page) : null;
+        if (g != null) {
+            int[] at = new int[2];
+            g.getLocationOnScreen(at);
+            int x = Math.round(at[0] + g.getPadH() + col * (g.getCell() + g.getGap()) + g.getCell() / 2f);
+            int y = Math.round(at[1] + g.getPadTop() + row * (g.getCell() + g.getGap()) + g.getCell() / 2f);
+            PixelPopup.show(this, th, root, x, y,
+                    new String[][]{SectionIcons.PALETTE, SectionIcons.WIDGETS, SectionIcons.GEAR, SectionIcons.MORE},
+                    new String[]{T.t("Sfondo e stile"), T.t("Widget"), T.t("Impostazioni della home"), T.t("Altro")}, w -> {
+                        switch (w) {
+                            case 0: startActivity(new Intent(this, WallpaperActivity.class)); break;
+                            case 1:
+                                Sheet.list(this, th, T.t("Widget"), new String[]{T.t("Widget di You Launcher"), T.t("Widget di sistema")}, -1, k -> {
+                                    if (k == 0) pickDotWidget(page, col, row);
+                                    else pickSysWidget(page, col, row);
+                                });
+                                break;
+                            case 2:
+                                showSettings();
+                                openSettingsPage(SP_HOME);
+                                break;
+                            default: homeMenu(page, col, row); break;
+                        }
+                    });
+            return;
+        }
+        homeMenu(page, col, row);
+    }
+
+    /** Il menu completo della home: aggiungere widget, app e pagine, sfondi, impostazioni, rimuovere la pagina. */
+    private void homeMenu(int page, int col, int row) {
         // prima ciò che si aggiunge, poi aspetto e impostazioni; la rimozione in fondo, in rosso
         List<String> opts = new ArrayList<>(Arrays.asList(T.t("Widget di You Launcher"), T.t("Widget di sistema"),
                 T.t("Aggiungi app"), T.t("Aggiungi pagina"), T.t("Sfondi"), T.t("Impostazioni"), T.t("Launcher predefinito")));

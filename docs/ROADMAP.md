@@ -26,9 +26,13 @@ Fonti principali: Android Authority (sondaggi e articoli 2025-2026), 9to5Google,
 | Cassetto organizzato | ✅ (sezioni) |
 | Ricerca profonda (impostazioni, contatti, calcoli) | ✅ |
 | Griglia | ⚠️ solo 4 o 5 colonne |
-| Cartelle grandi | ❌ |
-| Barra di ricerca in basso, nascondibile o spostabile | ❌ (c'è solo come widget) |
-| At a Glance più potente | ⚠️ data, meteo, eventi |
+| Cartelle grandi | ✅ (2×2, le app si aprono dalla home) |
+| Barra di ricerca in basso, nascondibile | ✅ (dalla Fase 1) |
+| At a Glance più potente | ✅ data e meteo, poi musica, evento, sveglia o ricarica (Fase 1) |
+
+## Stato della Fase 1 (20 dicembre 2026)
+- Fatti: At a Glance senza scheda, barra di ricerca in basso, cassetto come un Pixel, valori predefiniti, menu della home vicino al dito.
+- Da fare: menu delle app con le scorciatoie in alto, animazioni di Material 3 Expressive.
 
 ## Piano
 
@@ -42,7 +46,6 @@ Fonti principali: Android Authority (sondaggi e articoli 2025-2026), 9to5Google,
 7. **Animazioni**: apertura e chiusura delle app dall'icona e cassetto che segue il dito con le curve di Material 3 Expressive.
 
 ### Fase 2 — Quello che Google non dà
-1. **Cartelle grandi** (2×2), che aprono le app direttamente dalla home.
 2. **Griglie libere**: righe e colonne a scelta (3-7), con griglia separata per il cassetto.
 3. **Forme delle icone di Android 16**: cerchio, quadrato, arco, biscotto a 4 e a 7 lati, trifoglio.
 4. **At a Glance potente**: sveglia, timer, musica, ricarica, promemoria, contapassi (tutti con dati locali).
