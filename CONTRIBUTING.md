@@ -26,7 +26,11 @@ Servono JDK 17 e l'Android SDK 35. Il progetto usa minSdk 26 e targetSdk 35.
 
 ## Pubblicare un rilascio
 
-1. Crea un tag `v1.0.N` su `main`, con `N` maggiore dell'ultimo numero pubblicato (`git tag v1.0.N && git push origin v1.0.N`, oppure **Releases → Draft a new release** su GitHub).
-2. GitHub Actions compila l'APK firmato e crea la release sul tag. Le note della release si scrivono a mano.
+Due modi, con `N` sempre maggiore dell'ultimo numero pubblicato:
+
+1. **Da `version.txt`** (quello che usa Claude): scrivi `1.0.N` in `version.txt`, aggiungi la sezione `## 1.0.N` al CHANGELOG e carica su `main`. La build crea tag e release da sola, con le note prese dal CHANGELOG.
+2. **Da GitHub**: **Releases → Draft a new release**, tag `v1.0.N` su `main`. Le note si scrivono a mano.
+
+In tutti e due i casi GitHub Actions compila l'APK firmato e lo allega alla release.
 
 Le release ufficiali richiedono i segreti `KEYSTORE_B64` e `KEYSTORE_PASSWORD` (e `KEY_ALIAS` se l'alias della chiave non è `you`). Le build di prova dei rami usano una chiave temporanea.

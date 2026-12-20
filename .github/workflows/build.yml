@@ -14,6 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-java@v5
         with:
@@ -26,10 +28,27 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Release ufficiale in due modi:
+          # 1) un tag vX.Y.Z (o una release creata da GitHub);
+          # 2) su main cambia version.txt: la build crea da sola tag e release (così pubblica anche Claude, che non può caricare tag).
+          tag=""
           if [ "${{ github.ref_type }}" = "tag" ]; then
             tag="${{ github.ref_name }}"
+          elif [ "${{ github.ref_name }}" = "main" ] && [ -f version.txt ]; then
+            before="${{ github.event.before }}"
+            if [ -n "$before" ] && ! echo "$before" | grep -Eq '^0+$' && git cat-file -e "$before" 2>/dev/null \
+               && git diff --name-only "$before" "${{ github.sha }}" | grep -qx 'version.txt'; then
+              v="$(tr -d ' \r\n' < version.txt)"
+              if git ls-remote --exit-code --tags origin "refs/tags/v$v" >/dev/null 2>&1; then
+                echo "::warning title=Versione già pubblicata::v$v esiste già: build di prova."
+              else
+                tag="v$v"
+              fi
+            fi
+          fi
+          if [ -n "$tag" ]; then
             if ! echo "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
-              echo "::error title=Tag non valido::Il tag '$tag' non ha la forma vX.Y.Z."
+              echo "::error title=Versione non valida::'$tag' non ha la forma vX.Y.Z."
               exit 1
             fi
             code="${tag##*.}"
@@ -38,12 +57,19 @@ jobs:
             if [ -n "$last" ] && [ "$last" != "$tag" ]; then
               last_code="${last##*.}"
               if [ "$code" -le "$last_code" ]; then
-                echo "::error title=Tag non valido::Il numero di versione $code deve essere maggiore di quello dell'ultimo rilascio ($last)."
+                echo "::error title=Versione non valida::Il numero $code deve essere maggiore di quello dell'ultimo rilascio ($last)."
                 exit 1
               fi
             fi
+            echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
             echo "VERSION_NAME=${tag#v}" >> "$GITHUB_ENV"
             echo "VERSION_CODE=$code" >> "$GITHUB_ENV"
+            # note della release dal CHANGELOG (sezione "## X.Y.Z"), solo per le release create dalla build
+            if [ "${{ github.ref_type }}" != "tag" ]; then
+              awk -v h="## ${tag#v}" '$0==h{f=1;next} /^## /{if(f)exit} f' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+              [ -s "$RUNNER_TEMP/notes.md" ] && echo "NOTES_FILE=$RUNNER_TEMP/notes.md" >> "$GITHUB_ENV"
+            fi
+            echo "::notice::Release ufficiale $tag"
           else
             echo "VERSION_NAME=1.0.${{ github.run_number }}-prova" >> "$GITHUB_ENV"
             echo "VERSION_CODE=${{ github.run_number }}" >> "$GITHUB_ENV"
@@ -58,7 +84,7 @@ jobs:
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/dot.jks"
             echo "KEYSTORE_FILE=$RUNNER_TEMP/dot.jks" >> "$GITHUB_ENV"
             echo "::notice::Firma: chiave personale"
-          elif [ "${{ github.ref_type }}" = "tag" ]; then
+          elif [ -n "$RELEASE_TAG" ]; then
             echo "::error title=Manca la chiave di firma::Il segreto KEYSTORE_B64 è vuoto: la release ufficiale non viene pubblicata."
             exit 1
           else
@@ -89,10 +115,12 @@ jobs:
           path: YouLauncher.apk
 
       - uses: softprops/action-gh-release@v3
-        if: github.ref_type == 'tag'
+        if: env.RELEASE_TAG != ''
         with:
-          tag_name: ${{ github.ref_name }}
+          tag_name: ${{ env.RELEASE_TAG }}
+          target_commitish: ${{ github.sha }}
           name: You Launcher ${{ env.VERSION_NAME }}
+          body_path: ${{ env.NOTES_FILE }}
           files: YouLauncher.apk
           make_latest: true
 

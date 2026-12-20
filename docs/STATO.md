@@ -17,7 +17,7 @@ Launcher Android in stile Material You, scritto in Java senza librerie esterne. 
 - Avvio in sviluppo: `./gradlew assembleDebug`
 - Verifica veloce: `./gradlew testDebugUnitTest`
 - Build di release: `./gradlew assembleRelease` (serve la chiave di firma)
-- Pubblicare: tag `v1.0.N` su `main`.
+- Pubblicare: `version.txt` a `1.0.N` + sezione nel CHANGELOG, poi push su `main` (oppure release da GitHub). Claude può pubblicare da solo: l'utente l'ha chiesto il 20/12/2026.
 
 ## Dove sta lo stile
 - `Palette`: toni Material You (sistema su Android 12+, calcolati prima).
@@ -45,3 +45,4 @@ Launcher Android in stile Material You, scritto in Java senza librerie esterne. 
 
 ## Registro delle sessioni
 - 2026-12-20: creato You Launcher da Dot Launcher; restyling Material You (tema, icone, caratteri, widget, impostazioni, fogli, icona dell'app).
+- 2026-12-20: tolto il codice per Honor/MagicOS; Fase 1 (At a Glance, barra di ricerca, cassetto Pixel, menu della home); release da version.txt; pubblicata 1.0.3.

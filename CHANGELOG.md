@@ -2,6 +2,15 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.3
+- **At a Glance** come sui Pixel: senza scheda, sullo sfondo, con data e meteo e sotto la cosa più utile del momento (musica, evento, sveglia o ricarica).
+- **Barra di ricerca** a pillola sotto il dock, con ricerca vocale: su tutte le pagine, solo sulla prima o nascosta.
+- **Cassetto come un Pixel** (predefinito): ricerca in alto, app suggerite, tutte le app in ordine alfabetico. Le sezioni restano tra le scelte.
+- **Menu della home** vicino al dito: Sfondo e stile, Widget, Impostazioni della home, Altro.
+- **Home come un Pixel** in Impostazioni › Home e dock: una pagina con At a Glance in alto.
+- Nomi delle app visibili come predefinito.
+- Tolto tutto ciò che era pensato solo per Honor e MagicOS: il launcher è generale.
+
 ## 1.0 (prima versione)
 
 You Launcher nasce da Dot Launcher 2.0.114 con l'aspetto rifatto in Material You.
