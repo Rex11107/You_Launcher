@@ -2,6 +2,10 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.4
+- **Sfondo fermo**: cambiando pagina l'immagine resta al suo posto. Solo gli sfondi animati seguono ancora le pagine.
+- **Cassetto a sezioni** ridisegnato con Material 3: barra delle sezioni come una barra di navigazione, con indicatore a pillola sulla sezione attiva e il nome sotto ogni simbolo. Titoli più grandi e pulsanti tonali per ricerca, menu, browser e store.
+
 ## 1.0.3
 - **At a Glance** come sui Pixel: senza scheda, sullo sfondo, con data e meteo e sotto la cosa più utile del momento (musica, evento, sveglia o ricarica).
 - **Barra di ricerca** a pillola sotto il dock, con ricerca vocale: su tutte le pagine, solo sulla prima o nascosta.
