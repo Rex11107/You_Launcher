@@ -89,18 +89,21 @@ class AppSections extends LinearLayout {
         bar = new LinearLayout(c);
         bar.setOrientation(HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        barScroll.addView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(60)));
+        barScroll.addView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(BAR_H)));
+        // barra di navigazione di Material 3: contenitore tonale a pillola
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(th.nuovo ? th.tile : Theme.alpha(th.onTile, th.light ? 0.07f : 0.1f));
-        bg.setCornerRadius(px(24));
-        if (th.stroke != 0) bg.setStroke(Math.max(1, px(1)), th.stroke);
+        bg.setColor(0xFF000000 | th.surfaceHigh);
+        bg.setCornerRadius(px(BAR_H / 2f));
         barScroll.setBackground(bg);
         barScroll.setClipToOutline(true);
-        LayoutParams bl = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(60));
+        LayoutParams bl = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(BAR_H));
         bl.topMargin = px(8);
-        bl.bottomMargin = px(10);
+        bl.bottomMargin = px(12);
         addView(barScroll, bl);
     }
+
+    /** Altezza della barra delle sezioni (dp): simbolo con indicatore e nome sotto. */
+    private static final int BAR_H = 72;
 
     private int px(float v) {
         return Math.round(v * dp);
@@ -398,10 +401,10 @@ class AppSections extends LinearLayout {
         r.setOrientation(HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.setPadding(px(8), 0, px(8), px(6));
-        int s = px(42);
-        int circle = Theme.alpha(th.onTile, th.light ? 0.08f : 0.12f);
+        int s = px(44);
+        int circle = th.secondaryContainer; // pulsanti tonali di Material 3
         ImageView web = new ImageView(getContext());
-        web.setImageBitmap(SectionIcons.bitmap(SectionIcons.GLOBE, s, th.onTile, th.accent, circle));
+        web.setImageBitmap(SectionIcons.bitmap(SectionIcons.GLOBE, s, th.onSecondaryContainer, th.accent, circle));
         web.setOnClickListener(v -> host.openBrowser());
         web.setContentDescription("Browser");
         r.addView(web, new LayoutParams(s, s));
@@ -411,7 +414,7 @@ class AppSections extends LinearLayout {
             ImageView b = new ImageView(getContext());
             Bitmap ic = host.storeIcon(fd, s);
             if (ic == null) {
-                ic = SectionIcons.bitmap(fd ? SectionIcons.FDROID : SectionIcons.PLAY, s, th.onTile, th.accent, circle);
+                ic = SectionIcons.bitmap(fd ? SectionIcons.FDROID : SectionIcons.PLAY, s, th.onSecondaryContainer, th.accent, circle);
                 b.setAlpha(fd ? 0.3f : 1f);
             }
             b.setImageBitmap(ic);
@@ -428,7 +431,7 @@ class AppSections extends LinearLayout {
         LinearLayout r = new LinearLayout(getContext());
         r.setOrientation(HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(px(10), px(6), px(4), px(14));
+        r.setPadding(px(12), px(10), px(4), px(16));
         TextView t = new TextView(getContext());
         t.setText(title);
         t.setTextColor(th.onTile);
@@ -436,22 +439,22 @@ class AppSections extends LinearLayout {
         t.setMaxLines(1);
         t.setEllipsize(TextUtils.TruncateAt.END);
         t.setTypeface(th.titleFace);
-        t.setAutoSizeTextTypeUniformWithConfiguration(18, 28, 1, TypedValue.COMPLEX_UNIT_SP);
+        t.setAutoSizeTextTypeUniformWithConfiguration(18, 32, 1, TypedValue.COMPLEX_UNIT_SP);
         r.addView(t, new LayoutParams(0, px(48), 1f));
-        int s = px(48); // area di tocco 48dp, simbolo della stessa misura di prima
+        int s = px(48); // area di tocco 48dp, pulsante tonale di 40dp
         ImageView search = new ImageView(getContext());
-        search.setImageBitmap(SectionIcons.bitmap(SectionIcons.SEARCH, s, th.onTile, th.accent, 0));
-        search.setPadding(px(12), px(12), px(12), px(12));
+        search.setImageBitmap(SectionIcons.bitmap(SectionIcons.SEARCH, px(40), th.onTile, th.accent, 0xFF000000 | th.surfaceHigh));
+        search.setPadding(px(4), px(4), px(4), px(4));
         search.setOnClickListener(v -> host.search());
         search.setContentDescription(T.t("Cerca"));
         r.addView(search, new LayoutParams(s, s));
         ImageView more = new ImageView(getContext());
-        more.setImageBitmap(SectionIcons.bitmap(SectionIcons.MORE, s, th.onTile, th.accent, 0));
-        more.setPadding(px(12), px(12), px(12), px(12));
+        more.setImageBitmap(SectionIcons.bitmap(SectionIcons.MORE, px(40), th.onTile, th.accent, 0xFF000000 | th.surfaceHigh));
+        more.setPadding(px(4), px(4), px(4), px(4));
         more.setOnClickListener(v -> menu.run());
         more.setContentDescription(T.t("Menu della sezione"));
         LayoutParams ml = new LayoutParams(s, s);
-        ml.leftMargin = 0;
+        ml.leftMargin = px(4);
         r.addView(more, ml);
         return r;
     }
@@ -501,7 +504,7 @@ class AppSections extends LinearLayout {
         TextView tv = new TextView(getContext());
         tv.setText(e.isFolder() ? T.t(e.name) : host.labelFor(e.app));
         tv.setTextColor(th.onTile);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         tv.setTypeface(th.bodyFace);
         tv.setMaxLines(2);
         tv.setEllipsize(TextUtils.TruncateAt.END);
@@ -549,11 +552,11 @@ class AppSections extends LinearLayout {
         bar.removeAllViews();
         int n = realPages();
         int avail = getResources().getDisplayMetrics().widthPixels - px(32) - px(8);
-        int w = Math.max(px(46), n == 0 ? avail : avail / n);
+        int w = Math.max(px(68), n == 0 ? avail : avail / n);
         bar.setPadding(px(4), 0, px(4), 0);
         for (int i = 0; i < n; i++) {
             String[] pat = i < sectionCount() ? SectionIcons.get(model.list.get(i).icon) : SectionIcons.GRID;
-            Tab t = new Tab(getContext(), pat);
+            Tab t = new Tab(getContext(), pat, i < sectionCount() ? T.t(model.list.get(i).name) : T.t("Tutte"));
             final int page = i;
             t.setOnClickListener(v -> {
                 if (Math.abs(page - current) > 1) {
@@ -567,7 +570,7 @@ class AppSections extends LinearLayout {
                 } else pager.snapTo(page);
             });
             t.setContentDescription(i < sectionCount() ? T.t(model.list.get(i).name) : T.t("Tutte le app"));
-            bar.addView(t, new LayoutParams(w, px(60)));
+            bar.addView(t, new LayoutParams(w, px(BAR_H)));
         }
         updateTabs();
     }
@@ -590,31 +593,50 @@ class AppSections extends LinearLayout {
         }
     }
 
+    /**
+     * Voce della barra come nella barra di navigazione di Material 3: indicatore a pillola dietro il simbolo
+     * della sezione attiva (contenitore secondario), nome sotto. Durante un trascinamento l'indicatore
+     * prende il colore primario.
+     */
     private class Tab extends View {
         final String[] pat;
+        final String name;
         boolean active, hover;
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         final RectF r = new RectF();
 
-        Tab(Context c, String[] pat) {
+        Tab(Context c, String[] pat, String name) {
             super(c);
             this.pat = pat;
+            this.name = name;
         }
 
         @Override
         protected void onDraw(Canvas cv) {
             float W = getWidth(), H = getHeight();
-            if (hover) {
-                p.setColor(Theme.alpha(th.accent, 0.25f));
-                cv.drawCircle(W / 2f, H / 2f - px(2), px(22), p);
+            float cy = px(26);
+            if (active || hover) {
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(hover ? Theme.alpha(th.accent, 0.35f) : th.secondaryContainer);
+                float hw = px(28), hh = px(16);
+                r.set(W / 2f - hw, cy - hh, W / 2f + hw, cy + hh);
+                cv.drawRoundRect(r, hh, hh, p);
             }
-            Draw.icon(cv, pat, W / 2f, H / 2f - px(2), px(26), p, th.onTile, th.accent);
-            if (active) {
-                p.setColor(th.accent);
-                float hw = px(11);
-                r.set(W / 2f - hw, H - px(8), W / 2f + hw, H - px(4));
-                cv.drawRoundRect(r, px(2), px(2), p);
+            int ic = active ? th.onSecondaryContainer : th.sub;
+            Draw.icon(cv, pat, W / 2f, cy, px(22), p, ic, ic, active);
+            p.setTypeface(active ? th.labelFace : th.bodyFace);
+            p.setTextSize(px(12));
+            p.setColor(active ? th.onTile : th.sub);
+            p.setTextAlign(Paint.Align.CENTER);
+            String s = name;
+            float max = W - px(8);
+            if (p.measureText(s) > max) {
+                int n = s.length();
+                while (n > 1 && p.measureText(s.substring(0, n) + "…") > max) n--;
+                s = s.substring(0, n).trim() + "…";
             }
+            cv.drawText(s, W / 2f, H - px(13), p);
+            p.setTextAlign(Paint.Align.LEFT);
         }
     }
 

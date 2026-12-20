@@ -19,6 +19,7 @@ final class T {
     static {
         String[] a = {
             // ---------- You Launcher: Material You ----------
+            "Tutte", "All",
             "Sfondo e stile", "Wallpaper & style",
             "Impostazioni della home", "Home settings",
             "Altro", "More",
