@@ -39,9 +39,49 @@ final class Sheet {
     /** Elenco con icone facoltative (null = nessuna) e pressione prolungata facoltativa. */
     static Dialog list(Activity a, Theme th, String title, String[] items, android.graphics.Bitmap[] icons,
                        int selected, OnPick cb, OnPick longCb) {
+        return list(a, th, title, items, icons, selected, cb, longCb, null);
+    }
+
+    /** Pulsante rapido per la riga in cima a un menu: cerchio tonale con il simbolo e il nome sotto. */
+    static View quickButton(Activity a, Theme th, String[] icon, String label, Runnable run) {
+        float dp = a.getResources().getDisplayMetrics().density;
+        LinearLayout b = new LinearLayout(a);
+        b.setOrientation(LinearLayout.VERTICAL);
+        b.setGravity(Gravity.CENTER_HORIZONTAL);
+        b.setPadding(0, px(dp, 6), 0, px(dp, 6));
+        android.widget.ImageView iv = new android.widget.ImageView(a);
+        iv.setImageBitmap(SectionIcons.bitmap(icon, px(dp, 52), th.onSecondaryContainer, th.accent, th.secondaryContainer));
+        b.addView(iv, new LinearLayout.LayoutParams(px(dp, 52), px(dp, 52)));
+        TextView t = new TextView(a);
+        t.setText(label);
+        t.setTextColor(th.onTile);
+        t.setTypeface(th.bodyFace);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        t.setGravity(Gravity.CENTER);
+        t.setMaxLines(2);
+        t.setPadding(px(dp, 2), px(dp, 6), px(dp, 2), 0);
+        b.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        b.setBackground(pressed(th, dp));
+        b.setContentDescription(label);
+        b.setOnClickListener(v -> {
+            dismissOpen();
+            run.run();
+        });
+        return b;
+    }
+
+    /** Come sopra, con una vista fissa (es. la riga dei pulsanti rapidi) tra il titolo e le voci. */
+    static Dialog list(Activity a, Theme th, String title, String[] items, android.graphics.Bitmap[] icons,
+                       int selected, OnPick cb, OnPick longCb, View header) {
         float dp = a.getResources().getDisplayMetrics().density;
         Dialog d = base(a);
         LinearLayout box = panel(a, th, title);
+        if (header != null) {
+            LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            hl.bottomMargin = px(dp, 8);
+            box.addView(header, hl);
+        }
         LinearLayout rows = new LinearLayout(a);
         rows.setOrientation(LinearLayout.VERTICAL);
         for (int i = 0; i < items.length; i++) {

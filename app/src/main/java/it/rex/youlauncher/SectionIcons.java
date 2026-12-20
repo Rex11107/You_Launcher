@@ -202,6 +202,9 @@ final class SectionIcons {
         }
     }
 
+    /** Simboli senza un vecchio disegno a puntini: l'array fa solo da nome (vedi Symbols). */
+    static final String[] DELETE = {"#"};
+
     /** Icona su un cerchio pieno (bg = 0 per nessuno sfondo). */
     static Bitmap bitmap(String[] pat, int size, int fg, int accent, int bg) {
         Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);

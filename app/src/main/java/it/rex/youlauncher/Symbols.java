@@ -159,6 +159,10 @@ final class Symbols {
         put(SectionIcons.PLAY, 0xe8c9); // shop
     }
 
+    static {
+        put(SectionIcons.DELETE, DELETE);
+    }
+
     static void init(Context c) {
         if (outlined != null) return;
         outlined = face(c, 0, 400);

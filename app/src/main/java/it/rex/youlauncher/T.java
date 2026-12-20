@@ -19,6 +19,9 @@ final class T {
     static {
         String[] a = {
             // ---------- You Launcher: Material You ----------
+            "Benessere", "Wellbeing",
+            "Blocca", "Lock",
+            "Sblocca", "Unlock",
             "Tutte", "All",
             "Sfondo e stile", "Wallpaper & style",
             "Impostazioni della home", "Home settings",

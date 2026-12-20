@@ -6618,6 +6618,25 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 acts.add(i, () -> DotNotifications.dismissAll(pkg));
             }
         }
+        // come sui Pixel: le azioni di sistema dell'app in una riga di pulsanti rapidi sotto il titolo
+        View quick = null;
+        if (a != null) {
+            String[][] qi = {SectionIcons.INFO, DotTile.HOURGLASS, SectionIcons.LOCK, SectionIcons.DELETE};
+            String[] ql = {T.t("Info app"), T.t("Benessere digitale…"),
+                    appLocked(a.key) ? T.t("Togli il blocco") : T.t("Blocca con impronta o PIN"), T.t("Disinstalla")};
+            String[] qs = {T.t("Info app"), T.t("Benessere"), appLocked(a.key) ? T.t("Sblocca") : T.t("Blocca"), T.t("Disinstalla")};
+            LinearLayout qr = new LinearLayout(this);
+            qr.setOrientation(LinearLayout.HORIZONTAL);
+            for (int q = 0; q < ql.length; q++) {
+                int idx = labels.indexOf(ql[q]);
+                if (idx < 0) continue;
+                final Runnable r = acts.remove(idx);
+                labels.remove(idx);
+                qr.addView(Sheet.quickButton(this, th, qi[q], qs[q], r),
+                        new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            }
+            if (qr.getChildCount() > 0) quick = qr;
+        }
         List<ShortcutInfo> scs = a == null ? new ArrayList<>() : appShortcuts(a);
         int n = scs.size();
         String[] all = new String[n + labels.size()];
@@ -6642,7 +6661,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             }
         }, w -> {
             if (w < n) pinShortcutToHome(scs.get(w));
-        });
+        }, quick);
         if (n > 0 && !prefs.getBoolean("scHint", false)) {
             prefs.edit().putBoolean("scHint", true).apply();
             toast(T.t("Tieni premuta un'azione per metterla sulla home"));
