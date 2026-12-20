@@ -34,7 +34,8 @@ jobs:
             fi
             code="${tag##*.}"
             last="$(gh release view -R "${{ github.repository }}" --json tagName -q .tagName 2>/dev/null || true)"
-            if [ -n "$last" ]; then
+            # la release di questo stesso tag (creata da GitHub prima della build) non conta
+            if [ -n "$last" ] && [ "$last" != "$tag" ]; then
               last_code="${last##*.}"
               if [ "$code" -le "$last_code" ]; then
                 echo "::error title=Tag non valido::Il numero di versione $code deve essere maggiore di quello dell'ultimo rilascio ($last)."
