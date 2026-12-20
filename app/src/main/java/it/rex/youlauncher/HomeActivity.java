@@ -131,6 +131,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private int gestureBottom;
     private IndicatorView indicator;
     private DockLayout dock;
+    private LinearLayout searchBar;
     private final List<TileGrid> grids = new ArrayList<>();
     private final List<Item> items = new ArrayList<>();
     private int pages = 2;
@@ -921,6 +922,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         }
         pager.setListener(p -> {
             indicator.setCurrent(p);
+            updateSearchBar(p);
             ui.postDelayed(() -> refreshTiles("battery"), 450);
             // il vetro smerigliato dipende dalla posizione sullo schermo: si ridisegna a pagina ferma
             if (th.glass) ui.postDelayed(() -> refreshTiles(null), 450);
@@ -939,6 +941,15 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         dockLp.leftMargin = px(16);
         dockLp.rightMargin = px(16);
         home.addView(dock, dockLp);
+
+        searchBar = buildSearchBar();
+        LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(52));
+        sbLp.leftMargin = px(20);
+        sbLp.rightMargin = px(20);
+        sbLp.topMargin = px(4);
+        sbLp.bottomMargin = px(6);
+        home.addView(searchBar, sbLp);
+        updateSearchBar(0);
 
         root.addView(home, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
@@ -990,6 +1001,98 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         root.addView(drawer, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
         buildDropBar();
+    }
+
+    // ---------- barra di ricerca in basso, come sui Pixel ----------
+
+    private String searchBarMode() {
+        String m = prefs.getString("searchBar", "all");
+        return "first".equals(m) || "off".equals(m) ? m : "all";
+    }
+
+    private String searchBarLabel() {
+        switch (searchBarMode()) {
+            case "first": return T.t("In basso, solo sulla prima pagina");
+            case "off": return T.t("Nascosta");
+            default: return T.t("In basso, su tutte le pagine");
+        }
+    }
+
+    private void chooseSearchBar() {
+        choose(T.t("Barra di ricerca"),
+                new String[]{T.t("In basso, su tutte le pagine"), T.t("In basso, solo sulla prima pagina"), T.t("Nascosta")},
+                new String[]{"all", "first", "off"}, "searchBar", searchBarMode());
+    }
+
+    /** Si vede su tutte le pagine, solo sulla prima o mai, secondo l'impostazione. */
+    private void updateSearchBar(int page) {
+        if (searchBar == null) return;
+        String m = searchBarMode();
+        searchBar.setVisibility("off".equals(m) || ("first".equals(m) && page != 0) ? View.GONE : View.VISIBLE);
+    }
+
+    /** Pillola con la lente a sinistra e il microfono a destra: un tocco apre la ricerca universale. */
+    private LinearLayout buildSearchBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(px(18), 0, px(6), 0);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(th.wall ? Theme.alpha(0xFF000000 | th.surfaceHigh, 0.94f) : th.surfaceHigh);
+        bg.setCornerRadius(px(26));
+        bar.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(Theme.alpha(th.onTile, 0.12f)), bg, null));
+        bar.setContentDescription(T.t("Cerca app, contatti, impostazioni e web"));
+        bar.setOnClickListener(v -> openDrawer(true));
+
+        ImageView lens = new ImageView(this);
+        lens.setImageBitmap(symbolBitmap(Symbols.of(Draw.SEARCH), px(24), th.accent));
+        bar.addView(lens, new LinearLayout.LayoutParams(px(24), px(24)));
+
+        TextView hint = new TextView(this);
+        hint.setText(T.t("Cerca"));
+        hint.setTextColor(th.sub);
+        hint.setTypeface(th.bodyFace);
+        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        hint.setPadding(px(14), 0, 0, 0);
+        bar.addView(hint, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        ImageView mic = new ImageView(this);
+        mic.setImageBitmap(symbolBitmap(Symbols.MIC, px(24), th.onTile));
+        mic.setScaleType(ImageView.ScaleType.CENTER);
+        mic.setContentDescription(T.t("Ricerca vocale"));
+        GradientDrawable micBg = new GradientDrawable();
+        micBg.setShape(GradientDrawable.OVAL);
+        micBg.setColor(0);
+        mic.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(Theme.alpha(th.onTile, 0.16f)), null, micBg));
+        mic.setOnClickListener(v -> voiceSearch());
+        bar.addView(mic, new LinearLayout.LayoutParams(px(44), px(44)));
+        return bar;
+    }
+
+    private Bitmap symbolBitmap(int codepoint, int size, int color) {
+        Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Symbols.draw(new Canvas(b), codepoint, size / 2f, size / 2f, size, new Paint(Paint.ANTI_ALIAS_FLAG), color, false);
+        return b;
+    }
+
+    /** Ricerca vocale con l'assistente o l'app di ricerca del telefono. */
+    private void voiceSearch() {
+        Intent[] tries = {
+                new Intent(android.speech.RecognizerIntent.ACTION_VOICE_SEARCH_HANDS_FREE),
+                new Intent(Intent.ACTION_VOICE_COMMAND),
+                new Intent(android.speech.RecognizerIntent.ACTION_WEB_SEARCH)
+        };
+        for (Intent i : tries) {
+            try {
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+                return;
+            } catch (Exception ignored) {
+            }
+        }
+        toast(T.t("Ricerca vocale non disponibile"));
     }
 
     private void applyWindow() {
@@ -1110,6 +1213,11 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         return "free".equals(prefs.getString("drawerOrder", "alpha"));
     }
 
+    /** Cassetto come sui Pixel (predefinito) invece che a sezioni. */
+    private boolean drawerPixel() {
+        return !"sections".equals(prefs.getString("drawerStyle", "pixel"));
+    }
+
     /** Elenco app cambiato (installazioni, app nascoste, icone): riallinea ricerca e sezioni. */
     private void refreshDrawer() {
         if (searchMode) grid.setQuery(search.getText().toString());
@@ -1125,7 +1233,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private void rebuildDrawer() {
         if (secView == null) return;
         drawerDirty = false;
-        secView.setModel(sections, !drawerFree(), prefs.getBoolean("drawerAll", true));
+        secView.setModel(sections, !drawerFree(), prefs.getBoolean("drawerAll", true), drawerPixel());
         secView.rebuild();
     }
 
@@ -1933,26 +2041,17 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         prefs.edit().putString("layout", Item.listToJson(defaultLayout())).apply();
     }
 
+    /** Come un Pixel appena acceso: At a Glance in alto, il resto libero per le app. */
     private List<Item> defaultLayout() {
         List<Item> l = new ArrayList<>();
-        l.add(new Item("clock_dots", 0, 0, 4, 1, 0, 0));
-        l.add(new Item("clock_analog", 0, 1, 2, 2, 0, 0));
-        l.add(new Item("weather", 2, 1, 2, 2, 1, 0));
-        l.add(new Item("battery_pill", 0, 3, 2, 1, 0, 0));
-        l.add(new Item("alarm", 2, 3, 1, 1, 2, 0));
-        l.add(new Item("date_dot", 3, 3, 1, 1, 0, 0));
-        l.add(new Item("search", 0, 4, 4, 1, 0, 0));
-        l.add(new Item("calendar", 0, 0, 4, 2, 0, 1));
-        l.add(new Item("date_big", 0, 2, 2, 2, 1, 1));
-        l.add(new Item("battery_ring", 2, 2, 2, 2, 0, 1));
-        l.add(new Item("weather_week", 0, 4, 4, 2, 0, 1));
+        l.add(new Item("smartspace", 0, 0, TileGrid.COLS, 1, 0, 0));
         return l;
     }
 
     private void loadLayout() {
         items.clear();
         items.addAll(Item.listFromJson(prefs.getString("layout", "")));
-        pages = Math.max(1, prefs.getInt("pages", 2));
+        pages = Math.max(1, prefs.getInt("pages", 1));
         for (Item it : items) pages = Math.max(pages, it.page + 1);
     }
 
@@ -2105,13 +2204,13 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private View createView(Item it) {
         View v;
         if (it.isApp()) {
-            v = new AppTile(this, it, this, th, prefs.getBoolean("labels", false));
+            v = new AppTile(this, it, this, th, prefs.getBoolean("labels", true));
             v.setOnClickListener(x -> {
                 AppEntry a = appsByKey.get(it.data);
                 if (a != null) launch(a, x);
             });
         } else if ("shortcut".equals(it.type)) {
-            v = new AppTile(this, it, this, th, prefs.getBoolean("labels", false));
+            v = new AppTile(this, it, this, th, prefs.getBoolean("labels", true));
             v.setOnClickListener(x -> launchShortcut(it.data, x));
         } else if ("folder".equals(it.type)) {
             FolderTile ft = new FolderTile(this, it, this, th);
@@ -2153,7 +2252,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         } else {
             v = new DotTile(this, it, th, h24);
             v.setOnClickListener(x -> onTileClick(it));
-            if ("glance".equals(it.type)) refreshGlance(false);
+            if ("glance".equals(it.type) || "smartspace".equals(it.type)) refreshGlance(false);
         }
         v.setTag(it);
         it.view = v;
@@ -2182,14 +2281,18 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     /** Prossimo evento per i widget Riepilogo: si legge solo se ce n'è almeno uno sulla home. */
     private void refreshGlance(boolean force) {
         boolean any = false;
-        for (Item it : Item.leaves(items)) if ("glance".equals(it.type)) any = true;
+        for (Item it : Item.leaves(items)) if ("glance".equals(it.type) || "smartspace".equals(it.type)) any = true;
         if (!any) return;
-        NextEvent.refreshIfNeeded(this, force, () -> refreshTiles("glance"));
+        NextEvent.refreshIfNeeded(this, force, () -> {
+            refreshTiles("glance");
+            refreshTiles("smartspace");
+        });
     }
 
     private void refreshTiles(String prefix) {
         for (Item it : Item.leaves(items)) {
-            if (it.view instanceof DotTile && (prefix == null || it.type.startsWith(prefix))) {
+            // At a Glance mostra musica, meteo, ricarica ed eventi: si aggiorna con tutti
+            if (it.view instanceof DotTile && (prefix == null || it.type.startsWith(prefix) || "smartspace".equals(it.type))) {
                 it.view.invalidate();
             }
         }
@@ -2215,7 +2318,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         } else {
             v = new DotTile(this, kid, th, h24);
             v.setOnClickListener(x -> onTileClick(kid));
-            if ("glance".equals(kid.type)) refreshGlance(false);
+            if ("glance".equals(kid.type) || "smartspace".equals(kid.type)) refreshGlance(false);
         }
         kid.view = v;
         v.setTag(kid);
@@ -2382,6 +2485,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             case "alarm":
                 safeStart(new Intent(AlarmClock.ACTION_SHOW_ALARMS));
                 break;
+            case "smartspace":
             case "glance": {
                 NextEvent.Ev e = NextEvent.current;
                 if (!NextEvent.permitted(this)) {
@@ -6834,7 +6938,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                     recreate();
                 }));
         st.toggle(SectionIcons.NEWS, T.t("Nomi delle app"), T.t("Mostra il nome sotto le icone della home"),
-                prefs.getBoolean("labels", false), on -> toggle("labels", !on));
+                prefs.getBoolean("labels", true), on -> toggle("labels", !on));
     }
 
     private void settingsAnim(SettingsScreen st) {
@@ -6906,6 +7010,15 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     private void settingsHome(SettingsScreen st) {
         st.section(T.t("Home"));
+        st.row(SectionIcons.HOME, T.t("Home come un Pixel"), T.t("Una pagina con At a Glance in alto, il resto libero per le app"),
+                () -> Sheet.confirm(this, th, T.t("Home come un Pixel"),
+                        T.t("I widget e le app della home vengono tolti (le app restano nel cassetto e il dock non cambia). "
+                                + "Rimane una pagina con At a Glance in alto."),
+                        T.t("Ripristina"), () -> {
+                            prefs.edit().putString("layout", Item.listToJson(defaultLayout())).putInt("pages", 1).apply();
+                            RestartActivity.restart(this);
+                        }));
+        st.row(SectionIcons.SEARCH, T.t("Barra di ricerca"), searchBarLabel(), this::chooseSearchBar);
         st.row(SectionIcons.GRID, T.t("Griglia"), TileGrid.COLS + T.t(" colonne"), () -> Sheet.list(this, th, T.t("Griglia della home"),
                 new String[]{T.t("4 colonne"), T.t("5 colonne")}, TileGrid.COLS == 5 ? 1 : 0, w -> setColumns(w == 1 ? 5 : 4)));
         final String[] rowsL = {T.t("Automatiche"), T.t("4 righe"), T.t("5 righe"), T.t("6 righe"), T.t("7 righe"), T.t("8 righe")};
@@ -6961,6 +7074,15 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     private void settingsApps(SettingsScreen st) {
         st.section(T.t("Cassetto delle app"));
+        final boolean px = drawerPixel();
+        st.row(SectionIcons.GRID, T.t("Stile del cassetto"), px ? T.t("Come un Pixel: tutte le app in ordine alfabetico")
+                        : T.t("A sezioni: app divise per tipo, con la barra in basso"),
+                () -> Sheet.list(this, th, T.t("Stile del cassetto"),
+                        new String[]{T.t("Come un Pixel"), T.t("A sezioni")}, px ? 0 : 1, w -> {
+                            prefs.edit().putString("drawerStyle", w == 0 ? "pixel" : "sections").apply();
+                            rebuildDrawer();
+                            refillSettings();
+                        }));
         final boolean free = drawerFree();
         final int order = free ? 2 : Freq.on ? 1 : 0;
         st.row(SectionIcons.CHART, T.t("Ordine delle app"), free ? T.t("Libero: le disponi trascinandole")

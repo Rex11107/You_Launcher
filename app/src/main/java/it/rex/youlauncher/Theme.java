@@ -36,6 +36,9 @@ final class Theme {
     /** Ruoli in più di Material 3. */
     final int surfaceHigh, secondaryContainer, onSecondaryContainer, tertiary, tertiaryContainer, outline;
     final Palette palette;
+    /** Testo direttamente sopra lo sfondo (At a Glance, nomi delle app): scuro solo se lo sfondo è chiaro. */
+    final int onWall;
+    final boolean darkOnWall;
     final Typeface numFace, labelFace, bodyFace, titleFace;
 
     private Theme(Context c, SharedPreferences p) {
@@ -108,7 +111,24 @@ final class Theme {
         titleFace = Fonts.custom != null ? Fonts.custom : Fonts.regular;
         bodyFace = Fonts.custom != null ? Fonts.custom : Fonts.regular;
         darkIcons = light;
+        darkOnWall = wall ? wallpaperIsLight(c) : light;
+        onWall = darkOnWall ? 0xFF1B1B1F : 0xFFFFFFFF;
         accentText = textOn(accent, 0xFF000000 | tile, light);
+    }
+
+    /** Lo sfondo del telefono chiede testo scuro (Android 8.1+ lo dice, come per la home dei Pixel). */
+    private static boolean wallpaperIsLight(Context c) {
+        if (android.os.Build.VERSION.SDK_INT < 27) return false;
+        try {
+            android.app.WallpaperColors wc = android.app.WallpaperManager.getInstance(c)
+                    .getWallpaperColors(android.app.WallpaperManager.FLAG_SYSTEM);
+            if (wc == null) return false;
+            if (android.os.Build.VERSION.SDK_INT >= 31)
+                return (wc.getColorHints() & android.app.WallpaperColors.HINT_SUPPORTS_DARK_TEXT) != 0;
+            return Color.luminance(wc.getPrimaryColor().toArgb()) > 0.6f;
+        } catch (Throwable e) {
+            return false;
+        }
     }
 
     /** Rapporto di contrasto WCAG tra due colori opachi. */
@@ -140,7 +160,7 @@ final class Theme {
     static String signature(SharedPreferences p) {
         return p.getString("mode", "auto") + "|"
                 + p.getString("icons", "auto") + "|" + p.getBoolean("wall", true) + "|"
-                + p.getBoolean("labels", false) + "|" + p.getInt("wallVer", 0) + "|"
+                + p.getBoolean("labels", true) + "|" + p.getInt("wallVer", 0) + "|"
                 + p.getString("iconPack", "") + "|"
                 + p.getBoolean("anim", true) + "|" + p.getInt("accentC", 0) + "|" + p.getInt("iconShape", 0) + "|"
                 + p.getFloat("iconScale", 1f) + "|" + p.getInt("rows", 0) + "|" + p.getString("font", "") + "|"

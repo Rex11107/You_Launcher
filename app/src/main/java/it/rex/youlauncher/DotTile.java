@@ -116,6 +116,7 @@ class DotTile extends View {
             case "week":
             case "day":
                 return new SimpleDateFormat("EEEE d MMMM", T.loc()).format(new Date());
+            case "smartspace":
             case "glance": {
                 String d = new SimpleDateFormat("EEEE d MMMM", T.loc()).format(new Date());
                 if (State.wOk) d += ", " + State.wTemp + "°, " + T.t(State.describe(State.wCode));
@@ -194,8 +195,10 @@ class DotTile extends View {
         if (W <= 0 || H <= 0) return;
         animating = false;
         chargeAnim = false;
-        drawShape(cv, W, H);
+        // At a Glance sta direttamente sullo sfondo, senza scheda, come sui Pixel
+        if (!"smartspace".equals(item.type)) drawShape(cv, W, H);
         switch (item.type) {
+            case "smartspace": smartspace(cv, W, H); break;
             case "clock_dots": clockDots(cv, W, H); break;
             case "clock_analog": clockAnalog(cv, W, H); break;
             case "clock_pill": clockPill(cv, W, H); break;
@@ -555,6 +558,97 @@ class DotTile extends View {
         Draw.label(cv, th, new SimpleDateFormat("MMMM", T.loc()).format(now), pad + dw + H * 0.05f, pad + H * 0.27f,
                 H * 0.085f, fg(), -1, p, Math.max(1f, textW - dw - H * 0.05f));
         glanceEvent(cv, pad, H * 0.68f, H * 0.84f, H * 0.085f, W - pad * 2);
+    }
+
+    // ---------- At a Glance (Panoramica), come sulla home dei Pixel ----------
+
+    /**
+     * Prima riga: data e meteo. Seconda riga: la cosa più utile adesso, nell'ordine musica in riproduzione,
+     * evento imminente, sveglia nelle prossime 12 ore, ricarica, poi la descrizione del meteo.
+     */
+    private void smartspace(Canvas cv, float W, float H) {
+        float dp = getResources().getDisplayMetrics().density;
+        float pad = 8f * dp;
+        int col = th.onWall;
+        // ombra leggera come sui Pixel: il testo si legge su qualsiasi sfondo
+        if (th.wall) p.setShadowLayer(3f * dp, 0, dp * 0.5f, th.darkOnWall ? 0x33FFFFFF : 0x66000000);
+        float s1 = Math.min(H * (item.h == 1 ? 0.3f : 0.17f), 26f * dp);
+        float s2 = Math.min(H * (item.h == 1 ? 0.19f : 0.11f), 16f * dp);
+        float y1 = item.h == 1 ? H * 0.46f : H * 0.34f;
+        float y2 = y1 + s1 * 0.55f + s2 * 1.25f;
+        String date = new SimpleDateFormat(T.en ? "EEE, MMM d" : "EEE d MMM", T.loc()).format(new Date());
+        date = date.substring(0, 1).toUpperCase(T.loc()) + date.substring(1);
+        p.setTypeface(th.titleFace);
+        p.setTextSize(s1);
+        p.setColor(col);
+        cv.drawText(date, pad, y1, p);
+        float x = pad + p.measureText(date);
+        if (State.wOk) {
+            x += s1 * 0.7f;
+            float isz = s1 * 1.05f;
+            Draw.icon(cv, Draw.weatherIcon(State.wCode), x + isz / 2f, y1 - s1 * 0.35f, isz, p, col, col);
+            x += isz * 1.1f;
+            p.setTypeface(th.titleFace);
+            p.setTextSize(s1);
+            p.setColor(col);
+            cv.drawText(State.wTemp + "°", x, y1, p);
+        }
+        String[] ctx = glanceContext();
+        if (ctx != null) {
+            float isz = s2 * 1.2f;
+            float cx = pad;
+            if (ctx[0] != null) {
+                Draw.icon(cv, symbolFor(ctx[0]), cx + isz / 2f, y2 - s2 * 0.35f, isz, p, col, col);
+                cx += isz * 1.35f;
+            }
+            p.setTypeface(th.bodyFace);
+            p.setTextSize(s2);
+            p.setColor(col);
+            cv.drawText(fit(ctx[1], s2, W - cx - pad), cx, y2, p);
+        }
+        p.clearShadowLayer();
+    }
+
+    private static String[] symbolFor(String kind) {
+        switch (kind) {
+            case "music": return SectionIcons.MUSIC;
+            case "event": return SectionIcons.CALENDAR;
+            case "alarm": return SettingsScreen.CLOCK;
+            case "charge": return Draw.BOLT;
+            default: return null;
+        }
+    }
+
+    /** {tipo, testo} della seconda riga di At a Glance, o null se non c'è niente da dire. */
+    private String[] glanceContext() {
+        if (DotNotifications.mActive && DotNotifications.mPlaying && !DotNotifications.mTitle.isEmpty()) {
+            String a = DotNotifications.mArtist;
+            return new String[]{"music", DotNotifications.mTitle + (a == null || a.isEmpty() ? "" : " · " + a)};
+        }
+        NextEvent.Ev e = NextEvent.current;
+        long now = System.currentTimeMillis();
+        if (e != null && e.begin - now < 24L * 3600 * 1000) {
+            return new String[]{"event", NextEvent.when(e, now, h24) + " · " + eventTitle(e)};
+        }
+        if (!State.nextAlarm.isEmpty() && alarmSoon()) {
+            return new String[]{"alarm", T.t("Sveglia alle ") + State.nextAlarm};
+        }
+        if (State.charging && State.battery >= 0) {
+            return new String[]{"charge", T.t("In carica") + " · " + State.battery + "%"};
+        }
+        if (State.wOk) return new String[]{null, T.t(State.describe(State.wCode))};
+        return null;
+    }
+
+    /** La prossima sveglia suona entro 12 ore. */
+    private boolean alarmSoon() {
+        try {
+            android.app.AlarmManager am = (android.app.AlarmManager) getContext().getSystemService(Context.ALARM_SERVICE);
+            android.app.AlarmManager.AlarmClockInfo info = am == null ? null : am.getNextAlarmClock();
+            return info != null && info.getTriggerTime() - System.currentTimeMillis() < 12L * 3600 * 1000;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private void weatherWeek(Canvas cv, float W, float H) {

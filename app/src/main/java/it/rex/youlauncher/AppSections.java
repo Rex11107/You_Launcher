@@ -62,6 +62,8 @@ class AppSections extends LinearLayout {
     private final LinearLayout bar;
     private Sections model;
     private boolean alpha = true, showAll = true;
+    /** Cassetto come sui Pixel: un solo elenco alfabetico, ricerca in alto e app suggerite, senza sezioni. */
+    private boolean pixel;
     private int current;
     private final List<List<Cell>> cells = new ArrayList<>();
     private final List<ScrollView> scrolls = new ArrayList<>();
@@ -109,13 +111,19 @@ class AppSections extends LinearLayout {
     }
 
     void setModel(Sections m, boolean alpha, boolean showAll) {
+        setModel(m, alpha, showAll, false);
+    }
+
+    void setModel(Sections m, boolean alpha, boolean showAll, boolean pixel) {
         this.model = m;
         this.alpha = alpha;
-        this.showAll = showAll;
+        this.showAll = showAll || pixel;
+        this.pixel = pixel;
+        barScroll.setVisibility(pixel ? GONE : VISIBLE);
     }
 
     int sectionCount() {
-        return model == null ? 0 : model.list.size();
+        return model == null || pixel ? 0 : model.list.size();
     }
 
     /** Pagine "vere" (sezioni + eventuale Tutte), senza la pagina "+". */
@@ -167,6 +175,12 @@ class AppSections extends LinearLayout {
         scrolls.clear();
         hiCell = null;
         Set<String> hidden = host.hiddenKeys();
+        if (pixel) {
+            addPixelPage(hidden);
+            current = 0;
+            pager.post(() -> pager.setPageNow(0));
+            return;
+        }
         for (int i = 0; i < model.list.size(); i++) {
             Sections.Section s = model.list.get(i);
             List<Sections.Entry> vis = Sections.visible(s, hidden, alpha, host);
@@ -250,6 +264,110 @@ class AppSections extends LinearLayout {
         scrolls.add(sv);
         pager.addView(sv);
         sv.post(() -> sv.fullScroll(View.FOCUS_DOWN));
+    }
+
+    /** L'elenco di tutte le app in ordine alfabetico, con la ricerca a pillola e le app suggerite in alto. */
+    private void addPixelPage(Set<String> hidden) {
+        ScrollView sv = new ScrollView(getContext());
+        sv.setFillViewport(true);
+        sv.setVerticalScrollBarEnabled(false);
+        LinearLayout col = new LinearLayout(getContext());
+        col.setOrientation(VERTICAL);
+        col.setPadding(px(4), px(4), px(4), px(24));
+        sv.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // ricerca a pillola, come in cima al cassetto dei Pixel
+        LinearLayout pill = new LinearLayout(getContext());
+        pill.setOrientation(HORIZONTAL);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setPadding(px(18), 0, px(18), 0);
+        GradientDrawable pb = new GradientDrawable();
+        pb.setColor(th.surfaceHigh);
+        pb.setCornerRadius(px(28));
+        pill.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(Theme.alpha(th.onTile, 0.12f)), pb, null));
+        ImageView lens = new ImageView(getContext());
+        lens.setImageBitmap(SectionIcons.bitmap(SectionIcons.SEARCH, px(24), th.onTile, th.accent, 0));
+        pill.addView(lens, new LayoutParams(px(24), px(24)));
+        TextView hint = new TextView(getContext());
+        hint.setText(T.t("Cerca app, contatti, impostazioni e web"));
+        hint.setTextColor(th.sub);
+        hint.setTypeface(th.bodyFace);
+        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        hint.setSingleLine(true);
+        hint.setEllipsize(TextUtils.TruncateAt.END);
+        hint.setPadding(px(14), 0, 0, 0);
+        pill.addView(hint, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        pill.setOnClickListener(v -> host.search());
+        pill.setOnLongClickListener(v -> {
+            host.allMenu();
+            return true;
+        });
+        LayoutParams pl = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(56));
+        pl.leftMargin = px(8);
+        pl.rightMargin = px(8);
+        pl.topMargin = px(8);
+        pl.bottomMargin = px(16);
+        col.addView(pill, pl);
+
+        List<Sections.Entry> all = new ArrayList<>();
+        List<HomeActivity.AppEntry> apps = new ArrayList<>();
+        for (HomeActivity.AppEntry a : host.apps()) if (!hidden.contains(a.key)) apps.add(a);
+        final Collator coll = Collator.getInstance(T.loc());
+        Collections.sort(apps, (x, y) -> coll.compare(x.label, y.label));
+        for (HomeActivity.AppEntry a : apps) {
+            Sections.Entry e = new Sections.Entry();
+            e.app = a.key;
+            all.add(e);
+        }
+
+        // app suggerite: le più aperte negli ultimi giorni (servono i dati di utilizzo)
+        int cols = TileGrid.COLS;
+        List<HomeActivity.AppEntry> sug = new ArrayList<>();
+        for (HomeActivity.AppEntry a : apps) if (Freq.score(a.key) > 0) sug.add(a);
+        Collections.sort(sug, (x, y) -> Integer.compare(Freq.score(y.key), Freq.score(x.key)));
+        List<Cell> list = new ArrayList<>();
+        if (sug.size() >= cols) {
+            LinearLayout row = new LinearLayout(getContext());
+            row.setOrientation(HORIZONTAL);
+            for (int i = 0; i < cols; i++) {
+                Sections.Entry e = new Sections.Entry();
+                e.app = sug.get(i).key;
+                Cell c = cell(e, null);
+                list.add(c);
+                row.addView(c, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            }
+            col.addView(row);
+            View div = new View(getContext());
+            div.setBackgroundColor(Theme.alpha(th.onTile, 0.12f));
+            LayoutParams dl = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, px(1)));
+            dl.leftMargin = px(16);
+            dl.rightMargin = px(16);
+            dl.topMargin = px(4);
+            dl.bottomMargin = px(12);
+            col.addView(div, dl);
+        }
+
+        LinearLayout row = null;
+        for (int i = 0; i < all.size(); i++) {
+            if (i % cols == 0) {
+                row = new LinearLayout(getContext());
+                row.setOrientation(HORIZONTAL);
+                col.addView(row, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+            Cell c = cell(all.get(i), null);
+            list.add(c);
+            row.addView(c, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        if (row != null) {
+            for (int i = all.size() % cols; i != 0 && i < cols; i++) {
+                row.addView(new View(getContext()), new LayoutParams(0, 1, 1f));
+            }
+        }
+        cells.add(list);
+        scrolls.add(sv);
+        pager.addView(sv);
     }
 
     private void addPlusPage() {
