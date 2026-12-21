@@ -44,9 +44,29 @@ final class Motion {
     /** Curva standard: per spostamenti e cambi sul posto. */
     static final Interpolator STANDARD = new PathInterpolator(0.2f, 0f, 0f, 1f);
 
-    /** Rimbalzo morbido, vicino alle molle di Material 3 Expressive (smorzamento medio). */
+    /** Rimbalzo morbido: molla di Material 3 Expressive con smorzamento basso (si vede il rimbalzo). */
     static Interpolator pop() {
-        return new OvershootInterpolator(1.2f);
+        return spring(0.55f);
+    }
+
+    /** Molla per i movimenti nello spazio (pannelli, cassetto): smorzamento alto, solo un accenno di rimbalzo. */
+    static Interpolator spatial() {
+        return spring(0.85f);
+    }
+
+    /**
+     * Molla smorzata vera, compressa nella durata dell'animazione: rapporto di smorzamento damping (0-1),
+     * frequenza scelta perché a t = 1 la molla sia ferma. Nessun fotogramma in più rispetto a una curva.
+     */
+    static Interpolator spring(float damping) {
+        final float z = Math.max(0.2f, Math.min(0.99f, damping));
+        final float w = 7.5f / z; // e^(-z·w) ≈ 0,0006: ferma alla fine
+        final float wd = w * (float) Math.sqrt(1 - z * z);
+        return t -> {
+            if (t >= 1f) return 1f;
+            double e = Math.exp(-z * w * t);
+            return (float) (1 - e * (Math.cos(wd * t) + (z * w / wd) * Math.sin(wd * t)));
+        };
     }
 
     /** Le animazioni di sistema sono attive? (Opzioni sviluppatore → Scala animazione) */

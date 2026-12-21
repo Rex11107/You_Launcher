@@ -49,3 +49,22 @@ vec3 stars(vec2 p, float density) {
     vec3 tint = mix(vec3(0.75, 0.82, 1.0), vec3(1.0, 0.9, 0.75), hash(id + 1.3));
     return tint * s;
 }
+
+// increspatura dopo un tocco sulla home: un'onda che si allarga e si spegne in 1,6 secondi
+uniform vec3 uTap;      // x, y del tocco (pixel della superficie), età in secondi (< 0: nessuna)
+
+float rippleWave(vec2 fc) {
+    if (uTap.z < 0.0 || uTap.z > 1.6) return 0.0;
+    float d = distance(fc, uTap.xy) / uRes.y;
+    float r = uTap.z * 0.55;
+    float fade = 1.0 - uTap.z / 1.6;
+    float x = (d - r) * 16.0;
+    return exp(-x * x) * fade * fade;
+}
+
+vec2 rippleCoord(vec2 fc) {
+    float w = rippleWave(fc);
+    if (w <= 0.0) return fc;
+    vec2 dir = normalize(fc - uTap.xy + vec2(0.0001));
+    return fc - dir * w * 0.018 * uRes.y;
+}

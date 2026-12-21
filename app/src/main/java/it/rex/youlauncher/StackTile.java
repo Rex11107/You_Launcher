@@ -185,7 +185,7 @@ class StackTile extends FrameLayout {
             b.setVisibility(VISIBLE);
             b.setTranslationY(dir * h * 0.5f);
             b.setAlpha(0f);
-            b.animate().translationY(0).alpha(1f).setDuration(Motion.ENTER).setInterpolator(Motion.EASE_OUT).start();
+            b.animate().translationY(0).alpha(1f).setDuration(Math.round(Motion.ENTER * 1.4f)).setInterpolator(Motion.spatial()).start();
             if (a != null) {
                 a.animate().cancel();
                 a.animate().translationY(-dir * h * 0.5f).alpha(0f).setDuration(Motion.EXIT)

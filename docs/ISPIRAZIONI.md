@@ -68,7 +68,7 @@ Ricerca del 21 dicembre 2026. Per ogni sistema: stile, elementi e funzioni. In f
 ## Stato
 - Blocco A fatto (1.0.8): vetro tonale, widget trasparenti, icone scure, angoli continui, nomi e misura dei widget.
 - Blocco B fatto (1.0.8): pila intelligente, attività in corso in At a Glance, cassetto Libreria, cassetto A pagine, colori e gradienti dalla palette negli sfondi.
-- Blocco C: da decidere.
+- Blocco C fatto (1.0.9), con attenzione ai consumi: luce che segue l'inclinazione (sensore di gravità a ~16 Hz con consegna a gruppi, solo con la home in vista, spento con il risparmio energetico, ridisegno solo se il riflesso si sposta), increspature sugli sfondi animati (attive 1,6 s dopo un tocco, nessun costo a riposo), animazioni a molla (interpolatore calcolato, nessun fotogramma in più).
 
 ## Cosa possiamo prendere, tradotto in Material You
 

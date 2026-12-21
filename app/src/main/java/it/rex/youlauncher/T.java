@@ -19,6 +19,12 @@ final class T {
     static {
         String[] a = {
             // ---------- You Launcher: Material You ----------
+            "Lo sfondo scorre con le pagine", "Wallpaper scrolls with pages",
+            "Spento: l'immagine resta ferma al centro. Gli sfondi animati seguono sempre le pagine", "Off: the image stays centered. Animated wallpapers always follow the pages",
+            "Increspature al tocco", "Ripples on tap",
+            "Sugli sfondi animati, toccando uno spazio vuoto", "On animated wallpapers, tapping an empty spot",
+            "Luce che segue il telefono", "Light that follows the phone",
+            "Un riflesso su barra di ricerca, dock e cartelle quando inclini il telefono. Si spegne con il risparmio energetico", "A reflection on the search bar, dock and folders when you tilt the phone. Turns off in battery saver",
             "Tonale chiaro", "Light tonal",
             "Secondario", "Secondary",
             "Terziario", "Tertiary",

@@ -140,13 +140,40 @@ public class ShaderWallpaper extends WallpaperService {
                 DisplayMetrics m = new DisplayMetrics();
                 android.view.WindowManager wm = (android.view.WindowManager) getSystemService(WINDOW_SERVICE);
                 wm.getDefaultDisplay().getRealMetrics(m);
+                screenW = m.widthPixels;
+                screenH = m.heightPixels;
                 float s = SCALE[scene] * (lowEnd(ShaderWallpaper.this) ? 0.8f : 1f);
                 holder.setFixedSize(Math.max(1, Math.round(m.widthPixels * s)), Math.max(1, Math.round(m.heightPixels * s)));
             } catch (Exception ignored) {
             }
         }
 
+        // ultimo tocco sulla home (in pixel della superficie) e il momento, sull'orologio della scena
+        private float tapX, tapY, tapAt = -100f;
+        private boolean ripples = true;
+        private int screenW = 1, screenH = 1;
+        private final float[] tap = new float[3];
+
+        @Override
+        public android.os.Bundle onCommand(String action, int x, int y, int z, android.os.Bundle extras, boolean result) {
+            if (ripples && android.app.WallpaperManager.COMMAND_TAP.equals(action)) {
+                gl.post(() -> {
+                    // la superficie è più piccola dello schermo e in OpenGL l'asse y va dal basso
+                    tapX = x * (w / (float) Math.max(1, screenW));
+                    tapY = h - y * (h / (float) Math.max(1, screenH));
+                    tapAt = clock;
+                    if (visible) drawFrame();
+                });
+            }
+            return null;
+        }
+
+        private boolean rippling() {
+            return ripples && clock - tapAt >= 0 && clock - tapAt < 1.6f;
+        }
+
         private void readPrefs() {
+            ripples = prefs.getBoolean("wallRipple", true);
             scene = Math.max(0, Math.min(FILES.length - 1, prefs.getInt(PREF, 0)));
             try {
                 int a = Theme.build(ShaderWallpaper.this, prefs).accent;
@@ -157,7 +184,7 @@ public class ShaderWallpaper extends WallpaperService {
 
         @Override
         public void onSharedPreferenceChanged(SharedPreferences p, String key) {
-            if (PREF.equals(key) || "accentC".equals(key)) {
+            if (PREF.equals(key) || "accentC".equals(key) || "wallRipple".equals(key)) {
                 int old = scene;
                 readPrefs();
                 if (old != scene) applySize(getSurfaceHolder());
@@ -276,7 +303,7 @@ public class ShaderWallpaper extends WallpaperService {
             gl.removeCallbacks(frame);
             if (!visible || surf == EGL14.EGL_NO_SURFACE) return;
             long wait = LiveQuiet.remaining();
-            if (wait > 0) {
+            if (wait > 0 && !rippling()) {
                 // l'utente sta toccando o scorrendo la home: si lascia il fotogramma fermo
                 lastNs = 0;
                 gl.postDelayed(frame, wait + 16);
@@ -293,7 +320,10 @@ public class ShaderWallpaper extends WallpaperService {
             if (clock > 3600f) clock -= 3600f;
             shown += (shift - shown) * 0.2f;
             if (Math.abs(shift - shown) < 0.002f) shown = shift;
-            draw(prog, w, h, clock, shown, accent, quad);
+            tap[0] = tapX;
+            tap[1] = tapY;
+            tap[2] = rippling() ? clock - tapAt : -1f;
+            draw(prog, w, h, clock, shown, accent, quad, tap);
             EGL14.eglSwapBuffers(dpy, surf);
             if (visible) {
                 step = vsyncStep(ShaderWallpaper.this, FPS[scene]);
@@ -335,7 +365,8 @@ public class ShaderWallpaper extends WallpaperService {
         try {
             String frag = "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n"
                     + asset(c, "common.glsl") + asset(c, FILES[scene] + ".glsl")
-                    + "\nvoid main(){ vec4 c; mainImage(c, gl_FragCoord.xy); gl_FragColor = c; }\n";
+                    + "\nvoid main(){ vec4 c; mainImage(c, rippleCoord(gl_FragCoord.xy));"
+                    + " c.rgb += rippleWave(gl_FragCoord.xy) * 0.06; gl_FragColor = c; }\n";
             int vs = compile(GLES20.GL_VERTEX_SHADER, "attribute vec2 aPos; void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }");
             int fs = compile(GLES20.GL_FRAGMENT_SHADER, frag);
             if (vs == 0 || fs == 0) {
@@ -363,6 +394,11 @@ public class ShaderWallpaper extends WallpaperService {
     }
 
     static void draw(int prog, int w, int h, float t, float shift, float[] a, FloatBuffer quad) {
+        draw(prog, w, h, t, shift, a, quad, null);
+    }
+
+    /** tap = {x, y, età in secondi} dell'ultimo tocco, o null. */
+    static void draw(int prog, int w, int h, float t, float shift, float[] a, FloatBuffer quad, float[] tap) {
         GLES20.glViewport(0, 0, w, h);
         if (prog == 0) {
             GLES20.glClearColor(0, 0, 0, 1);
@@ -374,6 +410,8 @@ public class ShaderWallpaper extends WallpaperService {
         GLES20.glUniform1f(GLES20.glGetUniformLocation(prog, "uTime"), t);
         GLES20.glUniform1f(GLES20.glGetUniformLocation(prog, "uShift"), shift);
         GLES20.glUniform3f(GLES20.glGetUniformLocation(prog, "uAccent"), a[0], a[1], a[2]);
+        GLES20.glUniform3f(GLES20.glGetUniformLocation(prog, "uTap"), tap == null ? 0 : tap[0], tap == null ? 0 : tap[1],
+                tap == null ? -1f : tap[2]);
         GLES20.glEnableVertexAttribArray(0);
         GLES20.glVertexAttribPointer(0, 2, GLES20.GL_FLOAT, false, 0, quad);
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);

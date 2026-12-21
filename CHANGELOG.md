@@ -2,6 +2,13 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.9
+- **Luce che segue il telefono**: un riflesso morbido su barra di ricerca, dock (con lo sfondo attivo) e cartelle si sposta quando inclini il telefono. Pensato per consumare poco: sensore a bassa frequenza, acceso solo con la home in vista, spento con il risparmio energetico.
+- **Increspature al tocco** sugli sfondi animati: tocca uno spazio vuoto della home.
+- **Animazioni a molla** come Material 3 Expressive per cassetto, pannelli, impostazioni e pile di widget.
+- **Sfondo fermo o che scorre**: nuova opzione in Impostazioni › Aspetto e icone. Spenta (predefinito), l'immagine resta ferma al centro.
+- Le tre novità visive si possono spegnere nella stessa pagina.
+
 ## 1.0.8
 **Aspetto**
 - **Vetro tonale** (Impostazioni › Aspetto e icone › Materiale): superfici traslucide nei colori dello sfondo. Su Android 12+ lo sfondo si sfoca dietro cassetto, pannelli e fogli, come sui Pixel.

@@ -289,6 +289,20 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             }
 
             @Override
+            public boolean onSingleTapConfirmed(MotionEvent e) {
+                // tocco su uno spazio vuoto: lo sfondo animato fa un'increspatura (come fa Launcher3 con COMMAND_TAP)
+                if (!liveWall || drawerOpen || panelOpen || settingsOpen || TileGrid.anyDragging) return false;
+                if (!emptyHomeAt(e.getRawX(), e.getRawY())) return false;
+                try {
+                    android.os.IBinder tok = getWindow().getDecorView().getWindowToken();
+                    if (tok != null) android.app.WallpaperManager.getInstance(HomeActivity.this).sendWallpaperCommand(tok,
+                            android.app.WallpaperManager.COMMAND_TAP, Math.round(e.getRawX()), Math.round(e.getRawY()), 0, null);
+                } catch (Exception ignored) {
+                }
+                return false;
+            }
+
+            @Override
             public boolean onDoubleTap(MotionEvent e) {
                 if (drawerOpen || TileGrid.anyDragging || !emptyHomeAt(e.getRawX(), e.getRawY())) return false;
                 runGesture("g_dbl");
@@ -465,11 +479,13 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     protected void onPause() {
         super.onPause();
         homeResumed = false;
+        updateTiltLight();
         updateLiveCover();
     }
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
+        updateTiltLight();
         // tornando sulla home (anche da un'altra app che ha toccato lo sfondo) la posizione si ripete
         if (hasFocus && th != null && th.wall && pager != null) {
             wallpaperOffset(pager.getChildCount() > 1 ? pager.getCurrent() / (float) (pager.getChildCount() - 1) : 0f);
@@ -521,6 +537,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     protected void onDestroy() {
         super.onDestroy();
         destroyed = true;
+        TiltLight.get().setRunning(this, false);
+        TiltLight.get().clearViews();
         launcherApps.unregisterCallback(appsCallback);
         ui.removeCallbacksAndMessages(null);
         if (locCancel != null) locCancel.cancel();
@@ -1017,15 +1035,15 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private boolean liveWall;
 
     /**
-     * Un'immagine resta ferma al centro mentre si cambia pagina. Uno sfondo animato invece sa
-     * a che punto delle pagine si è, per la sua parallasse.
+     * Un'immagine resta ferma al centro mentre si cambia pagina, a meno che l'utente non scelga
+     * di farla scorrere. Uno sfondo animato sa sempre a che punto delle pagine si è, per la sua parallasse.
      */
     private void wallpaperOffset(float pos) {
         try {
             android.os.IBinder tok = getWindow().getDecorView().getWindowToken();
             if (tok == null) return;
             android.app.WallpaperManager wm = android.app.WallpaperManager.getInstance(this);
-            if (liveWall) {
+            if (liveWall || prefs.getBoolean("wallScroll", false)) {
                 int n = Math.max(2, pager.getChildCount());
                 wm.setWallpaperOffsetSteps(1f / (n - 1), 1f);
                 wm.setWallpaperOffsets(tok, pos, 0.5f);
@@ -1081,6 +1099,10 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 android.content.res.ColorStateList.valueOf(Theme.alpha(th.onTile, 0.12f)), bg, null));
         bar.setContentDescription(T.t("Cerca app, contatti, impostazioni e web"));
         bar.setOnClickListener(v -> openDrawer(true));
+        if (prefs.getBoolean("tiltLight", true)) {
+            bar.setForeground(new TiltLight.Glow(px(26), th.light ? 70 : 45));
+            TiltLight.get().attach(bar);
+        }
 
         ImageView lens = new ImageView(this);
         lens.setImageBitmap(symbolBitmap(Symbols.of(Draw.SEARCH), px(24), th.accent));
@@ -1730,8 +1752,9 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     private android.view.ViewPropertyAnimator menuIn(View v) {
         // withLayer: il pannello si muove come un'immagine già pronta, senza ridisegnarlo a ogni fotogramma
+        // molla di Material 3 Expressive: arriva in fretta e si assesta con un accenno di rimbalzo
         return v.animate().alpha(1f).translationX(0).translationY(0).scaleX(1f).scaleY(1f)
-                .setDuration(Motion.ENTER).setInterpolator(Motion.EASE_OUT).withLayer();
+                .setDuration(Math.round(Motion.ENTER * 1.4f)).setInterpolator(Motion.spatial()).withLayer();
     }
 
     private android.view.ViewPropertyAnimator menuOut(View v, float dx, float dy) {
@@ -1762,6 +1785,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         // Senza, a ogni fotogramma la trasparenza costringe a ridisegnare tutte le tessere.
         // vetro tonale: la home sparisce e dietro al pannello resta lo sfondo sfocato (Android 12+)
         windowBlur(th.glassUi);
+        TiltLight.get().setRunning(this, false);
         homeBox.animate().alpha(th.glassUi ? 0f : 0.4f).scaleX(scale).scaleY(scale).translationX(dx).setDuration(Motion.ENTER)
                 .setInterpolator(Motion.EASE_OUT).withLayer().withEndAction(() -> {
                     // coperta del tutto: smette di disegnare (anche le animazioni dei widget)
@@ -1772,6 +1796,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private void restoreHome(boolean animated) {
         updateLiveCover();
         windowBlur(false);
+        homeBox.post(this::updateTiltLight);
         homeBox.animate().cancel();
         homeBox.setVisibility(View.VISIBLE);
         if (animated) {
@@ -1788,6 +1813,15 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     /** Sfoca (o smette di sfocare) ciò che sta dietro la finestra del launcher, cioè lo sfondo. Android 12+. */
     private boolean blurOn;
+
+    /** Il sensore della luce resta acceso solo con la home in vista e libera da pannelli. */
+    private void updateTiltLight() {
+        boolean want = prefs.getBoolean("tiltLight", true) && homeResumed && hasWindowFocus()
+                && !drawerOpen && !panelOpen && !settingsOpen;
+        TiltLight.get().setRunning(this, want);
+        if (searchBar != null) searchBar.invalidate();
+        if (dock != null) dock.invalidate();
+    }
 
     private void windowBlur(boolean on) {
         if (Build.VERSION.SDK_INT < 31 || on == blurOn) return;
@@ -2289,6 +2323,10 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             v.setOnClickListener(x -> launchShortcut(it.data, x));
         } else if ("folder".equals(it.type)) {
             FolderTile ft = new FolderTile(this, it, this, th);
+            if (prefs.getBoolean("tiltLight", true) && it.w == 1 && it.h == 1) {
+                ft.setForeground(new TiltLight.Glow(-1, th.light ? 70 : 45));
+                TiltLight.get().attach(ft);
+            }
             ft.setOnClickListener(x -> {
                 String coverApp = FolderTile.coverApp(it);
                 AppEntry ca = coverApp.isEmpty() ? null : appsByKey.get(coverApp);
@@ -5428,7 +5466,14 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             db.setCornerRadius(px(36));
             if (th.stroke != 0) db.setStroke(Math.max(1, px(1)), th.stroke);
             dock.setBackground(db);
-        } else dock.setBackground(null);
+            if (prefs.getBoolean("tiltLight", true)) {
+                dock.setForeground(new TiltLight.Glow(px(36), th.light ? 70 : 45));
+                TiltLight.get().attach(dock);
+            } else dock.setForeground(null);
+        } else {
+            dock.setBackground(null);
+            dock.setForeground(null);
+        }
         dock.rows = dockRows();
         dock.perRow = Math.max(1, dockMax());
         List<String> keys = dockKeys();
@@ -7093,6 +7138,20 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 () -> startActivity(new Intent(this, WallpaperActivity.class)));
         st.toggle(SectionIcons.WALL, T.t("Usa lo sfondo del telefono"), T.t("Altrimenti tinta unita del tema"),
                 prefs.getBoolean("wall", true), on -> toggle("wall", !on));
+        st.toggle(SectionIcons.PAGES, T.t("Lo sfondo scorre con le pagine"),
+                T.t("Spento: l'immagine resta ferma al centro. Gli sfondi animati seguono sempre le pagine"),
+                prefs.getBoolean("wallScroll", false), on -> {
+                    prefs.edit().putBoolean("wallScroll", on).apply();
+                    wallpaperOffset(pager.getChildCount() > 1 ? pager.getCurrent() / (float) (pager.getChildCount() - 1) : 0f);
+                });
+        st.toggle(SectionIcons.DROP, T.t("Increspature al tocco"), T.t("Sugli sfondi animati, toccando uno spazio vuoto"),
+                prefs.getBoolean("wallRipple", true), on -> prefs.edit().putBoolean("wallRipple", on).apply());
+        st.toggle(SectionIcons.STAR, T.t("Luce che segue il telefono"),
+                T.t("Un riflesso su barra di ricerca, dock e cartelle quando inclini il telefono. Si spegne con il risparmio energetico"),
+                prefs.getBoolean("tiltLight", true), on -> {
+                    prefs.edit().putBoolean("tiltLight", on).apply();
+                    updateTiltLight();
+                });
         st.toggle(SectionIcons.STATUS, T.t("Nascondi la barra di stato"), T.t("Riappare scorrendo dal bordo in alto"),
                 prefs.getBoolean("hideStatus", false), on -> toggle("hideStatus", !on));
         st.section(T.t("Icone"));
