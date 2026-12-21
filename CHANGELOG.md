@@ -2,6 +2,21 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.18
+**Pannello dei widget a tendina**
+- Ogni categoria (Orologi, Data e tempo, Meteo…) e ogni app è una riga con icona, nome e numero di widget: toccala per aprirla o chiuderla. Cercando, i gruppi con risultati si aprono da soli e mostrano quanti ne hanno trovati.
+- **Stile** nel menu a tendina accanto ai filtri: Predefinito, Tonale, Contrasto, Accento, Trasparente. Le anteprime si ridisegnano subito con lo stile scelto e il widget viene aggiunto così.
+- I filtri usano il colore principale (niente più verde dalla tavolozza di sistema).
+
+**Nuovi widget "Moderni e trasparenti"** (nascono senza fondo, nel colore d'accento leggibile sullo sfondo)
+- **Ora essenziale**: solo le cifre grandi ("17 37"); nelle versioni alte anche data e temperatura sotto.
+- **Ora impilata**: ore e minuti uno sopra l'altro, enormi, in due colori.
+- **Data verticale**: "LUN 21 DIC" ruotata lungo tutta l'altezza (1×2, 1×3, 1×4).
+- **Meteo verticale**: simbolo del tempo in alto e temperatura ruotata sotto.
+
+**Orologio a pillola rifatto**
+- Due toni in stile Material 3 Expressive: le ore dentro una capsula piena nel colore d'accento, i minuti accanto (orizzontale) o sotto (verticale).
+
 ## 1.0.17
 **Widget ridisegnati in stile Material 3 Expressive (via gli ultimi puntini)**
 - **Contapassi**: anello di avanzamento continuo con stacco tra parte piena e traccia, simbolo dei passi, numero e "di 8000 passi". Nella versione a una riga, barra lineare di Material 3.

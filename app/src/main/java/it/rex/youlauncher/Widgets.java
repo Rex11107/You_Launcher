@@ -7,11 +7,13 @@ final class Widgets {
             "weather", "weather_week", "battery_ring", "battery_pill", "battery_dots", "alarm", "search",
             "world_clock", "countdown", "photo", "compass", "steps",
             "year", "day", "clock_ring", "moon", "sun", "weather_hours", "counter", "proverb", "dice", "week",
-            "storage", "note", "torch", "media", "usage", "focus", "glance", "smartspace", "agenda"
+            "storage", "note", "torch", "media", "usage", "focus", "glance", "smartspace", "agenda",
+            "clock_bare", "clock_stack", "date_vertical", "weather_vertical"
     };
 
     /** Categorie per la scelta dei widget: {titolo, tipi…}. */
     static final String[][] CATEGORIES = {
+            {T.t("Moderni e trasparenti"), "clock_bare", "clock_stack", "date_vertical", "weather_vertical"},
             {T.t("Orologi"), "clock_dots", "clock_analog", "clock_pill", "clock_ring", "world_clock", "alarm"},
             {T.t("Data e tempo"), "smartspace", "glance", "agenda", "date_big", "date_dot", "calendar", "week", "year", "day", "countdown"},
             {T.t("Meteo e cielo"), "weather", "weather_week", "weather_hours", "sun", "moon"},
@@ -20,6 +22,28 @@ final class Widgets {
             {T.t("Foto e note"), "photo", "note"},
             {T.t("Benessere digitale"), "usage", "focus"}
     };
+
+    /** Icona della categoria nel pannello dei widget. */
+    static String[] categoryIcon(String cat) {
+        if (cat.equals(T.t("Moderni e trasparenti"))) return SectionIcons.PALETTE;
+        if (cat.equals(T.t("Orologi"))) return SectionIcons.TIMER;
+        if (cat.equals(T.t("Data e tempo"))) return SectionIcons.CALENDAR;
+        if (cat.equals(T.t("Meteo e cielo"))) return SectionIcons.DROP;
+        if (cat.equals(T.t("Batteria e sistema"))) return SectionIcons.BATTERY;
+        if (cat.equals(T.t("Musica e strumenti"))) return SectionIcons.MUSIC;
+        if (cat.equals(T.t("Foto e note"))) return SectionIcons.CAMERA;
+        if (cat.equals(T.t("Benessere digitale"))) return SectionIcons.LEAF;
+        return SectionIcons.WIDGETS;
+    }
+
+    /** Stile con cui nasce un widget: 0 tonale, 1 contrasto, 2 accento, 3 trasparente. */
+    static int defaultTone(String type) {
+        switch (type) {
+            case "alarm": return 2;
+            case "clock_bare": case "date_vertical": case "weather_vertical": return 3;
+            default: return 0;
+        }
+    }
 
     /** Quanti widget si possono scegliere (quelli nelle categorie). */
     static int pickable() {
@@ -66,6 +90,10 @@ final class Widgets {
             case "focus": return "Focus";
             case "glance": return T.t("Riepilogo");
             case "agenda": return T.t("Agenda");
+            case "clock_bare": return T.t("Ora essenziale");
+            case "clock_stack": return T.t("Ora impilata");
+            case "date_vertical": return T.t("Data verticale");
+            case "weather_vertical": return T.t("Meteo verticale");
             case "smartspace": return "At a Glance";
             case "stack": return T.t("Pila di widget");
             case "app": return "App";
@@ -107,6 +135,10 @@ final class Widgets {
             case "proverb": return "proverbio frase citazione quote saying";
             case "usage": return "tempo di utilizzo schermo benessere screen time usage wellbeing";
             case "focus": return "concentrazione focus pausa distrazioni wellbeing";
+            case "clock_bare": return "ora orologio grande trasparente minimal essenziale clock time big";
+            case "clock_stack": return "ora orologio impilato grande ore minuti clock stacked big";
+            case "date_vertical": return "data verticale giorno ruotato trasparente minimal date vertical";
+            case "weather_vertical": return "meteo temperatura verticale ruotato trasparente weather vertical";
             case "agenda": return "agenda eventi appuntamenti calendario impegni oggi domani events schedule";
             case "glance": case "smartspace": return "riepilogo at a glance data meteo eventi summary pixel";
             default: return "";
@@ -169,6 +201,10 @@ final class Widgets {
             case "focus": return new int[][]{{1, 1}, {2, 1}};
             case "glance": return new int[][]{{F, 1}, {F, 2}, {2, 2}};
             case "agenda": return new int[][]{{F, 2}, {2, 2}, {F, 3}, {2, 3}};
+            case "clock_bare": return new int[][]{{F, 1}, {2, 1}, {F, 2}, {2, 2}};
+            case "clock_stack": return new int[][]{{2, 2}, {1, 2}, {2, 3}};
+            case "date_vertical": return new int[][]{{1, 3}, {1, 2}, {1, 4}};
+            case "weather_vertical": return new int[][]{{1, 2}, {1, 3}};
             case "smartspace": return new int[][]{{F, 1}, {F, 2}};
             case "app": return new int[][]{{1, 1}, {2, 2}};
             case "folder": return new int[][]{{1, 1}, {2, 2}, {F, 1}, {F, 2}, {F, 4}}; // le larghe: app tutte toccabili

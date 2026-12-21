@@ -6,6 +6,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Rect;
+import android.graphics.Typeface;
 import android.graphics.RectF;
 import android.os.SystemClock;
 import android.view.View;
@@ -27,6 +28,7 @@ class WidgetTile extends View {
     private final Path clip = new Path();
     private final int[] loc = new int[2];
     private final Rect src = new Rect();
+    private final Rect tb = new Rect();
 
     // ---------- animazioni ----------
     private static final long DIGIT_MS = 520, HAND_MS = 420;
@@ -109,7 +111,10 @@ class WidgetTile extends View {
             case "clock_analog":
             case "clock_pill":
             case "clock_ring":
+            case "clock_bare":
+            case "clock_stack":
                 return tf.format(new Date());
+            case "date_vertical":
             case "date_big":
             case "date_dot":
             case "calendar":
@@ -139,6 +144,7 @@ class WidgetTile extends View {
             case "weather":
             case "weather_week":
             case "weather_hours":
+            case "weather_vertical":
                 return State.wOk ? State.wTemp + "°, " + T.t(State.describe(State.wCode))
                         + (State.wCity.isEmpty() ? "" : ", " + State.wCity) : T.t("Tocca per il meteo");
             case "battery_ring":
@@ -270,6 +276,10 @@ class WidgetTile extends View {
             case "clock_dots": clockDots(cv, W, H); break;
             case "clock_analog": clockAnalog(cv, W, H); break;
             case "clock_pill": clockPill(cv, W, H); break;
+            case "clock_bare": clockBare(cv, W, H); break;
+            case "clock_stack": clockStack(cv, W, H); break;
+            case "date_vertical": dateVertical(cv, W, H); break;
+            case "weather_vertical": weatherVertical(cv, W, H); break;
             case "date_big": dateBig(cv, W, H); break;
             case "date_dot": dateDot(cv, W, H); break;
             case "calendar": calendar(cv, W, H); break;
@@ -422,18 +432,110 @@ class WidgetTile extends View {
         cv.drawCircle(cx, cy, R * 0.06f, p);
     }
 
+    /**
+     * Orologio a pillola in due toni (Material 3 Expressive): le ore dentro una capsula piena nel colore
+     * d'accento, i minuti accanto (o sotto, nella versione verticale) sul fondo del widget.
+     */
     private void clockPill(Canvas cv, float W, float H) {
+        String hh = time("HH", "hh"), mm = time("mm", "mm");
+        int fillText = item.tone == 2 ? th.accent : clear() ? th.onAccent : th.onAccent;
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(clear() ? wallAccent() : acc());
         if (H > W) {
-            float h = W * 0.38f;
-            String hh = time("HH", "hh"), mm = time("mm", "mm");
-            Draw.big(cv, th, hh, W / 2f, H * 0.33f, h, W * 0.7f, fg(), "", acc(), 0, p, false, prog(1, hh));
-            Draw.big(cv, th, mm, W / 2f, H * 0.67f, h, W * 0.7f, fg(), "", acc(), 0, p, false, prog(2, mm));
-            p.setColor(acc());
-            cv.drawCircle(W / 2f, H / 2f, W * 0.035f, p);
+            float in = W * 0.1f, r = (W - in * 2) / 2f;
+            rf.set(in, in, W - in, H / 2f - in * 0.3f);
+            cv.drawRoundRect(rf, r, r, p);
+            fitText(cv, hh, W / 2f, rf.centerY(), rf.width() * 0.72f, rf.height() * 0.5f, fillText, th.numFace, 0);
+            fitText(cv, mm, W / 2f, H * 0.75f - in * 0.3f, rf.width() * 0.72f, rf.height() * 0.5f, fg(), th.numFace, 0);
         } else {
-            String t = time("HH:mm", "h:mm");
-            Draw.big(cv, th, t, W / 2f, H / 2f, H * 0.4f, W * 0.72f, fg(), ":", acc(), 0, p, false, prog(0, t));
+            float in = H * 0.1f, r = (H - in * 2) / 2f;
+            rf.set(in, in, W / 2f - in * 0.3f, H - in);
+            cv.drawRoundRect(rf, r, r, p);
+            fitText(cv, hh, rf.centerX(), H / 2f, rf.width() * 0.62f, rf.height() * 0.52f, fillText, th.numFace, 0);
+            fitText(cv, mm, W * 0.75f - in * 0.3f, H / 2f, rf.width() * 0.62f, rf.height() * 0.52f, fg(), th.numFace, 0);
         }
+    }
+
+    // ---------- moderni e trasparenti ----------
+
+    /** Colore d'accento leggibile sullo sfondo del telefono (per i widget trasparenti). */
+    private int wallAccent() {
+        if (!clear()) return accT();
+        return th.palette.tone(Palette.A1, th.darkOnWall ? 35 : 80);
+    }
+
+    /**
+     * Scrive un testo grande quanto più possibile dentro maxW × maxH, centrato verticalmente su cy
+     * sulla base della forma vera delle lettere. align: -1 da x a destra, 0 centrato su x, 1 fino a x.
+     */
+    private void fitText(Canvas cv, String s, float x, float cy, float maxW, float maxH, int color, Typeface tf, int align) {
+        p.setStyle(Paint.Style.FILL);
+        p.setTypeface(tf);
+        p.setTextSize(100f);
+        p.getTextBounds(s, 0, s.length(), tb);
+        float w = Math.max(1f, p.measureText(s)), h = Math.max(1f, tb.height());
+        float size = Math.min(100f * maxW / w, 100f * maxH / h);
+        p.setTextSize(size);
+        p.getTextBounds(s, 0, s.length(), tb);
+        p.setTextAlign(align < 0 ? Paint.Align.LEFT : align > 0 ? Paint.Align.RIGHT : Paint.Align.CENTER);
+        p.setColor(color);
+        cv.drawText(s, x, cy - (tb.top + tb.bottom) / 2f, p);
+        p.setTextAlign(Paint.Align.LEFT);
+    }
+
+    /** Testo ruotato di 90° (si legge dal basso verso l'alto), lungo al massimo maxLen e spesso maxThick. */
+    private void verticalText(Canvas cv, String s, float cx, float cy, float maxLen, float maxThick, int color, Typeface tf) {
+        cv.save();
+        cv.rotate(-90, cx, cy);
+        p.setLetterSpacing(0.02f);
+        fitText(cv, s, cx, cy, maxLen, maxThick, color, tf, 0);
+        p.setLetterSpacing(0f);
+        cv.restore();
+    }
+
+    /** Ora essenziale: solo le cifre, grandi e sottili, senza fondo; sotto (se c'è spazio) data e meteo. */
+    private void clockBare(Canvas cv, float W, float H) {
+        String t = time("HH", "h") + " " + time("mm", "mm");
+        boolean tall = item.h >= 2;
+        float pad = Math.min(W, H) * 0.08f;
+        int col = wallAccent();
+        Typeface light = Typeface.create(th.numFace, Typeface.NORMAL);
+        if (tall) {
+            fitText(cv, t, pad, H * 0.4f, W - pad * 2, H * 0.5f, col, light, -1);
+            String d = new SimpleDateFormat("EEE d MMM", T.loc()).format(new Date()).replace(".", "").toUpperCase(T.loc());
+            if (State.wOk) d += "  ·  " + State.wTemp + "°";
+            fitText(cv, d, pad, H * 0.82f, W - pad * 2, H * 0.11f, col, th.bodyFace, -1);
+        } else {
+            fitText(cv, t, pad, H / 2f, W - pad * 2, H * 0.62f, col, light, -1);
+        }
+    }
+
+    /** Ora impilata: ore sopra e minuti sotto, enormi, in due colori. */
+    private void clockStack(Canvas cv, float W, float H) {
+        String hh = time("HH", "hh"), mm = time("mm", "mm");
+        float pad = Math.min(W, H) * 0.12f;
+        float lineH = (H - pad * 2) / 2f;
+        fitText(cv, hh, W / 2f, pad + lineH * 0.5f, W - pad * 2, lineH * 0.8f, wallAccent(), th.numFace, 0);
+        fitText(cv, mm, W / 2f, pad + lineH * 1.5f, W - pad * 2, lineH * 0.8f, fg(), th.numFace, 0);
+    }
+
+    /** Data verticale: "LUN 21 DIC" ruotata lungo tutta l'altezza, come sulle schermate di blocco moderne. */
+    private void dateVertical(Canvas cv, float W, float H) {
+        String d = new SimpleDateFormat("EEE d MMM", T.loc()).format(new Date()).replace(".", "").toUpperCase(T.loc());
+        verticalText(cv, d, W / 2f, H / 2f, H * 0.9f, W * 0.62f, wallAccent(), th.titleFace);
+    }
+
+    /** Meteo verticale: simbolo in alto e temperatura ruotata sotto. */
+    private void weatherVertical(Canvas cv, float W, float H) {
+        int col = wallAccent();
+        float iconS = W * 0.56f;
+        if (!State.wOk) {
+            Draw.icon(cv, Draw.CLOUD, W / 2f, W * 0.5f, iconS, p, col, col);
+            verticalText(cv, T.t("METEO"), W / 2f, (W + H) / 2f, (H - W) * 0.8f, W * 0.4f, Theme.alpha(col, 0.7f), th.titleFace);
+            return;
+        }
+        Draw.icon(cv, Draw.weatherIcon(State.wCode), W / 2f, W * 0.5f, iconS, p, col, col);
+        verticalText(cv, State.wTemp + "°", W / 2f, (W * 0.95f + H) / 2f, (H - W) * 0.88f, W * 0.66f, col, th.numFace);
     }
 
     // ---------- data e calendario ----------

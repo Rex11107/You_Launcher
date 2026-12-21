@@ -19,6 +19,16 @@ final class T {
     static {
         String[] a = {
             // ---------- You Launcher: Material You ----------
+            "Moderni e trasparenti", "Modern and transparent",
+            "Ora essenziale", "Bare clock",
+            "Ora impilata", "Stacked clock",
+            "Data verticale", "Vertical date",
+            "Meteo verticale", "Vertical weather",
+            "METEO", "WEATHER",
+            "Accento", "Accent",
+            "Stile: ", "Style: ",
+            "aperto", "expanded",
+            "chiuso", "collapsed",
             "Tocca per vedere la musica in riproduzione", "Tap to see what's playing",
             "di ", "of ",
             "% illuminata", "% illuminated",

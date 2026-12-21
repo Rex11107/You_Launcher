@@ -2758,6 +2758,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             case "clock_pill":
             case "clock_ring":
             case "world_clock":
+            case "clock_bare":
+            case "clock_stack":
                 safeStart(new Intent(AlarmClock.ACTION_SHOW_ALARMS));
                 break;
             case "alarm":
@@ -2785,6 +2787,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             }
             case "date_big":
             case "date_dot":
+            case "date_vertical":
             case "calendar":
             case "year":
             case "day":
@@ -2795,6 +2798,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             case "weather_week":
             case "sun":
             case "weather_hours":
+            case "weather_vertical":
                 refreshWeather(true);
                 toast(T.t("Aggiorno il meteo…"));
                 break;
@@ -4024,10 +4028,16 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         int maxW = getResources().getDisplayMetrics().widthPixels - px(72);
         WidgetChoice choice = (type, sz) -> addYouWidget(type, sz, page, col, row);
 
+        final List<boolean[]> open = new ArrayList<>();  // categoria aperta (menu a tendina)
+        final Runnable[] filter = new Runnable[1];
+        pickerTone = -1;
+        previewRefresh.clear();
         for (String[] cat : Widgets.CATEGORIES) {
             View[] g = new View[cat.length];
             String[] k = new String[cat.length];
-            g[0] = pickerHeader(cat[0]);
+            final boolean[] op = {false};
+            open.add(op);
+            g[0] = accordionHeader(cat[0], cat.length - 1, Widgets.categoryIcon(cat[0]), null, op, () -> filter[0].run());
             list.addView(g[0]);
             for (int i = 1; i < cat.length; i++) {
                 String type = cat[i];
@@ -4039,6 +4049,9 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             keys.add(k);
             kinds.add(1);
         }
+        // spazio tra le categorie chiuse e la parte delle app
+        View sp = new View(this);
+        list.addView(sp, new LinearLayout.LayoutParams(1, px(6)));
 
         final PackageManager pm = getPackageManager();
         List<AppWidgetProviderInfo> providers = new ArrayList<>();
@@ -4076,6 +4089,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             list.addView(big);
             groups.add(new View[]{big});
             keys.add(new String[]{null});
+            open.add(new boolean[]{true});
             kinds.add(-2); // intestazione della parte "delle app": visibile se c'è almeno un widget delle app
         }
         int i = 0;
@@ -4085,7 +4099,14 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             while (j < providers.size() && providers.get(j).provider.getPackageName().equals(pkg)) j++;
             View[] g = new View[j - i + 1];
             String[] k = new String[g.length];
-            g[0] = pickerHeader(appNames.get(pkg));
+            final boolean[] op = {false};
+            open.add(op);
+            android.graphics.drawable.Drawable appIcon = null;
+            try {
+                appIcon = pm.getApplicationIcon(pkg);
+            } catch (Exception ignored) {
+            }
+            g[0] = accordionHeader(appNames.get(pkg), j - i, null, appIcon, op, () -> filter[0].run());
             list.addView(g[0]);
             for (int q = i; q < j; q++) {
                 AppWidgetProviderInfo info = providers.get(q);
@@ -4143,7 +4164,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
         final int[] sc = {scope};
         final TextView[] chips = new TextView[3];
-        final Runnable[] filter = new Runnable[1];
         filter[0] = () -> {
             String q = Text.normalize(et.getText().toString().trim());
             String[] words = q.isEmpty() ? new String[0] : q.split("\\s+");
@@ -4154,14 +4174,17 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 View[] g = groups.get(gi);
                 String[] k = keys.get(gi);
                 boolean scopeOk = sc[0] == 0 || sc[0] == kind;
+                // cercando, i gruppi con risultati si aprono da soli
+                boolean expanded = open.get(gi)[0] || words.length > 0;
                 int vis = 0;
                 for (int c = 1; c < g.length; c++) {
                     boolean ok = scopeOk;
                     for (String w : words) if (ok && !k[c].contains(w)) ok = false;
-                    g[c].setVisibility(ok ? View.VISIBLE : View.GONE);
+                    g[c].setVisibility(ok && expanded ? View.VISIBLE : View.GONE);
                     if (ok) vis++;
                 }
                 g[0].setVisibility(vis > 0 ? View.VISIBLE : View.GONE);
+                setAccordion(g[0], expanded, words.length > 0 ? vis : -1);
                 shown += vis;
                 if (kind == 2) shownApps += vis;
             }
@@ -4172,8 +4195,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             empty.setText(T.t("Nessun widget trovato per") + " «" + et.getText().toString().trim() + "»");
             empty.setVisibility(shown == 0 ? View.VISIBLE : View.GONE);
             for (int c = 0; c < 3; c++) styleChip(chips[c], c == sc[0]);
-            ViewGroup p2 = (ViewGroup) list.getParent();
-            if (p2 instanceof android.widget.ScrollView) ((android.widget.ScrollView) p2).scrollTo(0, 0);
         };
         LinearLayout chipRow = new LinearLayout(this);
         chipRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -4191,6 +4212,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             chip.setOnClickListener(v -> {
                 sc[0] = fc;
                 filter[0].run();
+                ViewGroup p2 = (ViewGroup) list.getParent();
+                if (p2 instanceof android.widget.ScrollView) ((android.widget.ScrollView) p2).scrollTo(0, 0);
             });
             chips[c] = chip;
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -4198,7 +4221,42 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             lp.rightMargin = px(8);
             chipRow.addView(chip, lp);
         }
-        header.addView(chipRow);
+        // menu a tendina dello stile: le anteprime di You Launcher si ridisegnano con lo stile scelto
+        final String[] toneL = {T.t("Predefinito"), T.t("Tonale"), T.t("Contrasto"), T.t("Accento"), T.t("Trasparente")};
+        final TextView styleBtn = new TextView(this);
+        styleBtn.setTypeface(th.bodyFace);
+        styleBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        styleBtn.setGravity(Gravity.CENTER_VERTICAL);
+        styleBtn.setMinHeight(px(36));
+        styleBtn.setPadding(px(14), 0, px(10), 0);
+        styleBtn.setCompoundDrawablePadding(px(4));
+        final Runnable styleLabel = () -> {
+            styleBtn.setText(T.t("Stile: ") + toneL[pickerTone + 1]);
+            styleChip(styleBtn, pickerTone >= 0);
+            android.graphics.drawable.BitmapDrawable ch = new android.graphics.drawable.BitmapDrawable(getResources(),
+                    SectionIcons.bitmap(SectionIcons.ARROW_DOWN, px(18), styleBtn.getCurrentTextColor(), styleBtn.getCurrentTextColor(), 0));
+            ch.setBounds(0, 0, px(18), px(18));
+            styleBtn.setCompoundDrawables(null, null, ch, null);
+        };
+        styleLabel.run();
+        styleBtn.setOnClickListener(v -> {
+            int[] loc = new int[2];
+            v.getLocationOnScreen(loc);
+            String[][] icons = {SectionIcons.WIDGETS, SectionIcons.PALETTE, SectionIcons.BLOCK, SectionIcons.STAR, SectionIcons.WALL};
+            PixelPopup.show(this, th, v, loc[0] + v.getWidth() / 2, loc[1] + v.getHeight(), icons, toneL, w -> {
+                pickerTone = w - 1;
+                styleLabel.run();
+                for (Runnable r : previewRefresh) r.run();
+            });
+        });
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        chipRow.addView(styleBtn, sl);
+        header.removeView(chipRow);
+        hs.addView(chipRow);
+        header.addView(hs);
         et.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
@@ -4212,13 +4270,87 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         }
     }
 
+    /** Stile scelto nel pannello dei widget (-1 = quello predefinito di ogni widget). */
+    private int pickerTone = -1;
+    private final List<Runnable> previewRefresh = new ArrayList<>();
+
+    /** Intestazione a tendina: icona, nome, quanti widget contiene e freccia che si gira. */
+    private LinearLayout accordionHeader(String title, int count, String[] icon, android.graphics.drawable.Drawable appIcon,
+                                         boolean[] open, Runnable changed) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(px(14), 0, px(12), 0);
+        row.setMinimumHeight(px(64));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(px(24));
+        bg.setColor(Theme.alpha(th.onTile, th.light ? 0.05f : 0.07f));
+        row.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(Theme.alpha(th.onTile, 0.12f)), bg, null));
+        FrameLayout badge = new FrameLayout(this);
+        GradientDrawable bb = new GradientDrawable();
+        bb.setShape(GradientDrawable.OVAL);
+        bb.setColor(Theme.alpha(th.accent, 0.18f));
+        badge.setBackground(appIcon == null ? bb : null);
+        ImageView iv = new ImageView(this);
+        if (appIcon != null) iv.setImageDrawable(appIcon);
+        else iv.setImageBitmap(SectionIcons.bitmap(icon, px(22), th.accent, th.accent, 0));
+        badge.addView(iv, new FrameLayout.LayoutParams(appIcon != null ? px(40) : px(22), appIcon != null ? px(40) : px(22), Gravity.CENTER));
+        row.addView(badge, new LinearLayout.LayoutParams(px(40), px(40)));
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.setPadding(px(14), 0, px(8), 0);
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextColor(th.onTile);
+        t.setTypeface(th.bodyFace);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        t.setSingleLine(true);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        texts.addView(t);
+        TextView s = new TextView(this);
+        s.setText(count + T.n(count, " widget", " widget"));
+        s.setTextColor(th.sub);
+        s.setTypeface(th.bodyFace);
+        s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        s.setTag(count);
+        texts.addView(s);
+        row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        ImageView chev = new ImageView(this);
+        chev.setImageBitmap(SectionIcons.bitmap(SectionIcons.ARROW_DOWN, px(22), th.sub, th.sub, 0));
+        row.addView(chev, new LinearLayout.LayoutParams(px(22), px(22)));
+        row.setTag(new Object[]{chev, s});
+        row.setOnClickListener(v -> {
+            open[0] = !open[0];
+            changed.run();
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = px(6);
+        row.setLayoutParams(lp);
+        return row;
+    }
+
+    /** Aggiorna freccia, descrizione per l'accessibilità e numero (con la ricerca: quanti risultati). */
+    private void setAccordion(View header, boolean expanded, int matches) {
+        if (!(header.getTag() instanceof Object[])) return;
+        Object[] o = (Object[]) header.getTag();
+        View chev = (View) o[0];
+        TextView s = (TextView) o[1];
+        float target = expanded ? 180f : 0f;
+        if (chev.getRotation() != target) chev.animate().rotation(target).setDuration(Motion.QUICK).start();
+        int n = matches >= 0 ? matches : (Integer) s.getTag();
+        s.setText(n + T.n(n, " widget", " widget"));
+        if (Build.VERSION.SDK_INT >= 30) header.setStateDescription(expanded ? T.t("aperto") : T.t("chiuso"));
+    }
+
     /** Filtro a pillola di Material 3: pieno se scelto, a contorno se no. */
     private void styleChip(TextView chip, boolean on) {
         GradientDrawable g = new GradientDrawable();
         g.setCornerRadius(px(18));
         if (on) {
-            g.setColor(0xFF000000 | th.secondaryContainer);
-            chip.setTextColor(th.onSecondaryContainer);
+            g.setColor(th.accent);
+            chip.setTextColor(th.onAccent);
         } else {
             g.setColor(Color.TRANSPARENT);
             g.setStroke(Math.max(1, px(1)), Theme.alpha(th.onTile, 0.3f));
@@ -4229,6 +4361,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     /** Scelta di un widget Dot; con {@code only} si mostrano solo quelli disponibili in quella misura. */
     private void widgetPicker(String title, int[] only, WidgetChoice choice) {
+        pickerTone = -1;
+        previewRefresh.clear();
         final Dialog[] dlg = new Dialog[1];
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
@@ -4308,6 +4442,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         ImageView iv = new ImageView(this);
         iv.setAdjustViewBounds(true);
         iv.setImageBitmap(widgetPreview(type, sizes[0], maxW, px(150)));
+        previewRefresh.add(() -> iv.setImageBitmap(widgetPreview(type, fsizes[0], maxW, px(150))));
         LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         il.gravity = Gravity.CENTER_HORIZONTAL;
@@ -4381,7 +4516,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     }
 
     private void addYouWidget(String type, int[] s, int page, int col, int row) {
-        int tone = "alarm".equals(type) ? 2 : 0;
+        int tone = pickerTone >= 0 ? pickerTone : Widgets.defaultTone(type);
         Item it = new Item(type, col, row, s[0], s[1], tone, page);
         addItem(it, page, col, row);
         configureNew(it);
@@ -4494,7 +4629,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         if (cellH <= 0) cellH = cell;
         int w = Math.max(1, Math.round(size[0] * cell + (size[0] - 1) * gap));
         int h = Math.max(1, Math.round(size[1] * cellH + (size[1] - 1) * gap));
-        Item it = new Item(type, 0, 0, size[0], size[1], "alarm".equals(type) ? 2 : 0, 0);
+        Item it = new Item(type, 0, 0, size[0], size[1], pickerTone >= 0 ? pickerTone : Widgets.defaultTone(type), 0);
         switch (type) {
             case "countdown":
                 WData.put(it, "t", T.t("Vacanze"));
