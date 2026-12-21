@@ -3312,37 +3312,86 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     }
 
     private void openFolder(Item folder) {
-        List<String> keys = FolderTile.apps(folder);
-        List<AppEntry> apps = new ArrayList<>();
-        for (String k : keys) {
-            AppEntry a = appsByKey.get(k);
-            if (a != null) apps.add(a);
-        }
-        String[] labels = new String[apps.size()];
-        for (int i = 0; i < labels.length; i++) labels[i] = apps.get(i).label;
-        Sheet.grid(this, th, FolderTile.name(folder), apps.size(),
-                i -> iconFor(apps.get(i).key, px(54)), i -> labels[i],
-                i -> launch(apps.get(i), null),
-                i -> {
-                    // pressione prolungata: togli dalla cartella e rimetti sulla home
-                    List<String> left = FolderTile.apps(folder);
-                    left.remove(apps.get(i).key);
-                    if (left.size() <= 1) {
-                        items.remove(folder);
-                        for (String k : left) {
-                            Item it = new Item("app", folder.col, folder.row, 1, 1, 0, folder.page);
-                            it.data = k;
-                            items.add(it);
-                        }
-                    } else {
-                        FolderTile.set(folder, FolderTile.name(folder), left);
-                    }
-                    Item out = new Item("app", 0, 0, 1, 1, 0, folder.page);
-                    out.data = apps.get(i).key;
-                    saveLayout();
-                    addItem(out, folder.page, 0, 0);
-                    toast(apps.get(i).label + T.t(" tolta dalla cartella"));
+        List<String> keys = new ArrayList<>();
+        for (String k : FolderTile.apps(folder)) if (appsByKey.containsKey(k)) keys.add(k);
+        FolderPopup.show(this, th, folder.view, FolderTile.name(folder), keys, new FolderPopup.Host() {
+            @Override public Bitmap icon(String key, int size) { return iconFor(key, size); }
+            @Override public String label(String key) { return labelFor(key); }
+            @Override public boolean isNew(String key) { return isNewApp(key); }
+            @Override public void open(String key, View icon) { launch(appsByKey.get(key), icon); }
+            @Override public void rename() { renameFolder(folder); }
+            @Override public void addApps() { editFolderApps(folder); }
+            @Override public void longPress(String key) {
+                AppEntry a = appsByKey.get(key);
+                if (a == null) return;
+                String[] opts = {T.t("Togli dalla cartella"), T.t("Altre opzioni dell'app")};
+                Sheet.list(HomeActivity.this, th, a.label, opts, -1, w -> {
+                    if (w == 0) takeOutOfFolder(folder, key);
+                    else showAppMenu(a, null);
                 });
+            }
+        });
+    }
+
+    /** Toglie un'app dalla cartella e la rimette sulla home; con una sola app rimasta la cartella si scioglie. */
+    private void takeOutOfFolder(Item folder, String key) {
+        AppEntry a = appsByKey.get(key);
+        List<String> left = FolderTile.apps(folder);
+        left.remove(key);
+        if (left.size() <= 1) {
+            items.remove(folder);
+            for (String k : left) {
+                Item it = new Item("app", folder.col, folder.row, 1, 1, 0, folder.page);
+                it.data = k;
+                items.add(it);
+            }
+        } else {
+            FolderTile.set(folder, FolderTile.name(folder), left);
+        }
+        Item out = new Item("app", 0, 0, 1, 1, 0, folder.page);
+        out.data = key;
+        saveLayout();
+        addItem(out, folder.page, 0, 0);
+        if (a != null) toast(a.label + T.t(" tolta dalla cartella"));
+    }
+
+    /** Sceglie quali app stanno nella cartella (aggiunge e toglie in un colpo). */
+    private void editFolderApps(Item folder) {
+        final List<String> cur = FolderTile.apps(folder);
+        Set<String> pkgs = new HashSet<>();
+        for (String k : cur) {
+            AppEntry a = appsByKey.get(k);
+            if (a != null) pkgs.add(a.component.getPackageName());
+        }
+        pickApps(T.t("App nella cartella"), pkgs, sel -> {
+            List<String> next = new ArrayList<>();
+            Set<String> done = new HashSet<>();
+            for (String k : cur) {
+                AppEntry a = appsByKey.get(k);
+                if (a != null && sel.contains(a.component.getPackageName())) {
+                    next.add(k);
+                    done.add(a.component.getPackageName());
+                }
+            }
+            for (AppEntry a : allApps) {
+                String p = a.component.getPackageName();
+                if (sel.contains(p) && done.add(p)) next.add(a.key);
+            }
+            if (next.equals(cur)) return;
+            if (next.size() <= 1) {
+                items.remove(folder);
+                for (String k : next) {
+                    Item it = new Item("app", folder.col, folder.row, 1, 1, 0, folder.page);
+                    it.data = k;
+                    items.add(it);
+                }
+                toast(T.t("Cartella sciolta"));
+            } else {
+                FolderTile.set(folder, FolderTile.name(folder), next);
+            }
+            saveLayout();
+            buildPages();
+        });
     }
 
     private void renameFolder(Item folder) {

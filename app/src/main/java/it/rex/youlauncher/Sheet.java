@@ -437,6 +437,11 @@ final class Sheet {
         return d;
     }
 
+    /** Registra un pannello costruito altrove, perché dismissOpen() possa chiuderlo. */
+    static void track(Dialog d) {
+        last = new java.lang.ref.WeakReference<>(d);
+    }
+
     /** Chiude il pannello aperto (se c'è). Restituisce true se ce n'era uno. */
     static boolean dismissOpen() {
         Dialog d = last == null ? null : last.get();

@@ -599,6 +599,41 @@ class AppSections extends LinearLayout {
             col.addView(div, dl);
         }
 
+        // installate di recente e mai aperte, come la riga "Nuove" dei Pixel
+        List<HomeActivity.AppEntry> fresh = new ArrayList<>();
+        for (HomeActivity.AppEntry a : apps) if (host.isNewApp(a.key)) fresh.add(a);
+        if (!fresh.isEmpty()) {
+            TextView h = new TextView(getContext());
+            h.setText(T.t("Installate di recente"));
+            h.setTextColor(th.accent);
+            h.setTypeface(th.bodyFace, android.graphics.Typeface.BOLD);
+            h.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            h.setPadding(px(16), 0, px(16), px(4));
+            col.addView(h);
+            LinearLayout fr = new LinearLayout(getContext());
+            fr.setOrientation(HORIZONTAL);
+            for (int i = 0; i < cols; i++) {
+                if (i < fresh.size()) {
+                    Sections.Entry e = new Sections.Entry();
+                    e.app = fresh.get(i).key;
+                    Cell c = cell(e, null);
+                    list.add(c);
+                    fr.addView(c, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                } else {
+                    fr.addView(new View(getContext()), new LayoutParams(0, 1, 1f));
+                }
+            }
+            col.addView(fr);
+            View div = new View(getContext());
+            div.setBackgroundColor(Theme.alpha(th.onTile, 0.12f));
+            LayoutParams dl = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, px(1)));
+            dl.leftMargin = px(16);
+            dl.rightMargin = px(16);
+            dl.topMargin = px(4);
+            dl.bottomMargin = px(12);
+            col.addView(div, dl);
+        }
+
         LinearLayout row = null;
         for (int i = 0; i < all.size(); i++) {
             if (i % cols == 0) {

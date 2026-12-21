@@ -19,6 +19,13 @@ final class T {
     static {
         String[] a = {
             // ---------- You Launcher: Material You ----------
+            "Installate di recente", "Recently installed",
+            "Togli dalla cartella", "Remove from folder",
+            "Altre opzioni dell'app", "More app options",
+            "App nella cartella", "Apps in folder",
+            "Cartella sciolta", "Folder removed",
+            "tocca per rinominare", "tap to rename",
+            "tocca il nome per rinominare", "tap the name to rename",
             "Nuova app", "New app",
             "Segna le app nuove", "Mark new apps",
             "Un punto accanto al nome delle app installate da poco, finché non le apri", "A dot next to the name of recently installed apps, until you open them",

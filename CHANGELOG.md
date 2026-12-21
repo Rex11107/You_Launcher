@@ -2,6 +2,18 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.13
+**Cartelle aperte in stile Material 3 Expressive**
+- La cartella si apre come una scheda grande al centro dello schermo, che si espande dall'icona con una molla e si richiude rimpicciolendosi.
+- Nome grande in alto: toccalo per rinominare la cartella.
+- App più grandi e distanziate: 2-4 colonne secondo quante sono, con scorrimento se sono tante.
+- **Aggiungi app**: scegli in un colpo quali app stanno nella cartella (aggiungi e togli). Con una sola app rimasta la cartella si scioglie.
+- Tieni premuta un'app: "Togli dalla cartella" o il menu completo dell'app.
+- Fondo sfocato con il vetro tonale, angoli continui se attivi.
+
+**Installate di recente**
+- Nel cassetto in stile Pixel, sotto le app suggerite, una riga con le app appena installate e mai aperte.
+
 ## 1.0.12
 - **App nuove segnate**: come sui Pixel, le app appena installate hanno un punto colorato accanto al nome nel cassetto, finché non le apri (al massimo una settimana). Si spegne in Impostazioni › Cassetto delle app.
 - **Cartelle con il nome giusto**: unendo due app dello stesso tipo sulla home, la cartella prende il nome della loro sezione (per esempio "Comunicazione") invece di "Cartella".
