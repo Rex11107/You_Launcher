@@ -19,6 +19,8 @@ final class T {
     static {
         String[] a = {
             // ---------- You Launcher: Material You ----------
+            "Agenda", "Agenda",
+            "Foto e note", "Photos and notes",
             "Cancella", "Clear",
             "Widget delle app", "App widgets",
             "Cerca widget, app o parole (es. pioggia)", "Search widgets, apps or words (e.g. rain)",

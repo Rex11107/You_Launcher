@@ -116,6 +116,17 @@ class WidgetTile extends View {
             case "week":
             case "day":
                 return new SimpleDateFormat("EEEE d MMMM", T.loc()).format(new Date());
+            case "agenda": {
+                java.util.List<NextEvent.Ev> evs = NextEvent.upcoming;
+                if (evs == null || evs.isEmpty()) return T.t("Nessun evento nei prossimi 7 giorni");
+                StringBuilder sb = new StringBuilder();
+                long t = System.currentTimeMillis();
+                for (int i = 0; i < Math.min(3, evs.size()); i++) {
+                    if (i > 0) sb.append("; ");
+                    sb.append(eventTitle(evs.get(i))).append(", ").append(NextEvent.when(evs.get(i), t, h24));
+                }
+                return sb.toString();
+            }
             case "smartspace":
             case "glance": {
                 String d = new SimpleDateFormat("EEEE d MMMM", T.loc()).format(new Date());
@@ -291,6 +302,7 @@ class WidgetTile extends View {
             case "usage": usage(cv, W, H); break;
             case "focus": focus(cv, W, H); break;
             case "glance": glance(cv, W, H); break;
+            case "agenda": agenda(cv, W, H); break;
         }
         cv.restore();
         p.clearShadowLayer();
@@ -549,6 +561,45 @@ class WidgetTile extends View {
     /** Il testo come lo scrive Draw.label (maiuscolo nello stile Classico). */
     private String shown(String s) {
         return th.upperLabels ? s.toUpperCase(T.loc()) : s;
+    }
+
+    /**
+     * Agenda: i prossimi eventi uno sotto l'altro, con il giorno in alto. Le misure seguono una cella
+     * della griglia (non l'altezza del widget), così testo e righe hanno la stessa grandezza in ogni misura.
+     */
+    private void agenda(Canvas cv, float W, float H) {
+        float u = Math.min(W / Math.max(1, item.w), H / Math.max(1, item.h));
+        float pad = u * 0.2f;
+        float maxW = W - pad * 2;
+        Date now = new Date();
+        String day = new SimpleDateFormat("EEEE d MMMM", T.loc()).format(now);
+        day = day.substring(0, 1).toUpperCase(T.loc()) + day.substring(1);
+        float hs = u * 0.17f;
+        Draw.label(cv, th, fit(day, hs, maxW), pad, pad + hs, hs, accT(), -1, p, maxW);
+        float y = pad + hs + u * 0.16f;
+        java.util.List<NextEvent.Ev> evs = NextEvent.upcoming;
+        float ts = u * 0.16f, ws = u * 0.125f;
+        if (!NextEvent.permitted || evs == null || evs.isEmpty()) {
+            String msg = NextEvent.permitted ? T.t("Nessun evento nei prossimi 7 giorni") : T.t("Tocca per vedere i prossimi eventi");
+            Draw.icon(cv, SectionIcons.CALENDAR, pad + u * 0.16f, y + u * 0.2f, u * 0.3f, p, sub(), acc());
+            Draw.label(cv, th, fit(msg, ws * 1.1f, maxW - u * 0.45f), pad + u * 0.42f, y + u * 0.25f, ws * 1.1f,
+                    NextEvent.permitted ? sub() : accT(), -1, p, maxW - u * 0.45f);
+            return;
+        }
+        float rowH = u * 0.52f;
+        long t = System.currentTimeMillis();
+        float bx = pad, tx = pad + u * 0.14f, tw = maxW - u * 0.14f;
+        for (NextEvent.Ev e : evs) {
+            if (y + rowH > H - pad * 0.6f) break;
+            // barretta tonale a sinistra, come gli eventi del calendario di Google
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(e.allDay ? Theme.alpha(acc(), 0.5f) : acc());
+            rf.set(bx, y + rowH * 0.1f, bx + u * 0.045f, y + rowH * 0.86f);
+            cv.drawRoundRect(rf, u * 0.03f, u * 0.03f, p);
+            Draw.label(cv, th, fit(eventTitle(e), ts, tw), tx, y + rowH * 0.42f, ts, fg(), -1, p, tw);
+            Draw.label(cv, th, fit(NextEvent.when(e, t, h24), ws, tw), tx, y + rowH * 0.8f, ws, sub(), -1, p, tw);
+            y += rowH;
+        }
     }
 
     private void glance(Canvas cv, float W, float H) {

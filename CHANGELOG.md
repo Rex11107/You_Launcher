@@ -2,6 +2,16 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.16
+**Nuovo widget: Agenda**
+- I prossimi eventi del calendario uno sotto l'altro, con il giorno in alto, il titolo e quando inizia ("Tra 20 min", "Domani · 9:00"). Gli eventi di tutto il giorno hanno la barretta più chiara.
+- Misure 4×2, 2×2, 4×3 e 2×3: più è alto, più eventi mostra. Testo e righe hanno la stessa grandezza in ogni misura.
+- Tocco: apre il calendario (la prima volta chiede il permesso). Nelle pile intelligenti sale in cima quando un evento è vicino.
+
+**Catalogo più pulito**
+- Tolti dalla scelta i doppioni e i residui dello stile a puntini: Batteria (segmenti), Dado e Proverbio del giorno. Chi li ha già sulla home li tiene.
+- "Foto e testi" diventa "Foto e note".
+
 ## 1.0.15
 - Corretto: con 5 o 6 colonne la 1.0.14 dava ai widget larghi 2 anche una misura da 3 colonne. Così la versione orizzontale (3×1) era molto più grande di quella verticale (1×2), per esempio nell'orologio a pillola. La misura da 3 colonne non c'è più, e i widget già messi così tornano da soli a 2 colonne: orizzontale e verticale hanno di nuovo la stessa area.
 

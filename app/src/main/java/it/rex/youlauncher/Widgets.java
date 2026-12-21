@@ -7,19 +7,26 @@ final class Widgets {
             "weather", "weather_week", "battery_ring", "battery_pill", "battery_dots", "alarm", "search",
             "world_clock", "countdown", "photo", "compass", "steps",
             "year", "day", "clock_ring", "moon", "sun", "weather_hours", "counter", "proverb", "dice", "week",
-            "storage", "note", "torch", "media", "usage", "focus", "glance", "smartspace"
+            "storage", "note", "torch", "media", "usage", "focus", "glance", "smartspace", "agenda"
     };
 
     /** Categorie per la scelta dei widget: {titolo, tipi…}. */
     static final String[][] CATEGORIES = {
             {T.t("Orologi"), "clock_dots", "clock_analog", "clock_pill", "clock_ring", "world_clock", "alarm"},
-            {T.t("Data e tempo"), "smartspace", "glance", "date_big", "date_dot", "calendar", "week", "year", "day", "countdown"},
+            {T.t("Data e tempo"), "smartspace", "glance", "agenda", "date_big", "date_dot", "calendar", "week", "year", "day", "countdown"},
             {T.t("Meteo e cielo"), "weather", "weather_week", "weather_hours", "sun", "moon"},
-            {T.t("Batteria e sistema"), "battery_ring", "battery_pill", "battery_dots", "storage", "torch"},
-            {T.t("Musica e strumenti"), "media", "search", "compass", "steps", "counter", "dice"},
-            {T.t("Foto e testi"), "photo", "note", "proverb"},
+            {T.t("Batteria e sistema"), "battery_ring", "battery_pill", "storage", "torch"},
+            {T.t("Musica e strumenti"), "media", "search", "compass", "steps", "counter"},
+            {T.t("Foto e note"), "photo", "note"},
             {T.t("Benessere digitale"), "usage", "focus"}
     };
+
+    /** Quanti widget si possono scegliere (quelli nelle categorie). */
+    static int pickable() {
+        int n = 0;
+        for (String[] c : CATEGORIES) n += c.length - 1;
+        return n;
+    }
 
     static String name(String type) {
         switch (type) {
@@ -58,6 +65,7 @@ final class Widgets {
             case "usage": return T.t("Tempo di utilizzo");
             case "focus": return "Focus";
             case "glance": return T.t("Riepilogo");
+            case "agenda": return T.t("Agenda");
             case "smartspace": return "At a Glance";
             case "stack": return T.t("Pila di widget");
             case "app": return "App";
@@ -99,6 +107,7 @@ final class Widgets {
             case "proverb": return "proverbio frase citazione quote saying";
             case "usage": return "tempo di utilizzo schermo benessere screen time usage wellbeing";
             case "focus": return "concentrazione focus pausa distrazioni wellbeing";
+            case "agenda": return "agenda eventi appuntamenti calendario impegni oggi domani events schedule";
             case "glance": case "smartspace": return "riepilogo at a glance data meteo eventi summary pixel";
             default: return "";
         }
@@ -159,6 +168,7 @@ final class Widgets {
             case "usage": return new int[][]{{2, 2}, {F, 2}, {2, 1}, {F, 1}};
             case "focus": return new int[][]{{1, 1}, {2, 1}};
             case "glance": return new int[][]{{F, 1}, {F, 2}, {2, 2}};
+            case "agenda": return new int[][]{{F, 2}, {2, 2}, {F, 3}, {2, 3}};
             case "smartspace": return new int[][]{{F, 1}, {F, 2}};
             case "app": return new int[][]{{1, 1}, {2, 2}};
             case "folder": return new int[][]{{1, 1}, {2, 2}, {F, 1}, {F, 2}, {F, 4}}; // le larghe: app tutte toccabili

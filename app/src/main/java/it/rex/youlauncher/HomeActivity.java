@@ -2486,7 +2486,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         } else {
             v = new WidgetTile(this, it, th, h24);
             v.setOnClickListener(x -> onTileClick(it));
-            if ("glance".equals(it.type) || "smartspace".equals(it.type)) refreshGlance(false);
+            if ("glance".equals(it.type) || "smartspace".equals(it.type) || "agenda".equals(it.type)) refreshGlance(false);
         }
         v.setTag(it);
         it.view = v;
@@ -2515,10 +2515,13 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     /** Prossimo evento per i widget Riepilogo: si legge solo se ce n'è almeno uno sulla home. */
     private void refreshGlance(boolean force) {
         boolean any = false;
-        for (Item it : Item.leaves(items)) if ("glance".equals(it.type) || "smartspace".equals(it.type)) any = true;
+        for (Item it : Item.leaves(items)) {
+            if ("glance".equals(it.type) || "smartspace".equals(it.type) || "agenda".equals(it.type)) any = true;
+        }
         if (!any) return;
         NextEvent.refreshIfNeeded(this, force, () -> {
             refreshTiles("glance");
+            refreshTiles("agenda");
             refreshTiles("smartspace");
         });
     }
@@ -2706,7 +2709,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
         if ("media".equals(t)) return DotNotifications.mPlaying ? 100 : 5;
         if (t.startsWith("battery")) return State.charging ? 80 : 10;
-        if ("calendar".equals(t) || "glance".equals(t) || "week".equals(t) || "smartspace".equals(t)) {
+        if ("calendar".equals(t) || "glance".equals(t) || "week".equals(t) || "smartspace".equals(t) || "agenda".equals(t)) {
             NextEvent.Ev e = NextEvent.current;
             if (e != null && e.begin - System.currentTimeMillis() < 2 * 3600 * 1000L) return 90;
             return h >= 7 && h < 10 ? 50 : 20;
@@ -2759,6 +2762,10 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 break;
             case "alarm":
                 safeStart(new Intent(AlarmClock.ACTION_SHOW_ALARMS));
+                break;
+            case "agenda":
+                if (!NextEvent.permitted(this)) requestCalendar();
+                else safeStart(calendarIntent());
                 break;
             case "smartspace":
             case "glance": {
@@ -7734,7 +7741,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         st.toggle(SectionIcons.DOCK, T.t("Sfondo del dock"), T.t("Una pillola dietro le app del dock"),
                 prefs.getBoolean("dockBg", false), on -> toggle("dockBg", !on));
         st.section(T.t("Widget sulla home"));
-        st.row(SectionIcons.WIDGETS, T.t("Aggiungi un widget di You Launcher"), Widgets.TYPES.length + T.t(" widget con anteprima"), () -> {
+        st.row(SectionIcons.WIDGETS, T.t("Aggiungi un widget di You Launcher"), Widgets.pickable() + T.t(" widget con anteprima"), () -> {
             closeSettings();
             pickYouWidget(pager.getCurrent(), 0, 0);
         });

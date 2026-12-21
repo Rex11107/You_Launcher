@@ -35,6 +35,8 @@ final class NextEvent {
 
     /** Evento da mostrare, oppure null. */
     static volatile Ev current;
+    /** Prossimi eventi non ancora finiti (al massimo 8), per il widget Agenda. */
+    static volatile List<Ev> upcoming = new ArrayList<>();
     /** Il permesso del calendario c'è (se manca il widget invita a toccarlo). */
     static volatile boolean permitted = true;
     private static volatile long loadedAt;
@@ -56,6 +58,7 @@ final class NextEvent {
         permitted = permitted(c);
         if (!permitted) {
             current = null;
+            upcoming = new ArrayList<>();
             loadedAt = now;
             if (done != null) done.run();
             return;
@@ -65,13 +68,20 @@ final class NextEvent {
         final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
         new Thread(() -> {
             Ev found = null;
+            List<Ev> next = new ArrayList<>();
             try {
-                found = pick(query(app, now), now);
+                List<Ev> all = query(app, now);
+                found = pick(all, now);
+                for (Ev ev : all) {
+                    if (endLocal(ev) > now && next.size() < 8) next.add(ev);
+                }
             } catch (Exception ignored) {
             }
             final Ev f = found;
+            final List<Ev> fn = next;
             ui.post(() -> {
                 current = f;
+                upcoming = fn;
                 loadedAt = System.currentTimeMillis();
                 loading = false;
                 if (done != null) done.run();
