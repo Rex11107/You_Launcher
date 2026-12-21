@@ -2,6 +2,11 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.12
+- **App nuove segnate**: come sui Pixel, le app appena installate hanno un punto colorato accanto al nome nel cassetto, finché non le apri (al massimo una settimana). Si spegne in Impostazioni › Cassetto delle app.
+- **Cartelle con il nome giusto**: unendo due app dello stesso tipo sulla home, la cartella prende il nome della loro sezione (per esempio "Comunicazione") invece di "Cartella".
+- **Il tema scuro scurisce lo sfondo** (Impostazioni › Sfondo, spento di base): con il tema scuro l'immagine è meno luminosa e le icone si leggono meglio.
+
 ## 1.0.11
 - **Cambia sezione** è la prima voce del menu di ogni app (tieni premuta l'app nel cassetto o nei risultati della ricerca) e mostra la sezione attuale, per esempio "Cambia sezione · Social".
 - Nell'elenco delle sezioni quella attuale è evidenziata; il launcher ricorda la scelta come le altre.

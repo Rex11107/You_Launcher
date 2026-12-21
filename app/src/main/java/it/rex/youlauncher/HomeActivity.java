@@ -215,7 +215,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private final LauncherApps.Callback appsCallback = new LauncherApps.Callback() {
         // più eventi ravvicinati (es. aggiornamenti in blocco) producono un solo ricaricamento
         @Override public void onPackageRemoved(String p, UserHandle u) { reloadAppsSoon(); }
-        @Override public void onPackageAdded(String p, UserHandle u) { reloadAppsSoon(); }
+        @Override public void onPackageAdded(String p, UserHandle u) { markNewApp(p); reloadAppsSoon(); }
         @Override public void onPackageChanged(String p, UserHandle u) { reloadAppsSoon(); }
         @Override public void onPackagesAvailable(String[] p, UserHandle u, boolean r) { reloadAppsSoon(); }
         @Override public void onPackagesUnavailable(String[] p, UserHandle u, boolean r) { reloadAppsSoon(); }
@@ -1170,7 +1170,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         if (th.wall) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
             getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            root.setBackgroundColor(th.scrim);
+            root.setBackgroundColor(wallScrim());
         } else {
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
             getWindow().setBackgroundDrawable(new ColorDrawable(th.bg));
@@ -1355,6 +1355,69 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     }
 
     @Override
+    public boolean isNewApp(String key) {
+        if (key == null || !prefs.getBoolean("newDot", true)) return false;
+        AppEntry a = appsByKey.get(key);
+        if (a == null) return false;
+        String pkg = a.component.getPackageName() + "@";
+        long now = System.currentTimeMillis();
+        for (String s : prefs.getStringSet("newApps", Collections.emptySet())) {
+            if (!s.startsWith(pkg)) continue;
+            try {
+                return now - Long.parseLong(s.substring(pkg.length())) < 7L * 86400000L;
+            } catch (NumberFormatException e) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    /** Ricorda un'app appena installata (non gli aggiornamenti): il punto resta finché non la apri, al massimo una settimana. */
+    private void markNewApp(String pkg) {
+        if (pkg == null || pkg.equals(getPackageName())) return;
+        Set<String> set = new HashSet<>();
+        long now = System.currentTimeMillis();
+        for (String s : prefs.getStringSet("newApps", Collections.emptySet())) {
+            int at = s.lastIndexOf('@');
+            try {
+                if (at > 0 && !s.startsWith(pkg + "@") && now - Long.parseLong(s.substring(at + 1)) < 7L * 86400000L) set.add(s);
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        set.add(pkg + "@" + now);
+        prefs.edit().putStringSet("newApps", set).apply();
+    }
+
+    private boolean clearNewApp(String pkg) {
+        Set<String> old = prefs.getStringSet("newApps", Collections.emptySet());
+        Set<String> set = new HashSet<>();
+        for (String s : old) if (!s.startsWith(pkg + "@")) set.add(s);
+        if (set.size() == old.size()) return false;
+        prefs.edit().putStringSet("newApps", set).apply();
+        return true;
+    }
+
+    /** Velo sopra lo sfondo del telefono: più scuro con il tema scuro, se l'utente lo vuole. */
+    private int wallScrim() {
+        return !th.light && prefs.getBoolean("wallDim", false) ? 0x73000000 : th.scrim;
+    }
+
+    /** Nome proposto per una cartella nuova: la sezione comune delle sue app, se ne hanno una. */
+    private String folderNameFor(List<String> keys) {
+        String cat = null;
+        for (String k : keys) {
+            AppEntry a = appsByKey.get(k);
+            if (a == null) return T.t("Cartella");
+            String c = AppClassifier.classify(a).cat;
+            if (c == null || "misc".equals(c) || (cat != null && !cat.equals(c))) return T.t("Cartella");
+            cat = c;
+        }
+        if (cat != null) {
+            for (Sections.Section s : sections.list) if (cat.equals(s.cat)) return T.t(s.name);
+        }
+        return T.t("Cartella");
+    }
+
     public int badge(String key) {
         if (key == null || !prefs.getBoolean("badges", true) || !DotNotifications.active()) return 0;
         AppEntry a = appsByKey.get(key);
@@ -4633,6 +4696,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     private void launchUnlocked(AppEntry a, View v) {
         String pkg = a.component.getPackageName();
+        if (clearNewApp(pkg)) drawerDirty = true;
         if (Usage.paused(prefs, pkg)) {
             focusSheet(a, v);
             return;
@@ -6328,7 +6392,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                     List<String> apps = new ArrayList<>();
                     apps.add(target.data);
                     if (!apps.contains(key)) apps.add(key);
-                    FolderTile.set(f, T.t("Cartella"), apps);
+                    FolderTile.set(f, folderNameFor(apps), apps);
                     items.remove(target);
                     items.add(f);
                     toast(T.t("Cartella creata"));
@@ -7193,6 +7257,12 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                     prefs.edit().putBoolean("wallScroll", on).apply();
                     wallpaperOffset(pager.getChildCount() > 1 ? pager.getCurrent() / (float) (pager.getChildCount() - 1) : 0f);
                 });
+        st.toggle(SectionIcons.MOON, T.t("Il tema scuro scurisce lo sfondo"),
+                T.t("Come sui Pixel: con il tema scuro l'immagine è meno luminosa e le icone si leggono meglio"),
+                prefs.getBoolean("wallDim", false), on -> {
+                    prefs.edit().putBoolean("wallDim", on).apply();
+                    if (th.wall) root.setBackgroundColor(wallScrim());
+                });
         st.toggle(SectionIcons.DROP, T.t("Increspature al tocco"), T.t("Sugli sfondi animati, toccando uno spazio vuoto"),
                 prefs.getBoolean("wallRipple", true), on -> prefs.edit().putBoolean("wallRipple", on).apply());
         st.toggle(SectionIcons.STAR, T.t("Luce che segue il telefono"),
@@ -7396,6 +7466,12 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     private void settingsApps(SettingsScreen st) {
         st.section(T.t("Cassetto delle app"));
+        st.toggle(SectionIcons.BADGE, T.t("Segna le app nuove"),
+                T.t("Un punto accanto al nome delle app installate da poco, finché non le apri"),
+                prefs.getBoolean("newDot", true), on -> {
+                    prefs.edit().putBoolean("newDot", on).apply();
+                    rebuildDrawer();
+                });
         final String ds = drawerStyle();
         final String[] dsV = {"pixel", "pages", "library", "sections"};
         final String[] dsL = {T.t("Come un Pixel"), T.t("A pagine"), T.t("Libreria"), T.t("A sezioni")};

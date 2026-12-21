@@ -19,6 +19,11 @@ final class T {
     static {
         String[] a = {
             // ---------- You Launcher: Material You ----------
+            "Nuova app", "New app",
+            "Segna le app nuove", "Mark new apps",
+            "Un punto accanto al nome delle app installate da poco, finché non le apri", "A dot next to the name of recently installed apps, until you open them",
+            "Il tema scuro scurisce lo sfondo", "Dark theme dims wallpaper",
+            "Come sui Pixel: con il tema scuro l'immagine è meno luminosa e le icone si leggono meglio", "Like on Pixels: with the dark theme the image is dimmer and icons are easier to read",
             "Cambia sezione", "Change section",
             "1 elemento", "1 item",
             " elementi", " items",

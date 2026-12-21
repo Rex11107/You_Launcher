@@ -47,6 +47,8 @@ class AppSections extends LinearLayout {
         Bitmap storeIcon(boolean fdroid, int size);
         /** Apre l'elenco completo delle app di una sezione (stile Libreria). */
         void openSectionApps(String title, List<String> keys);
+        /** App installata da poco e mai aperta: ha un punto accanto al nome, come sui Pixel. */
+        default boolean isNewApp(String key) { return false; }
     }
 
     /** Cella sotto il dito durante un trascinamento. */
@@ -812,7 +814,15 @@ class AppSections extends LinearLayout {
         c.icon = icon;
         c.addView(icon, new LayoutParams(s, s));
         TextView tv = new TextView(getContext());
-        tv.setText(e.isFolder() ? T.t(e.name) : host.labelFor(e.app));
+        if (!e.isFolder() && host.isNewApp(e.app)) {
+            android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder("\u25CF " + host.labelFor(e.app));
+            sb.setSpan(new android.text.style.ForegroundColorSpan(th.accent), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sb.setSpan(new android.text.style.RelativeSizeSpan(0.75f), 0, 2, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            tv.setText(sb);
+            tv.setContentDescription(T.t("Nuova app") + ", " + host.labelFor(e.app));
+        } else {
+            tv.setText(e.isFolder() ? T.t(e.name) : host.labelFor(e.app));
+        }
         tv.setTextColor(th.onTile);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         tv.setTypeface(th.bodyFace);
