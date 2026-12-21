@@ -2,6 +2,18 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.14
+**Scelta dei widget nuova, con la ricerca**
+- Un solo pannello "Widget" (tieni premuta la home › Widget) con tutti i widget: quelli di You Launcher per categoria e quelli delle app, raggruppati per app.
+- **Ricerca** in alto: per nome del widget, nome dell'app o parola (es. "pioggia", "batteria", "sveglia", "rain"). Più parole si combinano.
+- Filtri a pillola **Tutti / You Launcher / Delle app**.
+
+**Widget e app che riempiono la griglia**
+- **Righe a tutta altezza** (Impostazioni › Home, acceso di base): come sui Pixel le righe si allungano fino in fondo allo schermo, così widget, cartelle e app usano tutto lo spazio invece di lasciare un vuoto sotto. Spento: celle quadrate come prima.
+- Icona e nome delle app restano vicini anche nelle righe più alte.
+- I widget delle app ricevono la misura vera della cella (larghezza e altezza), così si impaginano meglio.
+- Con 5 o 6 colonne i widget larghi 2 hanno anche la misura da 3 colonne; con 3 colonne nessun widget supera la larghezza.
+
 ## 1.0.13
 **Cartelle aperte in stile Material 3 Expressive**
 - La cartella si apre come una scheda grande al centro dello schermo, che si espande dall'icona con una molla e si richiude rimpicciolendosi.

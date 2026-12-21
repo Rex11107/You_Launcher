@@ -34,7 +34,11 @@ class TileGrid extends ViewGroup {
     private float padH;
     /** Righe scelte dall'utente (0 = quante ne entrano con celle quadrate). */
     static int ROWS = 0;
+    /** Le righe si allungano per riempire l'altezza dello schermo (spento = celle sempre quadrate). */
+    static boolean FILL = true;
     private float cell;
+    /** Altezza delle righe: le righe si allargano per riempire lo schermo, come sui Pixel (celle rettangolari). */
+    private float cellH;
     private int rows = 6;
     private float downX, downY;
 
@@ -59,7 +63,7 @@ class TileGrid extends ViewGroup {
         setLongClickable(true);
         setOnLongClickListener(v -> {
             int col = (int) Math.floor((downX - padH) / (cell + gap));
-            int row = (int) Math.floor((downY - padTop) / (cell + gap));
+            int row = (int) Math.floor((downY - padTop) / (cellH + gap));
             host.onEmptyLongPress(page, Math.max(0, Math.min(COLS - 1, col)), Math.max(0, Math.min(rows - 1, row)));
             return true;
         });
@@ -78,6 +82,11 @@ class TileGrid extends ViewGroup {
         return cell;
     }
 
+    /** Altezza di una riga (uguale alla larghezza della cella se le righe non si allargano). */
+    float getCellH() {
+        return cellH > 0 ? cellH : cell;
+    }
+
     float getGap() {
         return gap;
     }
@@ -93,14 +102,14 @@ class TileGrid extends ViewGroup {
     /** Cella il cui angolo in alto a sinistra è più vicino al punto (coordinate locali). */
     int[] nearestCell(float x, float y) {
         int c = Math.round((x - padH) / (cell + gap));
-        int r = Math.round((y - padTop) / (cell + gap));
+        int r = Math.round((y - padTop) / (cellH + gap));
         return new int[]{c, r};
     }
 
     /** Cella che contiene il punto (coordinate locali). */
     int[] cellUnder(float x, float y) {
         int c = (int) Math.floor((x - padH + gap / 2f) / (cell + gap));
-        int r = (int) Math.floor((y - padTop + gap / 2f) / (cell + gap));
+        int r = (int) Math.floor((y - padTop + gap / 2f) / (cellH + gap));
         return new int[]{c, r};
     }
 
@@ -123,15 +132,19 @@ class TileGrid extends ViewGroup {
         int W = MeasureSpec.getSize(ws), H = MeasureSpec.getSize(hs);
         padH = basePadH;
         cell = (W - padH * 2 - gap * (COLS - 1)) / COLS;
+        cellH = cell;
         if (cell > 0) {
             int auto = Math.max(1, (int) ((H - padTop + gap) / (cell + gap)));
-            if (ROWS > auto) {
-                // più righe di quelle che entrano: celle più piccole e griglia centrata
-                cell = (H - padTop + gap) / ROWS - gap;
+            rows = ROWS > 0 ? ROWS : auto;
+            float fill = (H - padTop + gap) / rows - gap;
+            if (fill < cell * 0.72f) {
+                // troppe righe per lo schermo: celle più piccole e griglia centrata, come prima
+                cell = fill;
                 padH = (W - cell * COLS - gap * (COLS - 1)) / 2f;
-                rows = ROWS;
+                cellH = cell;
             } else {
-                rows = ROWS > 0 ? ROWS : auto;
+                // le righe riempiono l'altezza dello schermo (al massimo 1,3 volte la larghezza)
+                cellH = FILL ? Math.min(fill, cell * 1.3f) : cell;
             }
         }
         for (int i = 0; i < getChildCount(); i++) {
@@ -139,7 +152,7 @@ class TileGrid extends ViewGroup {
             Item it = (Item) v.getTag();
             if (it == null) continue;
             int w = Math.round(it.w * cell + (it.w - 1) * gap);
-            int h = Math.round(it.h * cell + (it.h - 1) * gap);
+            int h = Math.round(it.h * cellH + (it.h - 1) * gap);
             v.measure(MeasureSpec.makeMeasureSpec(Math.max(w, 1), MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(Math.max(h, 1), MeasureSpec.EXACTLY));
         }
@@ -157,7 +170,7 @@ class TileGrid extends ViewGroup {
                 continue;
             }
             int x = Math.round(padH + it.col * (cell + gap));
-            int y = Math.round(padTop + it.row * (cell + gap));
+            int y = Math.round(padTop + it.row * (cellH + gap));
             v.layout(x, y, x + v.getMeasuredWidth(), y + v.getMeasuredHeight());
         }
     }
@@ -166,8 +179,8 @@ class TileGrid extends ViewGroup {
     @Override
     protected void onDraw(Canvas cv) {
         if (pMode == PREVIEW_NONE || cell <= 0) return;
-        float x = padH + pCol * (cell + gap), y = padTop + pRow * (cell + gap);
-        float w = pW * cell + (pW - 1) * gap, h = pH * cell + (pH - 1) * gap;
+        float x = padH + pCol * (cell + gap), y = padTop + pRow * (cellH + gap);
+        float w = pW * cell + (pW - 1) * gap, h = pH * cellH + (pH - 1) * gap;
         drawGuides(cv, x, y, w, h);
         pr.set(x, y, x + w, y + h);
         float m = Math.min(w, h);
@@ -198,7 +211,7 @@ class TileGrid extends ViewGroup {
         float rad = cell / 2f;
         for (int r = 0; r < rows; r++) {
             for (int c = 0; c < COLS; c++) {
-                float cx = padH + c * (cell + gap), cy = padTop + r * (cell + gap);
+                float cx = padH + c * (cell + gap), cy = padTop + r * (cellH + gap) + (cellH - cell) / 2f;
                 pr.set(cx + dp, cy + dp, cx + cell - dp, cy + cell - dp);
                 cv.drawRoundRect(pr, rad, rad, pp);
             }
@@ -208,7 +221,7 @@ class TileGrid extends ViewGroup {
         if (dashGuide == null) dashGuide = new DashPathEffect(new float[]{4 * dp, 5 * dp}, 0);
         pp.setPathEffect(dashGuide);
         float left = padH * 0.5f, right = getWidth() - padH * 0.5f;
-        float top = padTop * 0.5f, bottom = padTop + rows * (cell + gap) - gap * 0.5f;
+        float top = padTop * 0.5f, bottom = padTop + rows * (cellH + gap) - gap * 0.5f;
         cv.drawLine(left, y, right, y, pp);
         cv.drawLine(left, y + h, right, y + h, pp);
         cv.drawLine(x, top, x, bottom, pp);

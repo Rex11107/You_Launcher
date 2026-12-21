@@ -62,7 +62,11 @@ class AppTile extends View {
         boolean showLabel = labels && item.w == 1;
         float size = m * Math.min(0.98f, (showLabel ? 0.68f : (item.w == 1 ? 0.86f : 0.9f)) * SCALE);
         float cx = W / 2f;
-        float cy = showLabel ? H * 0.42f : H / 2f;
+        // icona e nome come un blocco unico centrato: nelle righe più alte non si allontanano
+        float fs = Math.max(0.85f, Math.min(1.3f, getResources().getConfiguration().fontScale));
+        float ts = m * 0.13f * fs;
+        float top = (H - (size + m * 0.08f + ts)) / 2f;
+        float cy = showLabel ? top + size / 2f : H / 2f;
         Bitmap b = src.iconFor(item.data, Math.round(size));
         if (b != null) {
             rf.set(cx - size / 2f, cy - size / 2f, cx + size / 2f, cy + size / 2f);
@@ -81,8 +85,7 @@ class AppTile extends View {
             if (l == null) l = "";
             p.setTypeface(th.bodyFace);
             // segue la dimensione del testo scelta nelle impostazioni di Android (entro un limite, per starci)
-            float fs = Math.max(0.85f, Math.min(1.3f, getResources().getConfiguration().fontScale));
-            p.setTextSize(m * 0.13f * fs);
+            p.setTextSize(ts);
             p.setColor(th.wall ? 0xFFFFFFFF : th.onTile);
             if (th.wall) p.setShadowLayer(m * 0.03f, 0, 0, 0x99000000);
             // il nome accorciato si calcola una volta sola per nome e larghezza
@@ -94,7 +97,7 @@ class AppTile extends View {
             }
             String s = cacheShort;
             p.setTextAlign(Paint.Align.CENTER);
-            cv.drawText(s, cx, H * 0.93f, p);
+            cv.drawText(s, cx, Math.min(H - ts * 0.2f, top + size + m * 0.08f + ts * 0.8f), p);
             p.setTextAlign(Paint.Align.LEFT);
             p.clearShadowLayer();
         }

@@ -19,6 +19,14 @@ final class T {
     static {
         String[] a = {
             // ---------- You Launcher: Material You ----------
+            "Cancella", "Clear",
+            "Widget delle app", "App widgets",
+            "Cerca widget, app o parole (es. pioggia)", "Search widgets, apps or words (e.g. rain)",
+            "Nessun widget trovato per", "No widgets found for",
+            "Tutti", "All",
+            "Delle app", "From apps",
+            "Righe a tutta altezza", "Full-height rows",
+            "Come sui Pixel: le righe si allungano fino in fondo e widget e app usano tutto lo spazio. Spento: celle quadrate", "Like on Pixels: rows stretch to the bottom so widgets and apps use all the space. Off: square cells",
             "Installate di recente", "Recently installed",
             "Togli dalla cartella", "Remove from folder",
             "Altre opzioni dell'app", "More app options",

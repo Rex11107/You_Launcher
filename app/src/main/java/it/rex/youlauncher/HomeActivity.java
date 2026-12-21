@@ -236,6 +236,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         TileGrid.COLS = Math.max(3, Math.min(6, prefs.getInt("cols", 4)));
         AppSections.COLS = Math.max(0, Math.min(7, prefs.getInt("drawerCols", 0)));
         TileGrid.ROWS = Math.max(0, Math.min(9, prefs.getInt("rows", 0)));
+        TileGrid.FILL = prefs.getBoolean("rowsFill", true);
         IconFactory.shape = Math.max(0, Math.min(IconFactory.SHAPES - 1, prefs.getInt("iconShape", 0)));
         AppTile.SCALE = Math.max(0.7f, Math.min(1.25f, prefs.getFloat("iconScale", 1f)));
         // le animazioni a punti seguono anche la "Scala animazione" di sistema (spente = niente animazioni)
@@ -3857,17 +3858,14 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             int[] at = new int[2];
             g.getLocationOnScreen(at);
             int x = Math.round(at[0] + g.getPadH() + col * (g.getCell() + g.getGap()) + g.getCell() / 2f);
-            int y = Math.round(at[1] + g.getPadTop() + row * (g.getCell() + g.getGap()) + g.getCell() / 2f);
+            int y = Math.round(at[1] + g.getPadTop() + row * (g.getCellH() + g.getGap()) + g.getCellH() / 2f);
             PixelPopup.show(this, th, root, x, y,
                     new String[][]{SectionIcons.PALETTE, SectionIcons.WIDGETS, SectionIcons.GEAR, SectionIcons.MORE},
                     new String[]{T.t("Sfondo e stile"), T.t("Widget"), T.t("Impostazioni della home"), T.t("Altro")}, w -> {
                         switch (w) {
                             case 0: startActivity(new Intent(this, WallpaperActivity.class)); break;
                             case 1:
-                                Sheet.list(this, th, T.t("Widget"), new String[]{T.t("Widget di You Launcher"), T.t("Widget di sistema")}, -1, k -> {
-                                    if (k == 0) pickYouWidget(page, col, row);
-                                    else pickSysWidget(page, col, row);
-                                });
+                                widgetHub(page, col, row, 0);
                                 break;
                             case 2:
                                 showSettings();
@@ -3988,7 +3986,226 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     }
 
     private void pickYouWidget(int page, int col, int row) {
-        widgetPicker(T.t("Widget di You Launcher"), null, (type, sz) -> addYouWidget(type, sz, page, col, row));
+        widgetHub(page, col, row, 1);
+    }
+
+    /**
+     * Tutti i widget in un solo pannello, come sui Pixel: ricerca in alto (per nome, app o parola, es. "pioggia"),
+     * filtri Tutti / You Launcher / Delle app, poi i widget di You Launcher per categoria e quelli delle app per app.
+     * scope: 0 tutti, 1 You Launcher, 2 delle app.
+     */
+    private void widgetHub(int page, int col, int row, int scope) {
+        final Dialog[] dlg = new Dialog[1];
+        final List<View[]> groups = new ArrayList<>();   // {intestazione, schede…}
+        final List<String[]> keys = new ArrayList<>();   // testo di ricerca di ogni scheda, gruppo per gruppo
+        final List<Integer> kinds = new ArrayList<>();   // 1 You Launcher, 2 delle app
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(px(4), 0, px(4), px(8));
+        int maxW = getResources().getDisplayMetrics().widthPixels - px(72);
+        WidgetChoice choice = (type, sz) -> addYouWidget(type, sz, page, col, row);
+
+        for (String[] cat : Widgets.CATEGORIES) {
+            View[] g = new View[cat.length];
+            String[] k = new String[cat.length];
+            g[0] = pickerHeader(cat[0]);
+            list.addView(g[0]);
+            for (int i = 1; i < cat.length; i++) {
+                String type = cat[i];
+                g[i] = youCard(type, Widgets.sizes(type), maxW, dlg, choice);
+                list.addView(g[i]);
+                k[i] = Text.normalize(Widgets.name(type) + " " + cat[0] + " " + Widgets.keywords(type) + " you launcher");
+            }
+            groups.add(g);
+            keys.add(k);
+            kinds.add(1);
+        }
+
+        final PackageManager pm = getPackageManager();
+        List<AppWidgetProviderInfo> providers = new ArrayList<>();
+        try {
+            providers.addAll(awm.getInstalledProviders());
+        } catch (Exception ignored) {
+        }
+        final Map<String, String> appNames = new HashMap<>();
+        for (AppWidgetProviderInfo p : providers) {
+            String pkg = p.provider.getPackageName();
+            if (appNames.containsKey(pkg)) continue;
+            String app;
+            try {
+                app = String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)));
+            } catch (Exception e) {
+                app = pkg;
+            }
+            appNames.put(pkg, app);
+        }
+        final Map<AppWidgetProviderInfo, String> labels = new HashMap<>();
+        for (AppWidgetProviderInfo p : providers) labels.put(p, String.valueOf(p.loadLabel(pm)));
+        final Collator col2 = Collator.getInstance(T.loc());
+        Collections.sort(providers, (x, y) -> {
+            int c = col2.compare(appNames.get(x.provider.getPackageName()), appNames.get(y.provider.getPackageName()));
+            return c != 0 ? c : col2.compare(labels.get(x), labels.get(y));
+        });
+        float cell = grids.isEmpty() ? px(80) : Math.max(1f, grids.get(0).getCell());
+        float cellH = grids.isEmpty() ? px(80) : Math.max(1f, grids.get(0).getCellH());
+        float gap = grids.isEmpty() ? px(12) : grids.get(0).getGap();
+        int dpi = getResources().getDisplayMetrics().densityDpi;
+        if (!providers.isEmpty()) {
+            TextView big = pickerHeader(T.t("Widget delle app"));
+            big.setTextColor(th.accent);
+            big.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            list.addView(big);
+            groups.add(new View[]{big});
+            keys.add(new String[]{null});
+            kinds.add(-2); // intestazione della parte "delle app": visibile se c'è almeno un widget delle app
+        }
+        int i = 0;
+        while (i < providers.size()) {
+            String pkg = providers.get(i).provider.getPackageName();
+            int j = i;
+            while (j < providers.size() && providers.get(j).provider.getPackageName().equals(pkg)) j++;
+            View[] g = new View[j - i + 1];
+            String[] k = new String[g.length];
+            g[0] = pickerHeader(appNames.get(pkg));
+            list.addView(g[0]);
+            for (int q = i; q < j; q++) {
+                AppWidgetProviderInfo info = providers.get(q);
+                g[q - i + 1] = sysCard(info, pm, cell, cellH, gap, dpi, dlg, page, col, row);
+                list.addView(g[q - i + 1]);
+                k[q - i + 1] = Text.normalize(labels.get(info) + " " + appNames.get(pkg) + " " + pkg);
+            }
+            groups.add(g);
+            keys.add(k);
+            kinds.add(2);
+            i = j;
+        }
+        TextView empty = new TextView(this);
+        empty.setTextColor(th.sub);
+        empty.setTypeface(th.bodyFace);
+        empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        empty.setGravity(Gravity.CENTER);
+        empty.setPadding(px(16), px(40), px(16), px(40));
+        empty.setVisibility(View.GONE);
+        list.addView(empty);
+
+        // parte fissa in alto: ricerca e filtri
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setPadding(px(4), 0, px(4), px(6));
+        LinearLayout pill = new LinearLayout(this);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setPadding(px(16), 0, px(12), 0);
+        GradientDrawable pb = new GradientDrawable();
+        pb.setColor(0xFF000000 | th.surfaceHigh);
+        pb.setCornerRadius(px(28));
+        pill.setBackground(pb);
+        ImageView lens = new ImageView(this);
+        lens.setImageBitmap(SectionIcons.bitmap(SectionIcons.SEARCH, px(22), th.onTile, th.accent, 0));
+        pill.addView(lens, new LinearLayout.LayoutParams(px(22), px(22)));
+        final android.widget.EditText et = new android.widget.EditText(this);
+        et.setHint(T.t("Cerca widget, app o parole (es. pioggia)"));
+        et.setHintTextColor(th.sub);
+        et.setTextColor(th.onTile);
+        et.setTypeface(th.bodyFace);
+        et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        et.setSingleLine(true);
+        et.setBackground(null);
+        et.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        et.setPadding(px(12), 0, px(4), 0);
+        pill.addView(et, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        ImageView clear = new ImageView(this);
+        clear.setImageBitmap(SectionIcons.bitmap(SectionIcons.CLOSE, px(20), th.sub, th.sub, 0));
+        clear.setContentDescription(T.t("Cancella"));
+        clear.setVisibility(View.GONE);
+        clear.setOnClickListener(v -> et.setText(""));
+        pill.addView(clear, new LinearLayout.LayoutParams(px(32), px(32)));
+        header.addView(pill, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(52)));
+
+        final int[] sc = {scope};
+        final TextView[] chips = new TextView[3];
+        final Runnable[] filter = new Runnable[1];
+        filter[0] = () -> {
+            String q = Text.normalize(et.getText().toString().trim());
+            String[] words = q.isEmpty() ? new String[0] : q.split("\\s+");
+            int shown = 0, shownApps = 0;
+            for (int gi = 0; gi < groups.size(); gi++) {
+                int kind = kinds.get(gi);
+                if (kind < 0) continue;
+                View[] g = groups.get(gi);
+                String[] k = keys.get(gi);
+                boolean scopeOk = sc[0] == 0 || sc[0] == kind;
+                int vis = 0;
+                for (int c = 1; c < g.length; c++) {
+                    boolean ok = scopeOk;
+                    for (String w : words) if (ok && !k[c].contains(w)) ok = false;
+                    g[c].setVisibility(ok ? View.VISIBLE : View.GONE);
+                    if (ok) vis++;
+                }
+                g[0].setVisibility(vis > 0 ? View.VISIBLE : View.GONE);
+                shown += vis;
+                if (kind == 2) shownApps += vis;
+            }
+            for (int gi = 0; gi < groups.size(); gi++) {
+                if (kinds.get(gi) == -2) groups.get(gi)[0].setVisibility(shownApps > 0 && sc[0] == 0 ? View.VISIBLE : View.GONE);
+            }
+            clear.setVisibility(q.isEmpty() ? View.GONE : View.VISIBLE);
+            empty.setText(T.t("Nessun widget trovato per") + " «" + et.getText().toString().trim() + "»");
+            empty.setVisibility(shown == 0 ? View.VISIBLE : View.GONE);
+            for (int c = 0; c < 3; c++) styleChip(chips[c], c == sc[0]);
+            ViewGroup p2 = (ViewGroup) list.getParent();
+            if (p2 instanceof android.widget.ScrollView) ((android.widget.ScrollView) p2).scrollTo(0, 0);
+        };
+        LinearLayout chipRow = new LinearLayout(this);
+        chipRow.setOrientation(LinearLayout.HORIZONTAL);
+        chipRow.setPadding(0, px(10), 0, px(2));
+        String[] cl = {T.t("Tutti"), "You Launcher", T.t("Delle app")};
+        for (int c = 0; c < 3; c++) {
+            final int fc = c;
+            TextView chip = new TextView(this);
+            chip.setText(cl[c]);
+            chip.setTypeface(th.bodyFace);
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            chip.setGravity(Gravity.CENTER);
+            chip.setMinHeight(px(36));
+            chip.setPadding(px(16), 0, px(16), 0);
+            chip.setOnClickListener(v -> {
+                sc[0] = fc;
+                filter[0].run();
+            });
+            chips[c] = chip;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = px(8);
+            chipRow.addView(chip, lp);
+        }
+        header.addView(chipRow);
+        et.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void afterTextChanged(android.text.Editable s) { filter[0].run(); }
+        });
+        filter[0].run();
+        dlg[0] = Sheet.customWithHeader(this, th, T.t("Widget"), header, list);
+        if (dlg[0].getWindow() != null) {
+            dlg[0].getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                    | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
+        }
+    }
+
+    /** Filtro a pillola di Material 3: pieno se scelto, a contorno se no. */
+    private void styleChip(TextView chip, boolean on) {
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(px(18));
+        if (on) {
+            g.setColor(0xFF000000 | th.secondaryContainer);
+            chip.setTextColor(th.onSecondaryContainer);
+        } else {
+            g.setColor(Color.TRANSPARENT);
+            g.setStroke(Math.max(1, px(1)), Theme.alpha(th.onTile, 0.3f));
+            chip.setTextColor(th.onTile);
+        }
+        chip.setBackground(g);
     }
 
     /** Scelta di un widget Dot; con {@code only} si mostrano solo quelli disponibili in quella misura. */
@@ -4059,79 +4276,84 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                         chipsRow.addView(chip, cl);
                     }
                 }
-                final int[][] fsizes = sizes;
-                LinearLayout card = pickerCard();
-                ImageView iv = new ImageView(this);
-                iv.setAdjustViewBounds(true);
-                iv.setImageBitmap(widgetPreview(type, sizes[0], maxW, px(150)));
-                LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT);
-                il.gravity = Gravity.CENTER_HORIZONTAL;
-                card.addView(iv, il);
-                LinearLayout row2 = new LinearLayout(this);
-                row2.setOrientation(LinearLayout.HORIZONTAL);
-                row2.setGravity(Gravity.CENTER_VERTICAL);
-                row2.setPadding(0, px(10), 0, 0);
-                TextView name = new TextView(this);
-                name.setText(Widgets.name(type));
-                name.setTextColor(th.onTile);
-                name.setTypeface(th.bodyFace);
-                name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-                // con più di due misure il nome sta sopra e le misure sotto: niente nomi spezzati su due righe
-                LinearLayout chips = row2;
-                if (sizes.length > 2) {
-                    row2.addView(name, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT));
-                    row2.setOrientation(LinearLayout.VERTICAL);
-                    row2.setGravity(Gravity.START);
-                    chips = new LinearLayout(this);
-                    chips.setOrientation(LinearLayout.HORIZONTAL);
-                    chips.setPadding(0, px(8), 0, 0);
-                    row2.addView(chips);
-                } else {
-                    row2.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-                }
-                // misure sempre dalla più piccola alla più grande; quella predefinita (tocco sulla scheda) è evidenziata
-                final int[] def = sizes[0];
-                int[][] ordered = sizes.clone();
-                java.util.Arrays.sort(ordered, (x, y) -> x[0] * x[1] != y[0] * y[1]
-                        ? Integer.compare(x[0] * x[1], y[0] * y[1]) : Integer.compare(x[0], y[0]));
-                boolean firstChip = true;
-                for (int[] sz : ordered) {
-                    TextView chip = new TextView(this);
-                    chip.setText(sz[0] + "×" + sz[1]);
-                    chip.setTypeface(th.labelFace);
-                    chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-                    chip.setTextColor(th.onTile);
-                    chip.setGravity(Gravity.CENTER);
-                    chip.setMinHeight(px(40));
-                    chip.setMinWidth(px(48));
-                    chip.setPadding(px(10), px(8), px(10), px(8));
-                    GradientDrawable cb = new GradientDrawable();
-                    cb.setCornerRadius(px(20));
-                    cb.setColor(Theme.alpha(th.onTile, th.light ? 0.08f : 0.12f));
-                    if (sz == def) cb.setStroke(Math.max(1, px(1.5f)), th.accent);
-                    chip.setBackground(cb);
-                    chip.setContentDescription(Widgets.name(type) + " " + sz[0] + " × " + sz[1]);
-                    chip.setOnClickListener(v -> {
-                        if (dlg[0] != null) dlg[0].dismiss();
-                        choice.pick(type, sz);
-                    });
-                    LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT);
-                    cl.leftMargin = chips == row2 || !firstChip ? px(6) : 0;
-                    firstChip = false;
-                    chips.addView(chip, cl);
-                }
-                card.addView(row2);
-                card.setOnClickListener(v -> {
-                    if (dlg[0] != null) dlg[0].dismiss();
-                    choice.pick(type, fsizes[0]);
-                });
-                list.addView(card);
+                list.addView(youCard(type, sizes, maxW, dlg, choice));
             }
         }
         dlg[0] = Sheet.custom(this, th, title, list);
+    }
+
+    /** Scheda di un widget di You Launcher: anteprima, nome e misure da toccare. */
+    private LinearLayout youCard(String type, int[][] sizes, int maxW, Dialog[] dlg, WidgetChoice choice) {
+        final int[][] fsizes = sizes;
+        LinearLayout card = pickerCard();
+        ImageView iv = new ImageView(this);
+        iv.setAdjustViewBounds(true);
+        iv.setImageBitmap(widgetPreview(type, sizes[0], maxW, px(150)));
+        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        il.gravity = Gravity.CENTER_HORIZONTAL;
+        card.addView(iv, il);
+        LinearLayout row2 = new LinearLayout(this);
+        row2.setOrientation(LinearLayout.HORIZONTAL);
+        row2.setGravity(Gravity.CENTER_VERTICAL);
+        row2.setPadding(0, px(10), 0, 0);
+        TextView name = new TextView(this);
+        name.setText(Widgets.name(type));
+        name.setTextColor(th.onTile);
+        name.setTypeface(th.bodyFace);
+        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        // con più di due misure il nome sta sopra e le misure sotto: niente nomi spezzati su due righe
+        LinearLayout chips = row2;
+        if (sizes.length > 2) {
+            row2.addView(name, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+            row2.setOrientation(LinearLayout.VERTICAL);
+            row2.setGravity(Gravity.START);
+            chips = new LinearLayout(this);
+            chips.setOrientation(LinearLayout.HORIZONTAL);
+            chips.setPadding(0, px(8), 0, 0);
+            row2.addView(chips);
+        } else {
+            row2.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        // misure sempre dalla più piccola alla più grande; quella predefinita (tocco sulla scheda) è evidenziata
+        final int[] def = sizes[0];
+        int[][] ordered = sizes.clone();
+        java.util.Arrays.sort(ordered, (x, y) -> x[0] * x[1] != y[0] * y[1]
+                ? Integer.compare(x[0] * x[1], y[0] * y[1]) : Integer.compare(x[0], y[0]));
+        boolean firstChip = true;
+        for (int[] sz : ordered) {
+            TextView chip = new TextView(this);
+            chip.setText(sz[0] + "×" + sz[1]);
+            chip.setTypeface(th.labelFace);
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            chip.setTextColor(th.onTile);
+            chip.setGravity(Gravity.CENTER);
+            chip.setMinHeight(px(40));
+            chip.setMinWidth(px(48));
+            chip.setPadding(px(10), px(8), px(10), px(8));
+            GradientDrawable cb = new GradientDrawable();
+            cb.setCornerRadius(px(20));
+            cb.setColor(Theme.alpha(th.onTile, th.light ? 0.08f : 0.12f));
+            if (sz == def) cb.setStroke(Math.max(1, px(1.5f)), th.accent);
+            chip.setBackground(cb);
+            chip.setContentDescription(Widgets.name(type) + " " + sz[0] + " × " + sz[1]);
+            chip.setOnClickListener(v -> {
+                if (dlg[0] != null) dlg[0].dismiss();
+                choice.pick(type, sz);
+            });
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            cl.leftMargin = chips == row2 || !firstChip ? px(6) : 0;
+            firstChip = false;
+            chips.addView(chip, cl);
+        }
+        card.addView(row2);
+        card.setOnClickListener(v -> {
+            if (dlg[0] != null) dlg[0].dismiss();
+            choice.pick(type, fsizes[0]);
+        });
+        return card;
     }
 
     static boolean hasSize(int[][] sizes, int w, int h) {
@@ -4175,10 +4397,12 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     /** Anteprima di un widget Dot disegnata alla misura reale e poi rimpicciolita. */
     private Bitmap widgetPreview(String type, int[] size, int maxW, int maxH) {
         float cell = grids.isEmpty() ? 0 : grids.get(0).getCell();
+        float cellH = grids.isEmpty() ? 0 : grids.get(0).getCellH();
         float gap = grids.isEmpty() ? px(12) : grids.get(0).getGap();
         if (cell <= 0) cell = (getResources().getDisplayMetrics().widthPixels - px(32) - gap * (TileGrid.COLS - 1)) / TileGrid.COLS;
+        if (cellH <= 0) cellH = cell;
         int w = Math.max(1, Math.round(size[0] * cell + (size[0] - 1) * gap));
-        int h = Math.max(1, Math.round(size[1] * cell + (size[1] - 1) * gap));
+        int h = Math.max(1, Math.round(size[1] * cellH + (size[1] - 1) * gap));
         Item it = new Item(type, 0, 0, size[0], size[1], "alarm".equals(type) ? 2 : 0, 0);
         switch (type) {
             case "countdown":
@@ -4223,6 +4447,12 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     // ---------- widget di sistema ----------
 
     private void pickSysWidget(int page, int col, int row) {
+        widgetHub(page, col, row, 2);
+    }
+
+    /** Vecchio elenco dei soli widget di sistema (non più usato dai menu, tenuto come riserva). */
+    @SuppressWarnings("unused")
+    private void pickSysWidgetList(int page, int col, int row) {
         final List<AppWidgetProviderInfo> providers = new ArrayList<>(awm.getInstalledProviders());
         if (providers.isEmpty()) {
             toast(T.t("Nessun widget disponibile"));
@@ -4251,6 +4481,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(px(4), 0, px(4), px(8));
         float cell = grids.isEmpty() ? px(80) : Math.max(1f, grids.get(0).getCell());
+        float cellH = grids.isEmpty() ? px(80) : Math.max(1f, grids.get(0).getCellH());
         float gap = grids.isEmpty() ? px(12) : grids.get(0).getGap();
         final int dpi = getResources().getDisplayMetrics().densityDpi;
         String lastPkg = null;
@@ -4260,42 +4491,48 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 list.addView(pickerHeader(appNames.get(pkg)));
                 lastPkg = pkg;
             }
-            LinearLayout card = pickerCard();
-            ImageView iv = new ImageView(this);
-            iv.setAdjustViewBounds(true);
-            iv.setMaxHeight(px(140));
-            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(110));
-            card.addView(iv, il);
-            bg(appExec, () -> {
-                android.graphics.drawable.Drawable d = null;
-                try {
-                    d = info.loadPreviewImage(this, dpi);
-                    if (d == null) d = info.loadIcon(this, dpi);
-                } catch (Exception ignored) {
-                }
-                final android.graphics.drawable.Drawable fd = d;
-                if (fd != null) ui.post(() -> iv.setImageDrawable(fd));
-            });
-            int w = Math.max(1, Math.min(TileGrid.COLS, (int) Math.ceil((info.minWidth + gap) / (cell + gap))));
-            int h = Math.max(1, (int) Math.ceil((info.minHeight + gap) / (cell + gap)));
-            TextView name = new TextView(this);
-            name.setText(String.valueOf(info.loadLabel(pm)) + "   ·   " + w + "×" + h);
-            name.setTextColor(th.onTile);
-            name.setTypeface(th.bodyFace);
-            name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-            name.setPadding(0, px(8), 0, 0);
-            card.addView(name);
-            card.setOnClickListener(v -> {
-                if (dlg[0] != null) dlg[0].dismiss();
-                pendingPage = page;
-                pendingCol = col;
-                pendingRow = row;
-                bindWidget(info);
-            });
-            list.addView(card);
+            list.addView(sysCard(info, pm, cell, cellH, gap, dpi, dlg, page, col, row));
         }
         dlg[0] = Sheet.custom(this, th, T.t("Widget di sistema"), list);
+    }
+
+    /** Scheda di un widget di sistema: anteprima caricata in sottofondo, nome e misura. */
+    private LinearLayout sysCard(AppWidgetProviderInfo info, PackageManager pm, float cell, float cellH, float gap, int dpi,
+                                 Dialog[] dlg, int page, int col, int row) {
+        LinearLayout card = pickerCard();
+        ImageView iv = new ImageView(this);
+        iv.setAdjustViewBounds(true);
+        iv.setMaxHeight(px(140));
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(110));
+        card.addView(iv, il);
+        bg(appExec, () -> {
+            android.graphics.drawable.Drawable d = null;
+            try {
+                d = info.loadPreviewImage(this, dpi);
+                if (d == null) d = info.loadIcon(this, dpi);
+            } catch (Exception ignored) {
+            }
+            final android.graphics.drawable.Drawable fd = d;
+            if (fd != null) ui.post(() -> iv.setImageDrawable(fd));
+        });
+        int w = Math.max(1, Math.min(TileGrid.COLS, (int) Math.ceil((info.minWidth + gap) / (cell + gap))));
+        int h = Math.max(1, (int) Math.ceil((info.minHeight + gap) / (cellH + gap)));
+        TextView name = new TextView(this);
+        name.setText(String.valueOf(info.loadLabel(pm)) + "   ·   " + w + "×" + h);
+        name.setTextColor(th.onTile);
+        name.setTypeface(th.bodyFace);
+        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        name.setPadding(0, px(8), 0, 0);
+        card.addView(name);
+        card.setOnClickListener(v -> {
+            if (dlg[0] != null) dlg[0].dismiss();
+            pendingPage = page;
+            pendingCol = col;
+            pendingRow = row;
+            bindWidget(info);
+        });
+        return card;
     }
 
     private void bindWidget(AppWidgetProviderInfo info) {
@@ -4348,9 +4585,10 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             return;
         }
         float cell = grids.isEmpty() ? 80 * dp : grids.get(0).getCell();
+        float cellH = grids.isEmpty() ? 80 * dp : grids.get(0).getCellH();
         float gap = grids.isEmpty() ? 12 * dp : grids.get(0).getGap();
         int w = Math.max(1, Math.min(TileGrid.COLS, (int) Math.ceil((info.minWidth + gap) / (cell + gap))));
-        int h = Math.max(1, Math.min(rows(), (int) Math.ceil((info.minHeight + gap) / (cell + gap))));
+        int h = Math.max(1, Math.min(rows(), (int) Math.ceil((info.minHeight + gap) / (cellH + gap))));
         Item it = new Item("sys", pendingCol, pendingRow, w, h, 0, pendingPage);
         it.data = String.valueOf(id);
         pendingWidgetId = -1;
@@ -4370,14 +4608,14 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     private void updateSysWidgetSizes() {
         if (grids.isEmpty()) return;
-        float cell = grids.get(0).getCell(), gap = grids.get(0).getGap();
+        float cell = grids.get(0).getCell(), cellH = grids.get(0).getCellH(), gap = grids.get(0).getGap();
         if (cell <= 0) return;
         for (Item it : Item.leaves(items)) {
             if (!it.isSys()) continue;
             try {
                 int id = Integer.parseInt(it.data);
                 int wdp = Math.round((it.w * cell + (it.w - 1) * gap) / dp);
-                int hdp = Math.round((it.h * cell + (it.h - 1) * gap) / dp);
+                int hdp = Math.round((it.h * cellH + (it.h - 1) * gap) / dp);
                 Bundle o = new Bundle();
                 o.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, wdp);
                 o.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, wdp);
@@ -6566,10 +6804,10 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             TileGrid g = grid();
             g.getLocationOnScreen(gl);
             getLocationOnScreen(ol);
-            float cell = g.getCell(), gap = g.getGap();
+            float cell = g.getCell(), cellH = g.getCellH(), gap = g.getGap();
             float x = gl[0] - ol[0] + g.getPadH() + it.col * (cell + gap);
-            float y = gl[1] - ol[1] + g.getPadTop() + it.row * (cell + gap);
-            r.set(x, y, x + nw * cell + (nw - 1) * gap, y + nh * cell + (nh - 1) * gap);
+            float y = gl[1] - ol[1] + g.getPadTop() + it.row * (cellH + gap);
+            r.set(x, y, x + nw * cell + (nw - 1) * gap, y + nh * cellH + (nh - 1) * gap);
         }
 
         @Override
@@ -6606,10 +6844,10 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 case MotionEvent.ACTION_MOVE:
                     if (!active) return true;
                     TileGrid g = grid();
-                    float cell = g.getCell(), gap = g.getGap();
+                    float cell = g.getCell(), cellH = g.getCellH(), gap = g.getGap();
                     rect();
                     int w = Math.round((ev.getX() - r.left + gap) / (cell + gap));
-                    int h = Math.round((ev.getY() - r.top + gap) / (cell + gap));
+                    int h = Math.round((ev.getY() - r.top + gap) / (cellH + gap));
                     w = Math.max(1, Math.min(TileGrid.COLS - it.col, w));
                     h = Math.max(1, Math.min(g.getRows() - it.row, h));
                     if (allowed != null) {
@@ -7451,11 +7689,17 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         final String[] rowsL = {T.t("Automatiche"), T.t("4 righe"), T.t("5 righe"), T.t("6 righe"), T.t("7 righe"), T.t("8 righe"),
                 T.t("9 righe")};
         final int rowsCur = TileGrid.ROWS == 0 ? 0 : Math.max(0, Math.min(6, TileGrid.ROWS - 3));
-        st.row(SectionIcons.ROWS, T.t("Righe della home"), rowsL[rowsCur] + T.t(" · celle quadrate, centrate se servono"), () ->
+        st.row(SectionIcons.ROWS, T.t("Righe della home"), rowsL[rowsCur], () ->
                 Sheet.list(this, th, T.t("Righe della home"), rowsL, rowsCur, w -> {
                     prefs.edit().putInt("rows", w == 0 ? 0 : w + 3).apply();
                     recreate();
                 }));
+        st.toggle(SectionIcons.RESIZE, T.t("Righe a tutta altezza"),
+                T.t("Come sui Pixel: le righe si allungano fino in fondo e widget e app usano tutto lo spazio. Spento: celle quadrate"),
+                TileGrid.FILL, on -> {
+                    prefs.edit().putBoolean("rowsFill", on).apply();
+                    recreate();
+                });
         st.toggle(SectionIcons.PANEL, T.t("Pagina a sinistra"), T.t("IA, notizie, calendario, attività e note"),
                 prefs.getBoolean("panel", true), on -> toggle("panel", !on));
         st.toggle(SectionIcons.PUSHPIN, T.t("Blocca la home"), T.t("Niente spostamenti o rimozioni per errore"),

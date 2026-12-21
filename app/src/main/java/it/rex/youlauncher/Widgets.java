@@ -67,8 +67,69 @@ final class Widgets {
         }
     }
 
-    /** Misure consentite; F = larghezza piena (4 o 5 colonne). */
+    /** Parole con cui si trova un widget nella ricerca, oltre al nome e alla categoria (italiano e inglese). */
+    static String keywords(String type) {
+        switch (type) {
+            case "clock_dots": case "clock_analog": case "clock_pill": case "clock_ring":
+                return "ora orario tempo clock time hour watch lancette";
+            case "world_clock": return "ora fuso orario città mondo world time zone clock";
+            case "alarm": return "sveglia allarme mattina alarm wake";
+            case "date_big": case "date_dot": return "data giorno oggi date day today";
+            case "calendar": return "calendario mese eventi appuntamenti calendar month events agenda";
+            case "week": return "settimana giorni calendario week days";
+            case "year": return "anno giorni progresso year progress";
+            case "day": return "giornata ore progresso day progress hours";
+            case "countdown": return "conto alla rovescia evento vacanze compleanno countdown event days";
+            case "weather": case "weather_week": case "weather_hours":
+                return "meteo tempo pioggia sole temperatura previsioni weather rain forecast temperature";
+            case "sun": return "alba tramonto sole luce sunrise sunset sun";
+            case "moon": return "luna fase notte moon phase night";
+            case "battery_ring": case "battery_pill": case "battery_dots":
+                return "batteria carica energia battery charge power";
+            case "storage": return "memoria spazio archiviazione storage space disk";
+            case "torch": return "torcia luce flash torch flashlight light";
+            case "media": return "musica brano canzone player audio podcast music song";
+            case "search": return "cerca ricerca google search find";
+            case "compass": return "bussola nord direzione compass north direction";
+            case "steps": return "passi contapassi camminare salute fitness steps walk health";
+            case "counter": return "contatore conta numero counter tally";
+            case "dice": return "dado gioco caso dice random game";
+            case "photo": return "foto immagine galleria ricordi photo picture gallery";
+            case "note": return "nota appunti promemoria testo note memo text";
+            case "proverb": return "proverbio frase citazione quote saying";
+            case "usage": return "tempo di utilizzo schermo benessere screen time usage wellbeing";
+            case "focus": return "concentrazione focus pausa distrazioni wellbeing";
+            case "glance": case "smartspace": return "riepilogo at a glance data meteo eventi summary pixel";
+            default: return "";
+        }
+    }
+
+    /**
+     * Misure consentite, adattate alla griglia: con 5 o 6 colonne i widget larghi 2 hanno anche la misura
+     * da 3 colonne (metà schermo), con 3 colonne nessuna misura supera la larghezza.
+     */
     static int[][] sizes(String type) {
+        int[][] base = baseSizes(type);
+        java.util.List<int[]> out = new java.util.ArrayList<>();
+        for (int[] s : base) {
+            int[] z = {Math.min(s[0], TileGrid.COLS), s[1]};
+            boolean dup = false;
+            for (int[] o : out) if (o[0] == z[0] && o[1] == z[1]) dup = true;
+            if (!dup) out.add(z);
+        }
+        if (TileGrid.COLS >= 5) {
+            for (int[] s : base) {
+                if (s[0] != 2 || s[1] > 3) continue;
+                boolean has = false;
+                for (int[] o : out) if (o[0] == 3 && o[1] == s[1]) has = true;
+                if (!has) out.add(new int[]{3, s[1]});
+            }
+        }
+        return out.toArray(new int[0][]);
+    }
+
+    /** Misure di partenza; F = larghezza piena. */
+    private static int[][] baseSizes(String type) {
         final int F = TileGrid.COLS;
         switch (type) {
             case "clock_dots": return new int[][]{{F, 1}, {2, 1}, {F, 2}};
