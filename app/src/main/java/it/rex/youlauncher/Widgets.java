@@ -105,8 +105,8 @@ final class Widgets {
     }
 
     /**
-     * Misure consentite, adattate alla griglia: con 5 o 6 colonne i widget larghi 2 hanno anche la misura
-     * da 3 colonne (metà schermo), con 3 colonne nessuna misura supera la larghezza.
+     * Misure consentite: le versioni orizzontale e verticale di un widget restano speculari (2×1 e 1×2),
+     * così hanno la stessa area; con 3 colonne nessuna misura supera la larghezza.
      */
     static int[][] sizes(String type) {
         int[][] base = baseSizes(type);
@@ -116,14 +116,6 @@ final class Widgets {
             boolean dup = false;
             for (int[] o : out) if (o[0] == z[0] && o[1] == z[1]) dup = true;
             if (!dup) out.add(z);
-        }
-        if (TileGrid.COLS >= 5) {
-            for (int[] s : base) {
-                if (s[0] != 2 || s[1] > 3) continue;
-                boolean has = false;
-                for (int[] o : out) if (o[0] == 3 && o[1] == s[1]) has = true;
-                if (!has) out.add(new int[]{3, s[1]});
-            }
         }
         return out.toArray(new int[0][]);
     }

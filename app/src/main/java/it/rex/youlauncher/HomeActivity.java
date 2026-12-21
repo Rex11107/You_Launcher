@@ -2269,6 +2269,18 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private void loadLayout() {
         items.clear();
         items.addAll(Item.listFromJson(prefs.getString("layout", "")));
+        // la 1.0.14 dava ai widget larghi 2 anche la misura da 3 colonne: chi l'ha usata torna a 2,
+        // così orizzontale e verticale hanno di nuovo la stessa area
+        boolean fixed = false;
+        List<String> you = Arrays.asList(Widgets.TYPES);
+        for (Item it : items) {
+            if (it.w != 3 || !(it.isStack() || you.contains(it.type))) continue;
+            int[][] ok = sizesOf(it);
+            if (hasSize(ok, 3, it.h) || !hasSize(ok, 2, it.h)) continue;
+            it.w = 2;
+            fixed = true;
+        }
+        if (fixed) saveLayout();
         pages = Math.max(1, prefs.getInt("pages", 1));
         for (Item it : items) pages = Math.max(pages, it.page + 1);
     }

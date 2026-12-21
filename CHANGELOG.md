@@ -2,6 +2,9 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.15
+- Corretto: con 5 o 6 colonne la 1.0.14 dava ai widget larghi 2 anche una misura da 3 colonne. Così la versione orizzontale (3×1) era molto più grande di quella verticale (1×2), per esempio nell'orologio a pillola. La misura da 3 colonne non c'è più, e i widget già messi così tornano da soli a 2 colonne: orizzontale e verticale hanno di nuovo la stessa area.
+
 ## 1.0.14
 **Scelta dei widget nuova, con la ricerca**
 - Un solo pannello "Widget" (tieni premuta la home › Widget) con tutti i widget: quelli di You Launcher per categoria e quelli delle app, raggruppati per app.
