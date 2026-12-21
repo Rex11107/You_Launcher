@@ -1610,6 +1610,11 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     }
 
     private void pickSection(String title, java.util.function.Consumer<Sections.Section> cb) {
+        pickSection(title, null, cb);
+    }
+
+    /** Elenco delle sezioni; quella attuale è evidenziata. */
+    private void pickSection(String title, Sections.Section current, java.util.function.Consumer<Sections.Section> cb) {
         String[] names = new String[sections.list.size()];
         Bitmap[] icons = new Bitmap[names.length];
         int circle = Theme.alpha(th.onTile, th.light ? 0.08f : 0.12f);
@@ -1618,11 +1623,14 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             names[i] = s.name;
             icons[i] = SectionIcons.bitmap(SectionIcons.get(s.icon), px(36), th.onTile, th.accent, circle);
         }
-        Sheet.list(this, th, title, names, icons, -1, w -> cb.accept(sections.list.get(w)), null);
+        Sheet.list(this, th, title, names, icons, current == null ? -1 : sections.list.indexOf(current),
+                w -> cb.accept(sections.list.get(w)), null);
     }
 
     private void moveAppToSection(AppEntry a) {
-        pickSection(T.t("Sposta in sezione"), s -> {
+        final Sections.Section cur = sections.sectionOf(a.key);
+        pickSection(T.t("Cambia sezione"), cur, s -> {
+            if (s == cur) return;
             sections.moveTo(a.key, s, null, false);
             saveSections(secView.current());
             toast(a.label + " → " + s.name);
@@ -1649,7 +1657,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     }
 
     private void folderAppMenu(Sections.Section s, Sections.Entry f, AppEntry a) {
-        String[] opts = {T.t("Togli dal contenitore"), T.t("Sposta in sezione…"), T.t("Aggiungi alla home"), T.t("Info app"), T.t("Disinstalla")};
+        String[] opts = {T.t("Togli dal contenitore"), T.t("Cambia sezione"), T.t("Aggiungi alla home"), T.t("Info app"), T.t("Disinstalla")};
         Sheet.list(this, th, a.label, opts, -1, w -> {
             switch (w) {
                 case 0:
@@ -1680,7 +1688,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     }
 
     private Dialog folderMenu(Sections.Section s, Sections.Entry f) {
-        String[] opts = {T.t("Rinomina"), T.t("Sposta in sezione…"), T.t("Copia sulla home"), T.t("Sciogli contenitore")};
+        String[] opts = {T.t("Rinomina"), T.t("Cambia sezione"), T.t("Copia sulla home"), T.t("Sciogli contenitore")};
         return Sheet.list(this, th, f.name, opts, -1, w -> {
             switch (w) {
                 case 0:
@@ -1690,7 +1698,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                     });
                     break;
                 case 1:
-                    pickSection(T.t("Sposta in sezione"), to -> {
+                    pickSection(T.t("Cambia sezione"), to -> {
                         Sections.Section from = sections.sectionOfEntry(f);
                         if (from != null) sections.moveEntry(f, from, to);
                         saveSections(secView.current());
@@ -5568,6 +5576,10 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         List<String> labels = new ArrayList<>();
         List<Runnable> acts = new ArrayList<>();
         if (fromDock == null) {
+            // in cima: è l'azione più usata per riordinare, anche dai risultati della ricerca
+            Sections.Section cur = sections.sectionOf(a.key);
+            labels.add(T.t("Cambia sezione") + (cur != null ? " · " + cur.name : ""));
+            acts.add(() -> moveAppToSection(a));
             labels.add(T.t("Aggiungi alla home"));
             acts.add(() -> {
                 closeDrawer();
@@ -5587,8 +5599,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         });
         appLookItems(a, labels, acts);
         if (fromDock == null) {
-            labels.add(T.t("Sposta in sezione…"));
-            acts.add(() -> moveAppToSection(a));
             labels.add(T.t("Perché è in questa sezione?"));
             acts.add(() -> explainSection(a));
             labels.add(T.t("Aggiungi a una cartella"));

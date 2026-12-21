@@ -2,6 +2,11 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.11
+- **Cambia sezione** è la prima voce del menu di ogni app (tieni premuta l'app nel cassetto o nei risultati della ricerca) e mostra la sezione attuale, per esempio "Cambia sezione · Social".
+- Nell'elenco delle sezioni quella attuale è evidenziata; il launcher ricorda la scelta come le altre.
+- Lo stesso nome anche nei menu dei contenitori.
+
 ## 1.0.10
 **Cassetto a sezioni più curato**
 - Titolo grande con il numero di elementi sotto.

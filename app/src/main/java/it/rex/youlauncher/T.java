@@ -19,6 +19,7 @@ final class T {
     static {
         String[] a = {
             // ---------- You Launcher: Material You ----------
+            "Cambia sezione", "Change section",
             "1 elemento", "1 item",
             " elementi", " items",
             "Perché è in questa sezione?", "Why is it in this section?",
