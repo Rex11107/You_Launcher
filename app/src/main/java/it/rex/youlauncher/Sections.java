@@ -162,8 +162,13 @@ final class Sections {
                     "fdroid", "droidify", "aurora", "termux", "toolkit", "manager"},
     };
 
-    /** Categoria per un'app: prima per nome/pacchetto (più preciso), poi per categoria di sistema. */
+    /** Categoria per un'app: vedi AppClassifier (regole in ordine di affidabilità). */
     static String categorize(HomeActivity.AppEntry a) {
+        return AppClassifier.classify(a).cat;
+    }
+
+    /** Vecchio smistamento solo per parole (tenuto come riferimento, non più usato). */
+    static String categorizeOld(HomeActivity.AppEntry a) {
         if (isWork(a)) return "work";
         String hay = (a.component.getPackageName() + " " + a.label).toLowerCase(Locale.ROOT);
         for (String[] group : WORDS) {
@@ -249,7 +254,9 @@ final class Sections {
             if (placed.contains(a.key)) continue;
             Entry e = new Entry();
             e.app = a.key;
-            sectionForCat(categorize(a)).entries.add(e);
+            // prima la scelta dell'utente (l'app era già stata spostata a mano), poi le regole automatiche
+            Section ruled = ruleSection(a);
+            (ruled != null ? ruled : sectionForCat(categorize(a))).entries.add(e);
             changed = true;
         }
         // una volta sola: le app di lavoro già smistate nelle altre sezioni passano in "Lavoro"
@@ -302,9 +309,104 @@ final class Sections {
         }
     }
 
+    // ---------- regole dell'utente: dove ha spostato le app a mano ----------
+
+    /** Nome del pacchetto da una chiave d'app ("pacchetto/classe" o "pacchetto/classe#utente"). */
+    static String pkgOf(String key) {
+        int i = key.indexOf('/');
+        return i > 0 ? key.substring(0, i) : key;
+    }
+
+    /** Identità stabile di una sezione: la categoria, o il nome per quelle create dall'utente. */
+    private static String idOf(Section s) {
+        return s.cat != null ? s.cat : "n:" + s.name;
+    }
+
+    private Section byId(String id) {
+        if (id == null) return null;
+        for (Section s : list) if (id.equals(idOf(s))) return s;
+        return null;
+    }
+
+    private JSONObject rules() {
+        try {
+            return new JSONObject(prefs.getString("secRules", "{}"));
+        } catch (Exception e) {
+            return new JSONObject();
+        }
+    }
+
+    /** L'utente ha messo l'app in questa sezione: lo si ricorda (vale anche dopo una reinstallazione). */
+    void remember(String key, Section s) {
+        if (s == null) return;
+        try {
+            JSONObject r = rules();
+            r.put(pkgOf(key), idOf(s));
+            prefs.edit().putString("secRules", r.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    void forget(String key) {
+        JSONObject r = rules();
+        r.remove(pkgOf(key));
+        prefs.edit().putString("secRules", r.toString()).apply();
+    }
+
+    boolean hasRule(String key) {
+        return rules().has(pkgOf(key));
+    }
+
+    int ruleCount() {
+        return rules().length();
+    }
+
+    void forgetAll() {
+        prefs.edit().remove("secRules").apply();
+    }
+
+    private Section ruleSection(HomeActivity.AppEntry a) {
+        return byId(rules().optString(pkgOf(a.key), null));
+    }
+
+    /** Perché l'app è (o andrebbe) nella sua sezione. */
+    String reason(HomeActivity.AppEntry a) {
+        if (ruleSection(a) != null) return T.t("L'hai spostata tu qui: il launcher se lo ricorda");
+        return AppClassifier.classify(a).why;
+    }
+
+    /**
+     * Rimette ogni app nella sezione suggerita dalle regole, tranne quelle spostate a mano dall'utente
+     * e quelle dentro un contenitore. Restituisce quante app si sono spostate.
+     */
+    int reorganize(List<HomeActivity.AppEntry> apps) {
+        int moved = 0;
+        for (HomeActivity.AppEntry a : apps) {
+            if (hasRule(a.key)) continue;
+            Section cur = null;
+            Entry single = null;
+            for (Section s : list) {
+                for (Entry e : s.entries) {
+                    if (a.key.equals(e.app)) {
+                        cur = s;
+                        single = e;
+                    }
+                }
+            }
+            if (single == null) continue; // in un contenitore o non ancora smistata
+            Section to = sectionForCat(categorize(a));
+            if (to == cur) continue;
+            cur.entries.remove(single);
+            to.entries.add(single);
+            moved++;
+        }
+        return moved;
+    }
+
     /** Sposta l'app nella sezione, accanto a ref (prima o dopo); ref null = in fondo. */
     void moveTo(String key, Section s, Entry ref, boolean after) {
         if (ref != null && key.equals(ref.app)) return;
+        if (sectionOf(key) != s) remember(key, s);
         removeKey(key);
         Entry e = new Entry();
         e.app = key;
@@ -342,8 +444,14 @@ final class Sections {
         }
     }
 
+    private void rememberEntry(Entry e, Section to) {
+        if (e.isFolder()) for (String k : e.apps) remember(k, to);
+        else if (e.app != null) remember(e.app, to);
+    }
+
     void moveEntry(Entry e, Section from, Section to) {
         if (from == to) return;
+        rememberEntry(e, to);
         from.entries.remove(e);
         to.entries.add(e);
     }
@@ -352,6 +460,7 @@ final class Sections {
     void moveEntryNear(Entry e, Section to, Entry ref, boolean after) {
         if (e == ref) return;
         Section from = sectionOfEntry(e);
+        if (from != to) rememberEntry(e, to);
         if (from != null) from.entries.remove(e);
         int idx = ref == null ? -1 : to.entries.indexOf(ref);
         if (idx < 0) to.entries.add(e);

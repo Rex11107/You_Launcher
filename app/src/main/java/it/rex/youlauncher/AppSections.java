@@ -253,8 +253,17 @@ class AppSections extends LinearLayout {
         sv.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        // in alto: titolo con il numero di app, poi i pulsanti a pillola; sotto, le app in una scheda tonale
+        col.addView(titleRow(title, entries.size(), menu));
         col.addView(actionsRow());
-        col.addView(titleRow(title, menu));
+        LinearLayout card = new LinearLayout(getContext());
+        card.setOrientation(VERTICAL);
+        card.setPadding(px(4), px(10), px(4), px(6));
+        card.setBackground(cardBg());
+        LayoutParams cl = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cl.leftMargin = px(4);
+        cl.rightMargin = px(4);
+        col.addView(card, cl);
 
         List<Cell> list = new ArrayList<>();
         int cols = cols();
@@ -263,7 +272,7 @@ class AppSections extends LinearLayout {
             if (i % cols == 0) {
                 row = new LinearLayout(getContext());
                 row.setOrientation(HORIZONTAL);
-                col.addView(row, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                card.addView(row, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             }
             Cell c = cell(entries.get(i), sec);
             list.add(c);
@@ -280,8 +289,8 @@ class AppSections extends LinearLayout {
             empty.setTextColor(th.sub);
             empty.setTypeface(th.bodyFace);
             empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-            empty.setPadding(px(12), px(16), px(12), px(28));
-            col.addView(empty);
+            empty.setPadding(px(16), px(16), px(16), px(20));
+            card.addView(empty);
         }
         cells.add(list);
         scrolls.add(sv);
@@ -632,42 +641,96 @@ class AppSections extends LinearLayout {
         pager.addView(col);
     }
 
+    /** Scheda tonale dietro le app di una sezione (traslucida con il vetro tonale). */
+    private android.graphics.drawable.Drawable cardBg() {
+        final int color = th.glassUi ? Theme.alpha(0xFF000000 | th.surfaceHigh, 0.62f) : Theme.alpha(0xFF000000 | th.tile, 0.92f);
+        final float r = px(28);
+        if (!th.smooth) {
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(color);
+            g.setCornerRadius(r);
+            return g;
+        }
+        // angoli continui, come i widget
+        return new android.graphics.drawable.Drawable() {
+            final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+            @Override
+            public void draw(Canvas c) {
+                android.graphics.Rect b = getBounds();
+                p.setColor(color);
+                c.drawPath(Theme.smoothRect(b.left, b.top, b.right, b.bottom, r), p);
+            }
+
+            @Override public void setAlpha(int a) {}
+            @Override public void setColorFilter(android.graphics.ColorFilter cf) {}
+            @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+        };
+    }
+
+    /** Pulsante a pillola tonale con icona e testo (chip di Material 3). */
+    private View chip(Bitmap icon, String label, boolean dim, Runnable run) {
+        LinearLayout b = new LinearLayout(getContext());
+        b.setOrientation(HORIZONTAL);
+        b.setGravity(Gravity.CENTER_VERTICAL);
+        b.setPadding(px(6), 0, px(14), 0);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(th.secondaryContainer);
+        g.setCornerRadius(px(20));
+        b.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(Theme.alpha(th.onSecondaryContainer, 0.14f)), g, null));
+        ImageView iv = new ImageView(getContext());
+        iv.setImageBitmap(icon);
+        b.addView(iv, new LayoutParams(px(28), px(28)));
+        TextView t = new TextView(getContext());
+        t.setText(label);
+        t.setTextColor(th.onSecondaryContainer);
+        t.setTypeface(th.labelFace);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        t.setSingleLine(true);
+        t.setPadding(px(6), 0, 0, 0);
+        b.addView(t, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (dim) b.setAlpha(0.45f);
+        b.setContentDescription(label);
+        b.setOnClickListener(v -> run.run());
+        return b;
+    }
+
     private View actionsRow() {
+        HorizontalScrollView hs = new HorizontalScrollView(getContext());
+        hs.setHorizontalScrollBarEnabled(false);
         LinearLayout r = new LinearLayout(getContext());
         r.setOrientation(HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(px(8), 0, px(8), px(6));
-        int s = px(44);
-        int circle = th.secondaryContainer; // pulsanti tonali di Material 3
-        ImageView web = new ImageView(getContext());
-        web.setImageBitmap(SectionIcons.bitmap(SectionIcons.GLOBE, s, th.onSecondaryContainer, th.accent, circle));
-        web.setOnClickListener(v -> host.openBrowser());
-        web.setContentDescription("Browser");
-        r.addView(web, new LayoutParams(s, s));
-        r.addView(new View(getContext()), new LayoutParams(0, 1, 1f));
+        r.setPadding(px(10), 0, px(10), px(12));
+        int s = px(28);
+        r.addView(chip(SectionIcons.bitmap(SectionIcons.GLOBE, s, th.onSecondaryContainer, th.accent, 0), "Web", false,
+                () -> host.openBrowser()), new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(40)));
         for (int i = 0; i < 2; i++) {
             final boolean fd = i == 1;
-            ImageView b = new ImageView(getContext());
             Bitmap ic = host.storeIcon(fd, s);
-            if (ic == null) {
-                ic = SectionIcons.bitmap(fd ? SectionIcons.FDROID : SectionIcons.PLAY, s, th.onSecondaryContainer, th.accent, circle);
-                b.setAlpha(fd ? 0.3f : 1f);
-            }
-            b.setImageBitmap(ic);
-            b.setContentDescription(fd ? "F-Droid" : "Play Store");
-            b.setOnClickListener(v -> host.openStore(fd));
-            LayoutParams lp = new LayoutParams(s, s);
-            lp.leftMargin = px(10);
-            r.addView(b, lp);
+            boolean missing = ic == null;
+            if (missing) ic = SectionIcons.bitmap(fd ? SectionIcons.FDROID : SectionIcons.PLAY, s, th.onSecondaryContainer, th.accent, 0);
+            LayoutParams lp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(40));
+            lp.leftMargin = px(8);
+            r.addView(chip(ic, fd ? "F-Droid" : "Play Store", missing && fd, () -> host.openStore(fd)), lp);
         }
-        return r;
+        hs.addView(r);
+        return hs;
     }
 
     private View titleRow(String title, Runnable menu) {
+        return titleRow(title, -1, menu);
+    }
+
+    /** Titolo della sezione ("headline") con il numero di app sotto, e i pulsanti cerca e menu. */
+    private View titleRow(String title, int count, Runnable menu) {
         LinearLayout r = new LinearLayout(getContext());
         r.setOrientation(HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(px(12), px(10), px(4), px(16));
+        r.setPadding(px(14), px(10), px(4), px(12));
+        LinearLayout texts = new LinearLayout(getContext());
+        texts.setOrientation(VERTICAL);
         TextView t = new TextView(getContext());
         t.setText(title);
         t.setTextColor(th.onTile);
@@ -676,7 +739,16 @@ class AppSections extends LinearLayout {
         t.setEllipsize(TextUtils.TruncateAt.END);
         t.setTypeface(th.titleFace);
         t.setAutoSizeTextTypeUniformWithConfiguration(18, 32, 1, TypedValue.COMPLEX_UNIT_SP);
-        r.addView(t, new LayoutParams(0, px(48), 1f));
+        texts.addView(t, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(42)));
+        if (count >= 0) {
+            TextView n = new TextView(getContext());
+            n.setText(count == 1 ? T.t("1 elemento") : count + T.t(" elementi"));
+            n.setTextColor(th.sub);
+            n.setTypeface(th.bodyFace);
+            n.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            texts.addView(n);
+        }
+        r.addView(texts, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         int s = px(48); // area di tocco 48dp, pulsante tonale di 40dp
         ImageView search = new ImageView(getContext());
         search.setImageBitmap(SectionIcons.bitmap(SectionIcons.SEARCH, px(40), th.onTile, th.accent, 0xFF000000 | th.surfaceHigh));

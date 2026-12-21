@@ -2,6 +2,18 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.10
+**Cassetto a sezioni più curato**
+- Titolo grande con il numero di elementi sotto.
+- Web, Play Store e F-Droid come pulsanti a pillola con icona e nome.
+- Le app di ogni sezione stanno in una scheda tonale con angoli continui (traslucida con il vetro tonale).
+
+**Smistamento delle app più preciso**
+- Regole in ordine di affidabilità: le tue scelte, profilo di lavoro, oltre 300 app conosciute, il ruolo dell'app nel sistema (browser, telefono, SMS, email, fotocamera, galleria, musica, mappe, calendario, calcolatrice, file, meteo, sport…), le parole intere del nome con un punteggio, la categoria indicata dallo sviluppatore.
+- **Il launcher impara**: quando sposti un'app in un'altra sezione se lo ricorda, anche se la disinstalli e la reinstalli.
+- **Perché è in questa sezione?** nel menu di ogni app: spiega la scelta e, se l'avevi spostata tu, puoi tornare alla scelta automatica.
+- **Riordina le app automaticamente** (tieni premuto "Tutte le app"): rimette le app nelle sezioni suggerite, senza toccare quelle che hai spostato tu né i contenitori.
+
 ## 1.0.9
 - **Luce che segue il telefono**: un riflesso morbido su barra di ricerca, dock (con lo sfondo attivo) e cartelle si sposta quando inclini il telefono. Pensato per consumare poco: sensore a bassa frequenza, acceso solo con la home in vista, spento con il risparmio energetico.
 - **Increspature al tocco** sugli sfondi animati: tocca uno spazio vuoto della home.

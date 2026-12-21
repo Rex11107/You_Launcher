@@ -19,6 +19,10 @@ Launcher Android in stile Material You, scritto in Java senza librerie esterne. 
 - Build di release: `./gradlew assembleRelease` (serve la chiave di firma)
 - Pubblicare: `version.txt` a `1.0.N` + sezione nel CHANGELOG, poi push su `main` (oppure release da GitHub). Claude può pubblicare da solo: l'utente l'ha chiesto il 20/12/2026.
 
+## Smistamento delle app nelle sezioni
+- `AppClassifier`: regole in ordine (profilo di lavoro, pacchetti conosciuti, ruoli di sistema, parole intere con punteggio, categoria Play) e il motivo di ogni scelta.
+- `Sections`: le scelte dell'utente ("secRules": pacchetto → sezione) vincono su tutto; `reorganize()` rimette in ordine il resto.
+
 ## Dove sta lo stile
 - `Palette`: toni Material You (sistema su Android 12+, calcolati prima).
 - `Theme`: ruoli di colore di Material 3 con i nomi storici dei campi (tile, tileAlt, accent…).

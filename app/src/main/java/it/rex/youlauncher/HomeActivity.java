@@ -1291,6 +1291,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     /** Elenco app cambiato (installazioni, app nascoste, icone): riallinea ricerca e sezioni. */
     private void refreshDrawer() {
         if (searchMode) grid.setQuery(search.getText().toString());
+        AppClassifier.refreshRoles(this); // ruoli delle app (browser, telefono, fotocamera…) per smistare le nuove
         if (sections != null && sections.sync(allApps)) sections.save();
         drawerDirty = true;
         if (drawerOpen) rebuildDrawer();
@@ -1521,14 +1522,50 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     @Override
     public void allMenu() {
-        String[] opts = {T.t("Nascondi \"Tutte le app\""), T.t("Nuova sezione")};
+        String[] opts = {T.t("Nascondi \"Tutte le app\""), T.t("Nuova sezione"), T.t("Riordina le app automaticamente")};
         Sheet.list(this, th, T.t("Tutte le app"), opts, -1, w -> {
             if (w == 0) {
                 prefs.edit().putBoolean("drawerAll", false).apply();
                 refreshDrawer();
                 toast(T.t("Si riattiva dalle impostazioni"));
-            } else newSection();
+            } else if (w == 1) newSection();
+            else reorganizeSections();
         });
+    }
+
+    /** Spiega perché l'app è nella sua sezione; se l'aveva spostata l'utente, si può tornare alla scelta automatica. */
+    private void explainSection(AppEntry a) {
+        Sections.Section cur = sections.sectionOf(a.key);
+        String title = cur == null ? a.label : a.label + " · " + T.t(cur.name);
+        if (sections.hasRule(a.key)) {
+            Sheet.confirm(this, th, title, sections.reason(a) + ". "
+                    + T.t("Vuoi lasciarla scegliere alle regole automatiche?"), T.t("Scelta automatica"), () -> {
+                sections.forget(a.key);
+                sections.reorganize(java.util.Collections.singletonList(a));
+                sections.save();
+                    rebuildDrawer();
+                Sections.Section now = sections.sectionOf(a.key);
+                toast(a.label + " → " + (now == null ? "" : T.t(now.name)));
+            });
+        } else {
+            Sheet.confirm(this, th, title, sections.reason(a) + ". "
+                    + T.t("Se la sposti in un'altra sezione, il launcher se lo ricorda."), T.t("Sposta"), () -> moveAppToSection(a));
+        }
+    }
+
+    /** Rimette le app nelle sezioni suggerite dalle regole (non tocca quelle spostate a mano né i contenitori). */
+    private void reorganizeSections() {
+        int manual = sections.ruleCount();
+        Sheet.confirm(this, th, T.t("Riordina le app automaticamente"),
+                T.t("Le app tornano nella sezione suggerita dalle regole. Restano dove sono quelle che hai spostato tu")
+                        + (manual > 0 ? " (" + manual + ")" : "") + T.t(" e quelle nei contenitori."),
+                T.t("Riordina"), () -> {
+                    AppClassifier.refreshRoles(this);
+                    int n = sections.reorganize(allApps);
+                    sections.save();
+                    rebuildDrawer();
+                    toast(n == 0 ? T.t("Era già tutto in ordine") : n + T.t(" app spostate"));
+                });
     }
 
     @Override
@@ -5552,6 +5589,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         if (fromDock == null) {
             labels.add(T.t("Sposta in sezione…"));
             acts.add(() -> moveAppToSection(a));
+            labels.add(T.t("Perché è in questa sezione?"));
+            acts.add(() -> explainSection(a));
             labels.add(T.t("Aggiungi a una cartella"));
             acts.add(() -> addToFolder(a));
             labels.add(T.t("Nascondi dal cassetto"));
