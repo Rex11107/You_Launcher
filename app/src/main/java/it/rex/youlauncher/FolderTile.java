@@ -181,7 +181,7 @@ class FolderTile extends View {
     private void drawGlass(Canvas cv, float W, float H, float rad) {
         Bitmap g = th.glassBmp;
         View root = getRootView();
-        if (g == null || root == null || root.getWidth() == 0) return;
+        if (g == null || root == null || root.getWidth() == 0 || !isAttachedToWindow()) return;
         getLocationOnScreen(loc);
         float sx = g.getWidth() / (float) root.getWidth(), sy = g.getHeight() / (float) root.getHeight();
         srcR.set(Math.round(loc[0] * sx), Math.round(loc[1] * sy), Math.round((loc[0] + W) * sx), Math.round((loc[1] + H) * sy));

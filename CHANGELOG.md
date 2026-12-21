@@ -2,6 +2,19 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.17
+**Widget ridisegnati in stile Material 3 Expressive (via gli ultimi puntini)**
+- **Contapassi**: anello di avanzamento continuo con stacco tra parte piena e traccia, simbolo dei passi, numero e "di 8000 passi". Nella versione a una riga, barra lineare di Material 3.
+- **Fase lunare**: disco liscio con l'ombra esatta al posto della griglia di punti.
+- **Memoria**: barra di avanzamento (rossa sopra il 90%) e, nella versione 2×2, "xx% usata di yyy GB".
+- **Anno**: i 12 mesi come barre verticali con l'iniziale sotto, piene quelle passate e a metà quella in corso, al posto dei 365 puntini.
+- **Bussola**: quadrante a tacche che ruota (lunghe ogni 30°), nord in accento, gradi e direzione al centro.
+- **Musica** (una riga, senza accesso alle notifiche): simbolo musicale e testo leggibile invece della scritta minuscola.
+
+**Scelta dei widget**
+- Le anteprime non hanno più le strisce chiare (il vetro provava a sfocare uno sfondo che lì non c'è).
+- Meteo, meteo della settimana, meteo delle prossime ore e alba e tramonto si vedono con dati d'esempio anche se il meteo non è ancora attivo.
+
 ## 1.0.16
 **Nuovo widget: Agenda**
 - I prossimi eventi del calendario uno sotto l'altro, con il giorno in alto, il titolo e quando inizia ("Tra 20 min", "Domani · 9:00"). Gli eventi di tutto il giorno hanno la barretta più chiara.

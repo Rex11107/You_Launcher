@@ -19,6 +19,10 @@ final class T {
     static {
         String[] a = {
             // ---------- You Launcher: Material You ----------
+            "Tocca per vedere la musica in riproduzione", "Tap to see what's playing",
+            "di ", "of ",
+            "% illuminata", "% illuminated",
+            " usata di ", " used of ",
             "Agenda", "Agenda",
             "Foto e note", "Photos and notes",
             "Cancella", "Clear",

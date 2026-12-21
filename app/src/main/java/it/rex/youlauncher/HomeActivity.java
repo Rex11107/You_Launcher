@@ -4413,6 +4413,78 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         return card;
     }
 
+    private static Object[] savedWeather;
+
+    /**
+     * Meteo d'esempio solo per disegnare le anteprime quando il meteo vero non è ancora attivo:
+     * così si vede com'è il widget invece di "Tocca per il meteo". on = false rimette i valori veri.
+     */
+    private static void demoWeather(boolean on) {
+        if (on) {
+            savedWeather = new Object[]{State.wOk, State.wTemp, State.wCode, State.wMax, State.wMin, State.wCity,
+                    State.dCode, State.dMax, State.dMin, State.dName, State.hTemp, State.hCode, State.hLabel, State.hTime,
+                    State.sunrise, State.sunset, State.sunriseMs, State.sunsetMs, State.uvMax};
+            State.wOk = true;
+            State.wTemp = 14;
+            State.wCode = 2;
+            State.wMax = 16;
+            State.wMin = 8;
+            State.wCity = "";
+            State.dCode = new int[]{2, 3, 61, 0, 1, 2, 3};
+            State.dMax = new int[]{16, 15, 12, 17, 18, 16, 14};
+            State.dMin = new int[]{8, 9, 7, 6, 8, 9, 8};
+            String[] dn = new String[7];
+            Calendar c = Calendar.getInstance();
+            for (int i = 0; i < 7; i++) {
+                dn[i] = new java.text.SimpleDateFormat("EEE", T.loc()).format(c.getTime()).replace(".", "");
+                c.add(Calendar.DAY_OF_YEAR, 1);
+            }
+            State.dName = dn;
+            int n = 8;
+            State.hTemp = new int[n];
+            State.hCode = new int[n];
+            State.hLabel = new String[n];
+            State.hTime = new long[n];
+            Calendar h = Calendar.getInstance();
+            h.set(Calendar.MINUTE, 0);
+            int[] tt = {14, 15, 15, 13, 12, 11, 10, 10}, cc = {2, 2, 3, 3, 61, 61, 3, 2};
+            for (int i = 0; i < n; i++) {
+                State.hTemp[i] = tt[i];
+                State.hCode[i] = cc[i];
+                State.hTime[i] = h.getTimeInMillis();
+                State.hLabel[i] = String.valueOf(h.get(Calendar.HOUR_OF_DAY));
+                h.add(Calendar.HOUR_OF_DAY, 1);
+            }
+            State.sunrise = "07:58";
+            State.sunset = "16:42";
+            State.sunriseMs = (7 * 60 + 58) * 60000L;
+            State.sunsetMs = (16 * 60 + 42) * 60000L;
+            State.uvMax = 1;
+        } else if (savedWeather != null) {
+            Object[] o = savedWeather;
+            State.wOk = (Boolean) o[0];
+            State.wTemp = (Integer) o[1];
+            State.wCode = (Integer) o[2];
+            State.wMax = (Integer) o[3];
+            State.wMin = (Integer) o[4];
+            State.wCity = (String) o[5];
+            State.dCode = (int[]) o[6];
+            State.dMax = (int[]) o[7];
+            State.dMin = (int[]) o[8];
+            State.dName = (String[]) o[9];
+            State.hTemp = (int[]) o[10];
+            State.hCode = (int[]) o[11];
+            State.hLabel = (String[]) o[12];
+            State.hTime = (long[]) o[13];
+            State.sunrise = (String) o[14];
+            State.sunset = (String) o[15];
+            State.sunriseMs = (Long) o[16];
+            State.sunsetMs = (Long) o[17];
+            State.uvMax = (Integer) o[18];
+            savedWeather = null;
+        }
+    }
+
     /** Anteprima di un widget Dot disegnata alla misura reale e poi rimpicciolita. */
     private Bitmap widgetPreview(String type, int[] size, int maxW, int maxH) {
         float cell = grids.isEmpty() ? 0 : grids.get(0).getCell();
@@ -4440,7 +4512,13 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
         v.layout(0, 0, w, h);
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        v.draw(new Canvas(b));
+        boolean demo = !State.wOk && (type.startsWith("weather") || "sun".equals(type));
+        if (demo) demoWeather(true);
+        try {
+            v.draw(new Canvas(b));
+        } finally {
+            if (demo) demoWeather(false);
+        }
         float sc = Math.min(1f, Math.min(maxW / (float) w, maxH / (float) h));
         if (sc < 1f) {
             Bitmap s2 = Bitmap.createScaledBitmap(b, Math.max(1, Math.round(w * sc)), Math.max(1, Math.round(h * sc)), true);
