@@ -9,7 +9,7 @@ Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [relea
 - Le app di ogni sezione stanno in una scheda tonale con angoli continui (traslucida con il vetro tonale).
 
 **Smistamento delle app più preciso**
-- Regole in ordine di affidabilità: le tue scelte, profilo di lavoro, oltre 300 app conosciute, il ruolo dell'app nel sistema (browser, telefono, SMS, email, fotocamera, galleria, musica, mappe, calendario, calcolatrice, file, meteo, sport…), le parole intere del nome con un punteggio, la categoria indicata dallo sviluppatore.
+- Regole in ordine di affidabilità: le tue scelte, profilo di lavoro, circa 250 app conosciute, il ruolo dell'app nel sistema (browser, telefono, SMS, email, fotocamera, galleria, musica, mappe, calendario, calcolatrice, file, meteo, sport…), le parole intere del nome con un punteggio, la categoria indicata dallo sviluppatore.
 - **Il launcher impara**: quando sposti un'app in un'altra sezione se lo ricorda, anche se la disinstalli e la reinstalli.
 - **Perché è in questa sezione?** nel menu di ogni app: spiega la scelta e, se l'avevi spostata tu, puoi tornare alla scelta automatica.
 - **Riordina le app automaticamente** (tieni premuto "Tutte le app"): rimette le app nelle sezioni suggerite, senza toccare quelle che hai spostato tu né i contenitori.
