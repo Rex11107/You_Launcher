@@ -13,7 +13,7 @@ final class Item {
     String type;
     String data = "";
     int page, col, row, w, h;
-    int tone; // 0 standard, 1 contrasto, 2 accento, 3 trasparente
+    int tone; // 0 standard, 1 contrasto, 2 accento, 3 trasparente, 4 vetro
     transient View view;
 
     // ---------- pila di widget ("stack") ----------
@@ -38,7 +38,7 @@ final class Item {
                     for (int i = 0; i < a.length(); i++) {
                         JSONObject k = a.optJSONObject(i);
                         if (k == null || k.optString("t").isEmpty() || "stack".equals(k.optString("t"))) continue;
-                        Item it = new Item(k.optString("t"), col, row, w, h, Math.max(0, Math.min(3, k.optInt("o"))), page);
+                        Item it = new Item(k.optString("t"), col, row, w, h, Math.max(0, Math.min(4, k.optInt("o"))), page);
                         it.data = k.optString("d", "");
                         kids.add(it);
                     }
@@ -136,7 +136,7 @@ final class Item {
                 JSONObject o = a.getJSONObject(i);
                 Item it = new Item(o.getString("t"), Math.max(0, o.optInt("c")), Math.max(0, o.optInt("r")),
                         Math.max(1, o.optInt("w", 1)), Math.max(1, o.optInt("h", 1)),
-                        Math.max(0, Math.min(3, o.optInt("o"))), Math.max(0, o.optInt("p")));
+                        Math.max(0, Math.min(4, o.optInt("o"))), Math.max(0, o.optInt("p")));
                 it.data = o.optString("d", "");
                 out.add(it);
             } catch (Exception ignored) {

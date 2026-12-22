@@ -22,23 +22,24 @@ import java.util.Set;
 final class Backup {
     // dati temporanei che non ha senso copiare
     private static final List<String> SKIP = Arrays.asList(
-            "wjson", "wt", "blurWallId", "askedLoc", "wcity", "layoutBeforeFit", "pagesBeforeFit",
+            "themeApplied", "themeUndo", "wjson", "wt", "blurWallId", "askedLoc", "wcity", "layoutBeforeFit", "pagesBeforeFit",
             "stepDay", "stepBase", "stepLast", "stepAcc", "stepToday", "pendPos", "newsCache", "newsTime",
             "pendIcon", "customIcons", "font", "focusUntil", "focusDndSet", "onboardPage", "crashAt", "crashNew");
 
     // tipi attesi delle impostazioni lette come numeri o sì/no (le altre sono testi o insiemi)
     private static final Set<String> BOOLS = new HashSet<>(Arrays.asList("anim", "askedLoc", "dockInit",
             "drawerAll", "ghost", "labels", "panel", "scHint", "wall", "h24", "badges", "dockBg", "hideStatus", "locked", "focusDnd", "hardBlock", "onboarded", "hiddenLock", "hiddenSearch", "standby", "oneHand",
+            "dimIcons", "newDot", "rowsFill", "smoothCorners", "tiltLight", "wallDim", "wallRipple", "wallScroll", "widgetLabels",
             "inboxSeen", "workSec", "volPanel", "ringOn", "ringText", "ringTransfer", "ringTimer", "ringCharge"));
     private static final Set<String> INTS = new HashSet<>(Arrays.asList("blurWallId", "cols", "pages", "stepAcc",
             "stepGoal", "stepToday", "wallVer", "dockRows", "accentC", "iconShape", "widgetShape", "drawerBgL", "panelBgL", "drawerNames", "labelColor", "indicator", "dockAlpha",
-            "dockRadius", "panelCard", "panelRadius", "panelTitle", "rows", "dockMax", "pageAnim", "menuAnim", "animSpeed", "openAnim",
+            "dockRadius", "panelCard", "panelRadius", "panelTitle", "drawerCols", "themeFrom", "themeTo", "rows", "dockMax", "pageAnim", "menuAnim", "animSpeed", "openAnim",
             "badgeStyle", "badgeSize", "badgePos", "badgeColor",
             "wallStyle", "wallTab", "liveStyle", "glStyle", "volDots", "ringDx", "ringDy", "ringSize"));
     private static final Set<String> LONGS = new HashSet<>(Arrays.asList("mlat", "mlon", "newsTime", "updCheck", "wt"));
     private static final Set<String> FLOATS = new HashSet<>(Arrays.asList("stepBase", "stepLast", "iconScale", "stride", "labelSize", "drawerIcon", "panelText", "widgetScale"));
 
-    private static boolean typeOk(String k, String t) {
+    static boolean typeOk(String k, String t) {
         if (BOOLS.contains(k)) return "b".equals(t);
         if (INTS.contains(k)) return "i".equals(t);
         if (LONGS.contains(k)) return "l".equals(t);
@@ -56,7 +57,7 @@ final class Backup {
      * notizie, app nascoste o bloccate, limiti, sveglie, chiavi o impostazioni dell'IA (elenco esplicito di ciò che entra).
      */
     static final Set<String> SHARE_KEYS = new HashSet<>(Arrays.asList(
-            "style", "mode", "icons", "accentC", "iconShape", "widgetShape", "widgetFont", "widgetColor", "widgetScale", "drawerBgL", "panelBgL", "drawerNames",
+            "style", "mode", "material", "smoothCorners", "dimIcons", "widgetLabels", "wallDim", "wallScroll", "rowsFill", "tiltLight", "drawerStyle", "drawerCols", "icons", "accentC", "iconShape", "widgetShape", "widgetFont", "widgetColor", "widgetScale", "drawerBgL", "panelBgL", "drawerNames",
             "drawerIcon", "labelColor", "labelSize", "indicator", "dockAlpha", "dockRadius", "panelCard", "panelRadius", "panelText", "widgetCatShapes", "iconScale", "iconPack", "rows", "cols", "pages",
             "dock", "dockMax", "dockRows", "dockBg", "labels", "h24", "hideStatus", "wall", "wallStyle", "wallVer", "ghost",
             "anim", "animSpeed", "pageAnim", "menuAnim", "openAnim", "badges", "badgeStyle", "badgeSize", "badgePos",

@@ -2,6 +2,22 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.23
+**Temi salvati**
+- Impostazioni › Aspetto e icone › **Temi salvati** (o tieni premuta la home › Temi): salva l'aspetto completo con un nome e cambialo con un tocco. Comprende colori, materiale, caratteri, icone, forme, schermate e l'aspetto dei singoli widget; non tocca disposizione e griglia.
+- Cinque temi pronti: Pixel, Vetro notturno, Editoriale, Rétro, Essenziale.
+- **Cambio automatico** tra un tema di giorno e uno di notte: con il tema scuro del telefono, all'alba e al tramonto o a orari fissi.
+- "Torna all'aspetto di prima" annulla l'ultimo cambio. Due nuove azioni per i gesti: Tema successivo e Scegli un tema.
+
+**Vetro per il singolo widget**
+- In Personalizza › Fondo c'è Vetro: velo traslucido, riflesso sul bordo e sfondo sfocato dietro (se lo sfondo è stato impostato dal launcher).
+
+**Nuovi widget "Moderni e trasparenti"**
+- Ora verticale, Batteria verticale, Prossimo evento verticale e Data manifesto (numero enorme, mese ruotato, giorno della settimana).
+
+**Corretto**
+- Importando una configurazione si perdevano alcune opzioni (tema scuro che scurisce lo sfondo, righe a tutta altezza, angoli continui, nomi dei widget, colonne del cassetto e altre). I file già esportati vanno bene: le contengono.
+
 ## 1.0.22
 - Corretto: l'opacità del dock ora è quella scelta anche con il vetro tonale ("Pieno" è davvero pieno).
 - Le novità grandi sono nella 1.0.21: Personalizza per ogni widget, stili degli orologi, aspetto di home, cassetto e pagina a sinistra.

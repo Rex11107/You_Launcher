@@ -191,6 +191,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private final BroadcastReceiver timeReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context c, Intent i) {
+            if (homeResumed && !settingsOpen && autoTheme(getResources().getConfiguration())) return;
             updateAlarm();
             refreshTiles(null);
             refreshGlance(false);
@@ -393,6 +394,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             recreate();
             return;
         }
+        if (!settingsOpen && autoTheme(getResources().getConfiguration())) return;
         try {
             host.startListening();
         } catch (Exception ignored) {
@@ -584,6 +586,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         // un'app in primo piano ha girato lo schermo: la home resta verticale, non si ricostruisce
         // (ricostruirla in orizzontale spostava i widget ognuno in una pagina)
         if (c.orientation == Configuration.ORIENTATION_LANDSCAPE) return;
+        if (autoTheme(c)) return;
         // dimensioni dello schermo, densità o grandezza del testo cambiate: tutte le misure vanno ricalcolate
         boolean sizes = c.densityDpi != cfgDpi || c.fontScale != cfgFont || c.screenWidthDp != cfgWidth;
         if (sizes || "auto".equals(prefs.getString("mode", "auto"))) recreate();
@@ -960,7 +963,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             updateSearchBar(p);
             ui.postDelayed(() -> refreshTiles("battery"), 450);
             // il vetro smerigliato dipende dalla posizione sullo schermo: si ridisegna a pagina ferma
-            if (th.glass) ui.postDelayed(() -> refreshTiles(null), 450);
+            if (hasGlass()) ui.postDelayed(() -> refreshTiles(null), 450);
         });
         home.addView(pager, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -2050,6 +2053,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             {"power", T.t("Menu di spegnimento")},
             {"panel", T.t("Pagina a sinistra")},
             {"settings", T.t("Impostazioni del launcher")},
+            {"theme", T.t("Tema successivo")},
+            {"themes", T.t("Scegli un tema")},
             {"torch", T.t("Torcia")},
             {"focus", T.t("Modalità focus")},
             {"usage", T.t("Tempo di utilizzo")},
@@ -2099,6 +2104,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             case "qs": expandQuickSettings(); break;
             case "panel": openPanel(); break;
             case "settings": showSettings(); break;
+            case "theme": nextTheme(); break;
+            case "themes": themesSheet(); break;
             case "torch": toggleTorch(); break;
             case "focus":
                 if (Usage.focusOn(prefs)) {
@@ -2310,7 +2317,19 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         prefs.edit().putString("layout", Item.listToJson(items)).putInt("pages", pages).apply();
     }
 
+    /** Prepara lo sfondo sfocato se almeno un widget è di vetro. */
+    private void syncGlass() {
+        boolean any = false;
+        for (Item it : Item.leaves(items)) if (it.tone == 4) any = true;
+        WidgetTile.ownGlass = any && th.glassBmp == null && th.wall ? Glass.get(this) : null;
+    }
+
+    private boolean hasGlass() {
+        return th.glass || WidgetTile.ownGlass != null;
+    }
+
     private void buildPages() {
+        syncGlass();
         int cur = pager.getCurrent();
         pager.removeAllViews();
         grids.clear();
@@ -2340,7 +2359,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             pager.setPageNow(target);
             indicator.setCurrent(target);
             updateSysWidgetSizes();
-            if (th.glass) pager.postDelayed(() -> refreshTiles(null), 300);
+            if (hasGlass()) pager.postDelayed(() -> refreshTiles(null), 300);
         });
         startSensors();
     }
@@ -2507,7 +2526,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         } else {
             v = new WidgetTile(this, it, th, h24);
             v.setOnClickListener(x -> onTileClick(it));
-            if ("glance".equals(it.type) || "smartspace".equals(it.type) || "agenda".equals(it.type)) refreshGlance(false);
+            if ("glance".equals(it.type) || "smartspace".equals(it.type) || "agenda".equals(it.type)
+                    || "event_vertical".equals(it.type)) refreshGlance(false);
         }
         v.setTag(it);
         it.view = v;
@@ -2537,12 +2557,14 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private void refreshGlance(boolean force) {
         boolean any = false;
         for (Item it : Item.leaves(items)) {
-            if ("glance".equals(it.type) || "smartspace".equals(it.type) || "agenda".equals(it.type)) any = true;
+            if ("glance".equals(it.type) || "smartspace".equals(it.type) || "agenda".equals(it.type)
+                    || "event_vertical".equals(it.type)) any = true;
         }
         if (!any) return;
         NextEvent.refreshIfNeeded(this, force, () -> {
             refreshTiles("glance");
             refreshTiles("agenda");
+            refreshTiles("event_vertical");
             refreshTiles("smartspace");
         });
     }
@@ -2735,7 +2757,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
         if ("media".equals(t)) return DotNotifications.mPlaying ? 100 : 5;
         if (t.startsWith("battery")) return State.charging ? 80 : 10;
-        if ("calendar".equals(t) || "glance".equals(t) || "week".equals(t) || "smartspace".equals(t) || "agenda".equals(t)) {
+        if ("calendar".equals(t) || "glance".equals(t) || "week".equals(t) || "smartspace".equals(t) || "agenda".equals(t) || "event_vertical".equals(t)) {
             NextEvent.Ev e = NextEvent.current;
             if (e != null && e.begin - System.currentTimeMillis() < 2 * 3600 * 1000L) return 90;
             return h >= 7 && h < 10 ? 50 : 20;
@@ -2786,12 +2808,14 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             case "world_clock":
             case "clock_bare":
             case "clock_stack":
+            case "clock_vertical":
                 safeStart(new Intent(AlarmClock.ACTION_SHOW_ALARMS));
                 break;
             case "alarm":
                 safeStart(new Intent(AlarmClock.ACTION_SHOW_ALARMS));
                 break;
             case "agenda":
+            case "event_vertical":
                 if (!NextEvent.permitted(this)) requestCalendar();
                 else safeStart(calendarIntent());
                 break;
@@ -2814,6 +2838,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             case "date_big":
             case "date_dot":
             case "date_vertical":
+            case "date_poster":
             case "calendar":
             case "year":
             case "day":
@@ -2831,6 +2856,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             case "battery_ring":
             case "battery_pill":
             case "battery_dots":
+            case "battery_vertical":
                 safeStart(new Intent(Intent.ACTION_POWER_USAGE_SUMMARY));
                 break;
             case "search":
@@ -3914,9 +3940,10 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             int x = Math.round(at[0] + g.getPadH() + col * (g.getCell() + g.getGap()) + g.getCell() / 2f);
             int y = Math.round(at[1] + g.getPadTop() + row * (g.getCellH() + g.getGap()) + g.getCellH() / 2f);
             PixelPopup.show(this, th, root, x, y,
-                    new String[][]{SectionIcons.PALETTE, SectionIcons.WIDGETS, SectionIcons.GEAR, SectionIcons.MORE},
-                    new String[]{T.t("Sfondo e stile"), T.t("Widget"), T.t("Impostazioni della home"), T.t("Altro")}, w -> {
+                    new String[][]{SectionIcons.PALETTE, SectionIcons.WIDGETS, SectionIcons.GEAR, SectionIcons.STAR, SectionIcons.MORE},
+                    new String[]{T.t("Sfondo e stile"), T.t("Widget"), T.t("Impostazioni della home"), T.t("Temi"), T.t("Altro")}, w -> {
                         switch (w) {
+                            case 3: themesSheet(); break;
                             case 0: startActivity(new Intent(this, WallpaperActivity.class)); break;
                             case 1:
                                 widgetHub(page, col, row, 0);
@@ -4253,7 +4280,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             chipRow.addView(chip, lp);
         }
         // menu a tendina dello stile: le anteprime di You Launcher si ridisegnano con lo stile scelto
-        final String[] toneL = {T.t("Predefinito"), T.t("Tonale"), T.t("Contrasto"), T.t("Accento"), T.t("Trasparente")};
+        final String[] toneL = {T.t("Predefinito"), T.t("Tonale"), T.t("Contrasto"), T.t("Accento"), T.t("Trasparente"), T.t("Vetro")};
         final TextView styleBtn = new TextView(this);
         styleBtn.setTypeface(th.bodyFace);
         styleBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
@@ -4273,7 +4300,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         styleBtn.setOnClickListener(v -> {
             int[] loc = new int[2];
             v.getLocationOnScreen(loc);
-            String[][] icons = {SectionIcons.WIDGETS, SectionIcons.PALETTE, SectionIcons.BLOCK, SectionIcons.STAR, SectionIcons.WALL};
+            String[][] icons = {SectionIcons.WIDGETS, SectionIcons.PALETTE, SectionIcons.BLOCK, SectionIcons.STAR, SectionIcons.WALL, SectionIcons.DROP};
             PixelPopup.show(this, th, v, loc[0] + v.getWidth() / 2, loc[1] + v.getHeight(), icons, toneL, w -> {
                 pickerTone = w - 1;
                 styleLabel.run();
@@ -5341,6 +5368,367 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         });
     }
 
+    // =====================================================================
+    // Temi salvati
+    // =====================================================================
+
+    private JSONArray savedThemes() {
+        try {
+            return new JSONArray(prefs.getString("themes", "[]"));
+        } catch (Exception e) {
+            return new JSONArray();
+        }
+    }
+
+    /** Temi salvati dall'utente, poi quelli pronti. */
+    private List<JSONObject> allThemes() {
+        List<JSONObject> l = new ArrayList<>();
+        JSONArray a = savedThemes();
+        for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i) != null) l.add(a.optJSONObject(i));
+        l.addAll(Arrays.asList(Looks.ready()));
+        return l;
+    }
+
+    private JSONObject themeById(String id) {
+        for (JSONObject o : allThemes()) if (id.equals(o.optString("id"))) return o;
+        return null;
+    }
+
+    /** Aggiunge, sostituisce (stesso id) o toglie (look null) un tema salvato. */
+    private void storeTheme(String id, JSONObject look) {
+        JSONArray a = savedThemes(), out = new JSONArray();
+        boolean done = false;
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o == null) continue;
+            if (!id.equals(o.optString("id"))) out.put(o);
+            else if (look != null) {
+                out.put(look);
+                done = true;
+            }
+        }
+        if (look != null && !done) out.put(look);
+        prefs.edit().putString("themes", out.toString()).apply();
+    }
+
+    private JSONObject currentLook() {
+        return Looks.capture(prefs, Item.leaves(items));
+    }
+
+    /** Applica un tema; l'aspetto di prima si può riavere, se non era già un tema intatto. */
+    private void applyTheme(JSONObject look) {
+        String before = currentLook().toString();
+        SharedPreferences.Editor e = prefs.edit();
+        if (!before.equals(prefs.getString("themeApplied", ""))) e.putString("themeUndo", before);
+        e.commit();
+        Looks.apply(prefs, Item.leaves(items), look);
+        saveLayout();
+        prefs.edit().putString("themeNow", look.optString("id", "")).putString("themeApplied", currentLook().toString()).commit();
+        recreate();
+    }
+
+    private void nextTheme() {
+        List<JSONObject> l = new ArrayList<>();
+        JSONArray a = savedThemes();
+        for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i) != null) l.add(a.optJSONObject(i));
+        if (l.size() < 2) { // con meno di due temi salvati si passa anche per quelli pronti
+            l = allThemes();
+        }
+        int cur = -1;
+        for (int i = 0; i < l.size(); i++) if (l.get(i).optString("id").equals(prefs.getString("themeNow", ""))) cur = i;
+        JSONObject n = l.get((cur + 1) % l.size());
+        toast(n.optString("name"));
+        applyTheme(n);
+    }
+
+    /** Miniatura di un tema: fondo, ora nel suo carattere e forma delle icone nel suo colore. */
+    private Bitmap themeThumb(JSONObject look) {
+        int s = px(56);
+        Bitmap b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        JSONObject d = look.optJSONObject("prefs");
+        java.util.function.BiFunction<String, String, String> get = (k, def) -> {
+            JSONObject o = d == null ? null : d.optJSONObject(k);
+            return o == null ? def : o.optString("v", def);
+        };
+        String mode = get.apply("mode", "auto"), font = get.apply("font", "");
+        int seed = 0, shape = 0;
+        try {
+            seed = (int) Long.parseLong(get.apply("accentC", "0"));
+            shape = Shapes.clamp(Integer.parseInt(get.apply("iconShape", "0")));
+        } catch (Exception ignored) {
+        }
+        boolean light = "light".equals(mode) || ("auto".equals(mode) && th.light);
+        Palette pal = Palette.of(this, seed);
+        p.setColor(pal.tone(Palette.N2, light ? 92 : 14));
+        c.drawRoundRect(0, 0, s, s, px(16), px(16), p);
+        android.graphics.Typeface f = font.startsWith("@") ? Fonts.face(this, font.substring(1)) : Fonts.regular;
+        p.setTypeface(f != null ? f : Fonts.regular);
+        p.setTextSize(px(18));
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setColor(pal.tone(Palette.N1, light ? 10 : 90));
+        c.drawText("12", s / 2f, px(25), p);
+        int q = px(16);
+        int[] fam = {Palette.A1, Palette.A2, Palette.A3};
+        for (int i = 0; i < 2; i++) {
+            c.save();
+            c.translate(s / 2f - q - px(2) + i * (q + px(4)), px(32));
+            p.setColor(pal.tone(fam[i * 2], light ? 40 : 80));
+            c.drawPath(Shapes.path(shape, q, q, 0), p);
+            c.restore();
+        }
+        return b;
+    }
+
+    private String autoThemeLabel() {
+        switch (prefs.getString("themeAuto", "")) {
+            case "system": return T.t("Con il tema scuro del telefono");
+            case "sun": return T.t("All'alba e al tramonto");
+            case "hours": return T.t("A orari fissi") + " · " + hm(prefs.getInt("themeFrom", 420)) + " / " + hm(prefs.getInt("themeTo", 1200));
+            default: return T.t("Spento");
+        }
+    }
+
+    private static String hm(int min) {
+        return String.format(java.util.Locale.ROOT, "%02d:%02d", min / 60, min % 60);
+    }
+
+    private void themesSheet() {
+        final Dialog[] d = new Dialog[1];
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, 0, 0, px(12));
+        String now = prefs.getString("themeNow", ""), auto = prefs.getString("themeAuto", "");
+        boolean intact = currentLook().toString().equals(prefs.getString("themeApplied", ""));
+        int saved = savedThemes().length(), i = 0;
+        for (JSONObject o : allThemes()) {
+            if (i == 0 && saved > 0) themeHead(box, T.t("I tuoi temi"));
+            if (i == saved) themeHead(box, T.t("Temi pronti"));
+            final boolean mine = i++ < saved;
+            final String id = o.optString("id");
+            List<String> sub = new ArrayList<>();
+            if (id.equals(now)) sub.add(intact ? T.t("In uso") : T.t("In uso, con modifiche"));
+            if (!auto.isEmpty() && id.equals(prefs.getString("themeDay", ""))) sub.add(T.t("Di giorno"));
+            if (!auto.isEmpty() && id.equals(prefs.getString("themeNight", ""))) sub.add(T.t("Di notte"));
+            LinearLayout row = themeRow(themeThumb(o), o.optString("name"), android.text.TextUtils.join(" · ", sub), id.equals(now), () -> {
+                d[0].dismiss();
+                applyTheme(o);
+            });
+            if (mine) {
+                ImageView more = new ImageView(this);
+                more.setImageBitmap(SectionIcons.bitmap(SectionIcons.MORE, px(24), th.onTile, th.accent, 0));
+                more.setPadding(px(12), px(12), px(12), px(12));
+                more.setContentDescription(T.t("Altro") + ": " + o.optString("name"));
+                more.setOnClickListener(v -> {
+                    d[0].dismiss();
+                    themeOptions(o);
+                });
+                row.addView(more, new LinearLayout.LayoutParams(px(48), px(48)));
+            }
+            box.addView(row);
+        }
+        themeHead(box, T.t("Azioni"));
+        box.addView(themeRow(actionIcon(SectionIcons.PLUS), T.t("Salva l'aspetto attuale"), T.t("Colori, caratteri, icone, forme e widget"), false, () -> {
+            d[0].dismiss();
+            saveThemeAs();
+        }));
+        box.addView(themeRow(actionIcon(SectionIcons.MOON), T.t("Cambio automatico"), autoThemeLabel(), false, () -> {
+            d[0].dismiss();
+            chooseAutoTheme();
+        }));
+        if (!prefs.getString("themeUndo", "").isEmpty()) {
+            box.addView(themeRow(actionIcon(SectionIcons.ARROW_DOWN), T.t("Torna all'aspetto di prima"), T.t("Quello che avevi prima dell'ultimo tema"), false, () -> {
+                d[0].dismiss();
+                try {
+                    applyTheme(new JSONObject(prefs.getString("themeUndo", "{}")));
+                } catch (Exception ignored) {
+                }
+            }));
+        }
+        d[0] = Sheet.custom(this, th, T.t("Temi"), box);
+    }
+
+    private Bitmap actionIcon(String[] icon) {
+        return SectionIcons.bitmap(icon, px(56), th.onSecondaryContainer, th.accent, th.secondaryContainer);
+    }
+
+    private void themeHead(LinearLayout box, String s) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextColor(th.accentText);
+        t.setTypeface(th.labelFace);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        t.setPadding(px(12), px(14), px(12), px(6));
+        box.addView(t);
+    }
+
+    private LinearLayout themeRow(Bitmap thumb, String name, String sub, boolean on, Runnable tap) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(px(10), px(8), px(4), px(8));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(px(24));
+        bg.setColor(on ? Theme.alpha(th.accent, 0.18f) : Color.TRANSPARENT);
+        row.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(Theme.alpha(th.onTile, 0.12f)), bg, bg));
+        ImageView iv = new ImageView(this);
+        iv.setImageBitmap(thumb);
+        row.addView(iv, new LinearLayout.LayoutParams(px(56), px(56)));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(px(16), 0, px(8), 0);
+        TextView n = new TextView(this);
+        n.setText(name);
+        n.setTextColor(th.onTile);
+        n.setTypeface(th.bodyFace);
+        n.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        col.addView(n);
+        if (!sub.isEmpty()) {
+            TextView s = new TextView(this);
+            s.setText(sub);
+            s.setTextColor(th.sub);
+            s.setTypeface(th.bodyFace);
+            s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            col.addView(s);
+        }
+        row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.setOnClickListener(v -> tap.run());
+        return row;
+    }
+
+    private void saveThemeAs() {
+        Sheet.input(this, th, T.t("Nome del tema"), T.t("es. Lavoro"), "", n -> {
+            String name = n.trim().isEmpty() ? T.t("Tema") + " " + (savedThemes().length() + 1) : n.trim();
+            JSONObject look = currentLook();
+            String id = "t" + System.currentTimeMillis();
+            try {
+                look.put("id", id).put("name", name);
+            } catch (Exception ignored) {
+            }
+            storeTheme(id, look);
+            prefs.edit().putString("themeNow", id).putString("themeApplied", currentLook().toString()).apply();
+            toast(T.t("Tema salvato: ") + name);
+        });
+    }
+
+    private void themeOptions(JSONObject o) {
+        final String id = o.optString("id");
+        String[] opts = {T.t("Aggiorna con l'aspetto attuale"), T.t("Rinomina"), Sheet.DANGER + T.t("Elimina")};
+        Sheet.list(this, th, o.optString("name"), opts, -1, w -> {
+            if (w == 0) {
+                JSONObject look = currentLook();
+                try {
+                    look.put("id", id).put("name", o.optString("name"));
+                } catch (Exception ignored) {
+                }
+                storeTheme(id, look);
+                prefs.edit().putString("themeNow", id).putString("themeApplied", currentLook().toString()).apply();
+                toast(T.t("Tema aggiornato"));
+            } else if (w == 1) {
+                Sheet.input(this, th, T.t("Nome del tema"), "", o.optString("name"), n -> {
+                    if (n.trim().isEmpty()) return;
+                    try {
+                        o.put("name", n.trim());
+                    } catch (Exception ignored) {
+                    }
+                    storeTheme(id, o);
+                    themesSheet();
+                });
+            } else {
+                Sheet.confirm(this, th, T.t("Elimina"), "«" + o.optString("name") + "»: " + T.t("il tema salvato si elimina, l'aspetto attuale non cambia."),
+                        T.t("Elimina"), () -> {
+                            storeTheme(id, null);
+                            if (id.equals(prefs.getString("themeDay", "")) || id.equals(prefs.getString("themeNight", ""))) {
+                                prefs.edit().remove("themeAuto").apply(); // manca uno dei due: niente cambio automatico
+                            }
+                            themesSheet();
+                        });
+            }
+        });
+    }
+
+    private void chooseAutoTheme() {
+        final String[] keys = {"", "system", "sun", "hours"};
+        String[] names = {T.t("Spento"), T.t("Con il tema scuro del telefono"), T.t("All'alba e al tramonto"), T.t("A orari fissi")};
+        int cur = Math.max(0, Arrays.asList(keys).indexOf(prefs.getString("themeAuto", "")));
+        Sheet.list(this, th, T.t("Cambio automatico"), names, cur, w -> {
+            if (w == 0) {
+                prefs.edit().remove("themeAuto").apply();
+                return;
+            }
+            pickTheme(T.t("Tema di giorno"), day -> pickTheme(T.t("Tema di notte"), night -> {
+                Runnable save = () -> {
+                    prefs.edit().putString("themeDay", day).putString("themeNight", night).putString("themeAuto", keys[w])
+                            .remove("themeSlot").apply();
+                    if (!autoTheme(getResources().getConfiguration())) toast(T.t("Cambio automatico attivo"));
+                };
+                if (w == 3) {
+                    askTime(T.t("Inizio del giorno"), "themeFrom", 420, () -> askTime(T.t("Inizio della notte"), "themeTo", 1200, save));
+                } else save.run();
+            }));
+        });
+    }
+
+    private void pickTheme(String title, java.util.function.Consumer<String> cb) {
+        List<JSONObject> l = allThemes();
+        String[] n = new String[l.size()];
+        Bitmap[] t = new Bitmap[n.length];
+        for (int i = 0; i < n.length; i++) {
+            n[i] = l.get(i).optString("name");
+            t[i] = themeThumb(l.get(i));
+        }
+        Sheet.list(this, th, title, n, t, -1, w -> cb.accept(l.get(w).optString("id")), null);
+    }
+
+    private void askTime(String title, String pref, int def, Runnable next) {
+        int v = prefs.getInt(pref, def);
+        android.app.TimePickerDialog d = new android.app.TimePickerDialog(this, th.light
+                ? android.R.style.Theme_DeviceDefault_Light_Dialog_Alert : android.R.style.Theme_DeviceDefault_Dialog_Alert, (tp, h, m) -> {
+            prefs.edit().putInt(pref, h * 60 + m).apply();
+            next.run();
+        }, v / 60, v % 60, h24);
+        d.setTitle(title);
+        d.show();
+    }
+
+    /** Minuti dalla mezzanotte locale di un orario del meteo (istante o millisecondi del giorno); def se manca. */
+    private static int dayMinutes(long ms, int def) {
+        if (ms <= 0) return def;
+        if (ms < 86400000L) return (int) (ms / 60000L);
+        Calendar c = Calendar.getInstance();
+        c.setTimeInMillis(ms);
+        return c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE);
+    }
+
+    /**
+     * Passa al tema di giorno o di notte quando è il momento. Lo fa solo al cambio (non a ogni controllo),
+     * così un tema scelto a mano resta fino al cambio successivo. Restituisce true se la home si sta ricreando.
+     */
+    private boolean autoTheme(Configuration conf) {
+        String auto = prefs.getString("themeAuto", "");
+        if (auto.isEmpty() || drawerOpen || panelOpen || resizer != null) return false;
+        boolean night;
+        if ("system".equals(auto)) {
+            night = (conf.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        } else {
+            boolean sun = "sun".equals(auto);
+            int from = sun ? dayMinutes(State.sunriseMs, 420) : prefs.getInt("themeFrom", 420);
+            int to = sun ? dayMinutes(State.sunsetMs, 1200) : prefs.getInt("themeTo", 1200);
+            Calendar c = Calendar.getInstance();
+            int m = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE);
+            night = from <= to ? m < from || m >= to : m >= to && m < from;
+        }
+        String slot = night ? "night" : "day";
+        if (slot.equals(prefs.getString("themeSlot", ""))) return false;
+        JSONObject look = themeById(prefs.getString(night ? "themeNight" : "themeDay", ""));
+        if (look == null) return false;
+        prefs.edit().putString("themeSlot", slot).commit();
+        applyTheme(look);
+        return true;
+    }
+
     // ---------- editor di un widget ----------
 
     /** Colori da scegliere per un widget: "" tema, a1/a2/a3 colori presi dallo sfondo, poi colori fissi. */
@@ -5489,6 +5877,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         draw.run();
         Runnable changed = () -> {
             saveLayout();
+            syncGlass();
             if (it.view != null) it.view.invalidate();
             draw.run();
             for (Runnable m : marks) m.run();
@@ -5508,8 +5897,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         boolean space = "smartspace".equals(it.type);
         if (!space) {
             LinearLayout r = strip(box, T.t("Fondo"));
-            String[] tl = {T.t("Tonale"), T.t("Contrasto"), T.t("Accento"), T.t("Trasparente")};
-            for (int i = 0; i < 4; i++) {
+            String[] tl = {T.t("Tonale"), T.t("Contrasto"), T.t("Accento"), T.t("Trasparente"), T.t("Vetro")};
+            for (int i = 0; i < tl.length; i++) {
                 final int tone = i;
                 stripChip(r, tl[i], null, () -> it.tone == tone, marks, () -> {
                     it.tone = tone;
@@ -5587,6 +5976,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             if (!"smartspace".equals(it.type)) it.tone = src.tone;
         }
         saveLayout();
+        syncGlass();
         refreshTiles(null);
     }
 
@@ -7702,7 +8092,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         }
         popIn(it.view);
         if (it.isSys()) ui.postDelayed(this::updateSysWidgetSizes, 60);
-        if (th.glass) ui.postDelayed(() -> refreshTiles(null), 120);
+        if (hasGlass()) ui.postDelayed(() -> refreshTiles(null), 120);
         return true;
     }
 
@@ -8509,6 +8899,11 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private void settingsLook(SettingsScreen st) {
         String mode = prefs.getString("mode", "auto");
         String icons = prefs.getString("icons", IconFactory.AUTO);
+        st.section(T.t("Temi"));
+        JSONObject tNow = themeById(prefs.getString("themeNow", ""));
+        st.row(SectionIcons.STAR, T.t("Temi salvati"), tNow != null ? T.t("In uso: ") + tNow.optString("name")
+                : T.t("Salva l'aspetto completo e cambialo con un tocco"), this::themesSheet);
+        st.row(SectionIcons.TIMER, T.t("Cambio automatico"), autoThemeLabel(), this::chooseAutoTheme);
         st.section(T.t("Aspetto"));
         st.row(SectionIcons.MOON, T.t("Tema"), "light".equals(mode) ? T.t("Chiaro") : "dark".equals(mode) || "grey".equals(mode)
                 ? T.t("Scuro") : T.t("Automatico (segue il sistema)"), () -> choose(T.t("Tema"),

@@ -1,0 +1,145 @@
+package it.rex.youlauncher;
+
+import android.content.SharedPreferences;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Temi salvati: l'aspetto completo del launcher (colori, materiale, caratteri, icone, forme, schermate) e quello
+ * dei singoli widget. Non toccano disposizione, griglia, app, note o altri contenuti.
+ */
+final class Looks {
+    /** Impostazioni che fanno parte di un tema. Una chiave assente nel tema torna al valore di partenza. */
+    static final String[] KEYS = {"mode", "accentC", "material", "smoothCorners", "font", "wall", "wallDim", "tiltLight",
+            "icons", "iconPack", "iconShape", "iconShapes", "iconScale", "dimIcons", "labels", "labelSize", "labelColor", "indicator",
+            "dockBg", "dockAlpha", "dockRadius", "widgetShape", "widgetCatShapes", "widgetFont", "widgetColor", "widgetScale", "widgetLabels",
+            "drawerStyle", "drawerBgL", "drawerIcon", "drawerNames", "panelBgL", "panelCard", "panelRadius", "panelText",
+            "badgeStyle", "badgeSize", "badgePos", "badgeColor"};
+    /** Aspetto del singolo widget. */
+    static final String[] ITEM = {"style", "color", "font", "shape", "size"};
+
+    private static boolean own(Item it) {
+        return !it.isSys() && Widgets.free(it.type);
+    }
+
+    static JSONObject capture(SharedPreferences p, List<Item> leaves) {
+        JSONObject out = new JSONObject();
+        try {
+            JSONObject data = new JSONObject();
+            java.util.Map<String, ?> all = p.getAll();
+            for (String k : KEYS) {
+                Object v = all.get(k);
+                if (v == null) continue;
+                put(data, k, v);
+            }
+            out.put("prefs", data);
+            JSONArray w = new JSONArray();
+            for (Item it : leaves) {
+                if (!own(it)) continue;
+                JSONObject o = new JSONObject();
+                o.put("t", it.type);
+                o.put("o", it.tone);
+                for (String k : ITEM) {
+                    String v = WData.get(it, k, "");
+                    if (!v.isEmpty()) o.put(k, v);
+                }
+                w.put(o);
+            }
+            out.put("widgets", w);
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
+    private static void put(JSONObject data, String k, Object v) throws Exception {
+        JSONObject o = new JSONObject();
+        if (v instanceof String) o.put("t", "s").put("v", v);
+        else if (v instanceof Boolean) o.put("t", "b").put("v", v);
+        else if (v instanceof Integer) o.put("t", "i").put("v", v);
+        else if (v instanceof Float) o.put("t", "f").put("v", (double) (Float) v);
+        else return;
+        data.put(k, o);
+    }
+
+    /** Applica il tema alle impostazioni e ai widget (che poi vanno salvati con la disposizione). */
+    static void apply(SharedPreferences p, List<Item> leaves, JSONObject look) {
+        SharedPreferences.Editor e = p.edit();
+        for (String k : KEYS) e.remove(k);
+        JSONObject data = look.optJSONObject("prefs");
+        if (data != null) {
+            for (String k : KEYS) {
+                JSONObject o = data.optJSONObject(k);
+                if (o == null) continue;
+                String t = o.optString("t");
+                if (!Backup.typeOk(k, t)) continue;
+                switch (t) {
+                    case "s": e.putString(k, o.optString("v")); break;
+                    case "b": e.putBoolean(k, o.optBoolean("v")); break;
+                    case "i": e.putInt(k, o.optInt("v")); break;
+                    case "f": e.putFloat(k, (float) o.optDouble("v", 1)); break;
+                    default: break;
+                }
+            }
+        }
+        e.commit();
+        JSONArray w = look.optJSONArray("widgets");
+        if (w != null) {
+            // il primo orologio del tema va al primo orologio della home, e così via: spostarli non conta
+            Set<Integer> used = new HashSet<>();
+            for (Item it : leaves) {
+                if (!own(it)) continue;
+                for (int i = 0; i < w.length(); i++) {
+                    JSONObject o = w.optJSONObject(i);
+                    if (o == null || used.contains(i) || !it.type.equals(o.optString("t"))) continue;
+                    used.add(i);
+                    it.tone = Math.max(0, Math.min(4, o.optInt("o")));
+                    for (String k : ITEM) set(it, k, o.optString(k, ""));
+                    break;
+                }
+            }
+        } else if (look.has("all")) {
+            // temi pronti: lo stesso fondo per tutti, senza scelte singole
+            for (Item it : leaves) {
+                if (!own(it)) continue;
+                if (!"smartspace".equals(it.type)) it.tone = look.optInt("all");
+                for (String k : ITEM) if (!"style".equals(k)) set(it, k, "");
+            }
+        }
+    }
+
+    private static void set(Item it, String k, String v) {
+        if (!v.equals(WData.get(it, k, ""))) WData.put(it, k, v);
+    }
+
+    // ---------- temi pronti ----------
+
+    private static JSONObject make(String id, String name, int tone, Object... kv) {
+        JSONObject o = new JSONObject();
+        try {
+            JSONObject data = new JSONObject();
+            for (int i = 0; i + 1 < kv.length; i += 2) put(data, (String) kv[i], kv[i + 1]);
+            o.put("id", id).put("name", name).put("prefs", data).put("all", tone);
+        } catch (Exception ignored) {
+        }
+        return o;
+    }
+
+    static JSONObject[] ready() {
+        return new JSONObject[]{
+                make("p_pixel", "Pixel", 0),
+                make("p_glass", T.t("Vetro notturno"), 4, "mode", "dark", "material", "glass", "drawerBgL", 60, "panelBgL", 60,
+                        "dockBg", true, "dockAlpha", 40, "indicator", 1),
+                make("p_paper", T.t("Editoriale"), 3, "font", "@elegant", "panelCard", 2, "panelRadius", 12, "indicator", 2,
+                        "dockRadius", 14, "iconShape", 2),
+                make("p_retro", T.t("Rétro"), 0, "font", "@retro", "accentC", 0xFFE8732A, "iconShape", 8, "indicator", 1, "dockBg", true),
+                make("p_min", T.t("Essenziale"), 3, "font", "@thin", "labels", false, "drawerNames", 1, "panelCard", 3, "indicator", 3)
+        };
+    }
+
+    private Looks() {}
+}

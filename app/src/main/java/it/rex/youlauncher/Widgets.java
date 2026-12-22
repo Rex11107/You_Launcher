@@ -8,12 +8,14 @@ final class Widgets {
             "world_clock", "countdown", "photo", "compass", "steps",
             "year", "day", "clock_ring", "moon", "sun", "weather_hours", "counter", "proverb", "dice", "week",
             "storage", "note", "torch", "media", "usage", "focus", "glance", "smartspace", "agenda",
-            "clock_bare", "clock_stack", "date_vertical", "weather_vertical"
+            "clock_bare", "clock_stack", "date_vertical", "weather_vertical",
+            "clock_vertical", "battery_vertical", "event_vertical", "date_poster"
     };
 
     /** Categorie per la scelta dei widget: {titolo, tipi…}. */
     static final String[][] CATEGORIES = {
-            {T.t("Moderni e trasparenti"), "clock_bare", "clock_stack", "date_vertical", "weather_vertical"},
+            {T.t("Moderni e trasparenti"), "clock_bare", "clock_stack", "clock_vertical", "date_poster",
+                    "date_vertical", "weather_vertical", "battery_vertical", "event_vertical"},
             {T.t("Orologi"), "clock_dots", "clock_analog", "clock_pill", "clock_ring", "world_clock", "alarm"},
             {T.t("Data e tempo"), "smartspace", "glance", "agenda", "date_big", "date_dot", "calendar", "week", "year", "day", "countdown"},
             {T.t("Meteo e cielo"), "weather", "weather_week", "weather_hours", "sun", "moon"},
@@ -40,7 +42,8 @@ final class Widgets {
     static int defaultTone(String type) {
         switch (type) {
             case "alarm": return 2;
-            case "clock_bare": case "date_vertical": case "weather_vertical": return 3;
+            case "clock_bare": case "date_vertical": case "weather_vertical":
+            case "clock_vertical": case "battery_vertical": case "event_vertical": case "date_poster": return 3;
             default: return 0;
         }
     }
@@ -94,6 +97,10 @@ final class Widgets {
             case "clock_stack": return T.t("Ora impilata");
             case "date_vertical": return T.t("Data verticale");
             case "weather_vertical": return T.t("Meteo verticale");
+            case "clock_vertical": return T.t("Ora verticale");
+            case "battery_vertical": return T.t("Batteria verticale");
+            case "event_vertical": return T.t("Prossimo evento verticale");
+            case "date_poster": return T.t("Data manifesto");
             case "smartspace": return "At a Glance";
             case "stack": return T.t("Pila di widget");
             case "app": return "App";
@@ -137,6 +144,10 @@ final class Widgets {
             case "focus": return "concentrazione focus pausa distrazioni wellbeing";
             case "clock_bare": return "ora orologio grande trasparente minimal essenziale clock time big";
             case "clock_stack": return "ora orologio impilato grande ore minuti clock stacked big";
+            case "clock_vertical": return "ora orologio verticale ruotato trasparente minimal clock time vertical";
+            case "battery_vertical": return "batteria carica verticale ruotato trasparente battery charge vertical";
+            case "event_vertical": return "evento prossimo appuntamento calendario agenda verticale ruotato event next calendar vertical";
+            case "date_poster": return "data giorno mese grande manifesto poster numero date day big";
             case "date_vertical": return "data verticale giorno ruotato trasparente minimal date vertical";
             case "weather_vertical": return "meteo temperatura verticale ruotato trasparente weather vertical";
             case "agenda": return "agenda eventi appuntamenti calendario impegni oggi domani events schedule";
@@ -234,6 +245,10 @@ final class Widgets {
             case "clock_stack": return new int[][]{{2, 2}, {1, 2}, {2, 3}};
             case "date_vertical": return new int[][]{{1, 3}, {1, 2}, {1, 4}, {1, 5}, {1, 6}};
             case "weather_vertical": return new int[][]{{1, 2}, {1, 3}, {1, 4}};
+            case "clock_vertical": return new int[][]{{1, 2}, {1, 3}, {1, 4}};
+            case "battery_vertical": return new int[][]{{1, 2}, {1, 3}, {1, 4}};
+            case "event_vertical": return new int[][]{{1, 4}, {1, 3}, {1, 5}, {1, 6}};
+            case "date_poster": return new int[][]{{2, 2}, {2, 3}};
             case "smartspace": return new int[][]{{F, 1}, {F, 2}};
             case "app": return new int[][]{{1, 1}, {2, 2}};
             case "folder": return new int[][]{{1, 1}, {2, 2}, {F, 1}, {F, 2}, {F, 4}}; // le larghe: app tutte toccabili
