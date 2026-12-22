@@ -2,6 +2,12 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.27
+**Temi salvati**
+- Un tema ora ricorda anche il **dock**: barra, carosello a destra o a sinistra, nascosto, con distanza dall'angolo e misura delle icone. I temi salvati prima lasciano il dock com'è finché non li aggiorni.
+- Cambiare tema segue la stessa regola del dock: i widget restano al loro posto.
+- Con più widget dello stesso tipo (per esempio due con la data) ognuno ritrova il suo aspetto, senza scambiarselo.
+
 ## 1.0.26
 - Cambiare le impostazioni del dock **non sposta e non ridimensiona più i widget**. Se la griglia perde una riga si sposta solo ciò che resterebbe fuori, e torna al suo posto quando la riga ricompare.
 

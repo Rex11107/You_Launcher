@@ -57,7 +57,7 @@ final class T {
             "Di notte", "Nighttime",
             "Azioni", "Actions",
             "Salva l'aspetto attuale", "Save the current look",
-            "Colori, caratteri, icone, forme e widget", "Colors, fonts, icons, shapes and widgets",
+            "Colori, caratteri, icone, forme, dock e widget", "Colors, fonts, icons, shapes and widgets",
             "Torna all'aspetto di prima", "Back to the previous look",
             "Quello che avevi prima dell'ultimo tema", "What you had before the last theme",
             "Nome del tema", "Theme name",

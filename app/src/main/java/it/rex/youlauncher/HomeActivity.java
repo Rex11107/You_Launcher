@@ -5423,20 +5423,31 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     }
 
     private JSONObject currentLook() {
-        return Looks.capture(prefs, Item.leaves(items));
+        return Looks.capture(prefs, Item.leaves(items), true);
+    }
+
+    /** L'aspetto di adesso, da confrontare con un altro (spostare un widget non è un cambio d'aspetto). */
+    private String lookSig() {
+        return Looks.capture(prefs, Item.leaves(items), false).toString();
     }
 
     /** Applica un tema; l'aspetto di prima si può riavere, se non era già un tema intatto. */
     private void applyTheme(JSONObject look) {
         String before = currentLook().toString();
         SharedPreferences.Editor e = prefs.edit();
-        if (!before.equals(prefs.getString("themeApplied", ""))) e.putString("themeUndo", before);
+        if (!lookSig().equals(prefs.getString("themeApplied", ""))) e.putString("themeUndo", before);
         e.commit();
+        // prima gli aspetti (riconoscono i widget dal posto), poi l'eventuale riga in più o in meno del nuovo dock
+        String ds = Looks.dock(look);
+        int dockH = ds.isEmpty() ? -1 : "bar".equals(ds) ? dockHeight(dockMax() == 0 ? 5 : dockMax(), dockRows()) : 0;
         Looks.apply(prefs, Item.leaves(items), look);
+        if (dockH >= 0) fitHomeToDock(dockH);
         saveLayout();
-        prefs.edit().putString("themeNow", look.optString("id", "")).putString("themeApplied", currentLook().toString()).commit();
+        prefs.edit().putString("themeNow", look.optString("id", "")).putString("themeApplied", lookSig()).commit();
         recreate();
     }
+
+    private boolean themeWaited;
 
     private void nextTheme() {
         List<JSONObject> l = new ArrayList<>();
@@ -5511,7 +5522,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(0, 0, 0, px(12));
         String now = prefs.getString("themeNow", ""), auto = prefs.getString("themeAuto", "");
-        boolean intact = currentLook().toString().equals(prefs.getString("themeApplied", ""));
+        boolean intact = lookSig().equals(prefs.getString("themeApplied", ""));
         int saved = savedThemes().length(), i = 0;
         for (JSONObject o : allThemes()) {
             if (i == 0 && saved > 0) themeHead(box, T.t("I tuoi temi"));
@@ -5540,7 +5551,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             box.addView(row);
         }
         themeHead(box, T.t("Azioni"));
-        box.addView(themeRow(actionIcon(SectionIcons.PLUS), T.t("Salva l'aspetto attuale"), T.t("Colori, caratteri, icone, forme e widget"), false, () -> {
+        box.addView(themeRow(actionIcon(SectionIcons.PLUS), T.t("Salva l'aspetto attuale"), T.t("Colori, caratteri, icone, forme, dock e widget"), false, () -> {
             d[0].dismiss();
             saveThemeAs();
         }));
@@ -5619,7 +5630,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             } catch (Exception ignored) {
             }
             storeTheme(id, look);
-            prefs.edit().putString("themeNow", id).putString("themeApplied", currentLook().toString()).apply();
+            prefs.edit().putString("themeNow", id).putString("themeApplied", lookSig()).apply();
             toast(T.t("Tema salvato: ") + name);
         });
     }
@@ -5635,7 +5646,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 } catch (Exception ignored) {
                 }
                 storeTheme(id, look);
-                prefs.edit().putString("themeNow", id).putString("themeApplied", currentLook().toString()).apply();
+                prefs.edit().putString("themeNow", id).putString("themeApplied", lookSig()).apply();
                 toast(T.t("Tema aggiornato"));
             } else if (w == 1) {
                 Sheet.input(this, th, T.t("Nome del tema"), "", o.optString("name"), n -> {
@@ -5735,6 +5746,14 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         if (slot.equals(prefs.getString("themeSlot", ""))) return false;
         JSONObject look = themeById(prefs.getString(night ? "themeNight" : "themeDay", ""));
         if (look == null) return false;
+        if (!themeWaited && pager.getWidth() == 0 && !Looks.dock(look).isEmpty()) {
+            // home appena creata e non ancora misurata: si aspetta di sapere quante righe ha
+            themeWaited = true;
+            pager.post(() -> {
+                if (!destroyed && !settingsOpen) autoTheme(getResources().getConfiguration());
+            });
+            return false;
+        }
         prefs.edit().putString("themeSlot", slot).commit();
         applyTheme(look);
         return true;

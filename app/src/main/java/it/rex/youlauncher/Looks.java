@@ -27,7 +27,24 @@ final class Looks {
         return !it.isSys() && Widgets.free(it.type);
     }
 
-    static JSONObject capture(SharedPreferences p, List<Item> leaves) {
+    /** Posto e misura del widget: servono solo a ritrovarlo quando ce n'è più d'uno dello stesso tipo. */
+    private static String place(Item it) {
+        return it.page + "," + it.col + "," + it.row + "," + size(it);
+    }
+
+    private static String size(Item it) {
+        return it.w + "," + it.h;
+    }
+
+    /** Tipo di dock del tema ("bar", "right", "left", "none"); vuoto se il tema è di prima e non lo dice. */
+    static String dock(JSONObject look) {
+        JSONObject d = look.optJSONObject("dock");
+        String s = d == null ? "" : d.optString("style");
+        return "bar".equals(s) || "right".equals(s) || "left".equals(s) || "none".equals(s) ? s : "";
+    }
+
+    /** places: annota anche dove stanno i widget (per i temi da salvare, non per confrontare due aspetti). */
+    static JSONObject capture(SharedPreferences p, List<Item> leaves, boolean places) {
         JSONObject out = new JSONObject();
         try {
             JSONObject data = new JSONObject();
@@ -38,12 +55,15 @@ final class Looks {
                 put(data, k, v);
             }
             out.put("prefs", data);
+            out.put("dock", new JSONObject().put("style", p.getInt("dockMax", 5) == 0 ? "none" : p.getString("dockStyle", "bar"))
+                    .put("radius", p.getInt("arcRadius", 215)).put("icon", (double) p.getFloat("arcIcon", 1f)));
             JSONArray w = new JSONArray();
             for (Item it : leaves) {
                 if (!own(it)) continue;
                 JSONObject o = new JSONObject();
                 o.put("t", it.type);
                 o.put("o", it.tone);
+                if (places) o.put("at", place(it));
                 for (String k : ITEM) {
                     String v = WData.get(it, k, "");
                     if (!v.isEmpty()) o.put(k, v);
@@ -86,20 +106,37 @@ final class Looks {
                 }
             }
         }
+        String ds = dock(look);
+        if (!ds.isEmpty()) {
+            if ("none".equals(ds)) e.putInt("dockMax", 0);
+            else {
+                if (p.getInt("dockMax", 5) == 0) e.putInt("dockMax", 5);
+                e.putString("dockStyle", ds);
+            }
+            JSONObject d = look.optJSONObject("dock");
+            e.putInt("arcRadius", d.optInt("radius", 215)).putFloat("arcIcon", (float) d.optDouble("icon", 1));
+        }
         e.commit();
         JSONArray w = look.optJSONArray("widgets");
         if (w != null) {
-            // il primo orologio del tema va al primo orologio della home, e così via: spostarli non conta
+            // ogni widget ritrova il suo aspetto: prima chi è rimasto allo stesso posto, poi chi ha la stessa misura,
+            // infine nell'ordine (il primo orologio del tema al primo orologio della home)
             Set<Integer> used = new HashSet<>();
-            for (Item it : leaves) {
-                if (!own(it)) continue;
-                for (int i = 0; i < w.length(); i++) {
-                    JSONObject o = w.optJSONObject(i);
-                    if (o == null || used.contains(i) || !it.type.equals(o.optString("t"))) continue;
-                    used.add(i);
-                    it.tone = Math.max(0, Math.min(4, o.optInt("o")));
-                    for (String k : ITEM) set(it, k, o.optString(k, ""));
-                    break;
+            Set<Item> done = new HashSet<>();
+            for (int pass = 0; pass < 3; pass++) {
+                for (Item it : leaves) {
+                    if (!own(it) || done.contains(it)) continue;
+                    for (int i = 0; i < w.length(); i++) {
+                        JSONObject o = w.optJSONObject(i);
+                        if (o == null || used.contains(i) || !it.type.equals(o.optString("t"))) continue;
+                        String at = o.optString("at");
+                        if (pass == 0 && !at.equals(place(it)) || pass == 1 && !at.endsWith("," + size(it))) continue;
+                        used.add(i);
+                        done.add(it);
+                        it.tone = Math.max(0, Math.min(4, o.optInt("o")));
+                        for (String k : ITEM) set(it, k, o.optString(k, ""));
+                        break;
+                    }
                 }
             }
         } else if (look.has("all")) {
