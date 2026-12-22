@@ -237,7 +237,9 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         AppSections.COLS = Math.max(0, Math.min(7, prefs.getInt("drawerCols", 0)));
         TileGrid.ROWS = Math.max(0, Math.min(9, prefs.getInt("rows", 0)));
         TileGrid.FILL = prefs.getBoolean("rowsFill", true);
-        IconFactory.shape = Math.max(0, Math.min(IconFactory.SHAPES - 1, prefs.getInt("iconShape", 0)));
+        IconFactory.shape = Shapes.clamp(prefs.getInt("iconShape", 0));
+        WidgetTile.globalShape = Math.max(Shapes.AUTO, Math.min(Shapes.COUNT - 1, prefs.getInt("widgetShape", Shapes.AUTO)));
+        WidgetTile.categoryShapes = jsonMap(prefs.getString("widgetCatShapes", "{}"));
         AppTile.SCALE = Math.max(0.7f, Math.min(1.25f, prefs.getFloat("iconScale", 1f)));
         // le animazioni a punti seguono anche la "Scala animazione" di sistema (spente = niente animazioni)
         Draw.anim = prefs.getBoolean("anim", true) && Motion.systemOn();
@@ -1303,6 +1305,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     }
 
     private void rebuildDrawer() {
+        syncShapes();
         if (secView == null) return;
         drawerDirty = false;
         secView.setModel(sections, !drawerFree(), prefs.getBoolean("drawerAll", true), drawerStyle());
@@ -1534,7 +1537,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         if (idx < 0 || idx >= sections.list.size()) return;
         Sections.Section s = sections.list.get(idx);
         boolean work = "work".equals(s.cat) && hasWorkProfile();
-        String[] base = {T.t("Rinomina"), T.t("Cambia icona"), T.t("Sposta a sinistra"), T.t("Sposta a destra"), T.t("Nuova sezione"), T.t("Elimina sezione")};
+        String[] base = {T.t("Rinomina"), T.t("Cambia icona"), T.t("Sposta a sinistra"), T.t("Sposta a destra"), T.t("Nuova sezione"), T.t("Elimina sezione"),
+                T.t("Forma delle icone")};
         String[] opts = base;
         if (work) {
             opts = Arrays.copyOf(base, base.length + 1);
@@ -1542,8 +1546,11 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         }
         Sheet.list(this, th, T.t(s.name), opts, -1, w -> {
             switch (w) {
-                case 6:
+                case 7:
                     setWorkPaused(!workPaused());
+                    break;
+                case 6:
+                    chooseSectionShape(s);
                     break;
                 case 0:
                     Sheet.input(this, th, T.t("Nome della sezione"), T.t("es. Lavoro"), s.name, n -> {
@@ -2269,18 +2276,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private void loadLayout() {
         items.clear();
         items.addAll(Item.listFromJson(prefs.getString("layout", "")));
-        // la 1.0.14 dava ai widget larghi 2 anche la misura da 3 colonne: chi l'ha usata torna a 2,
-        // così orizzontale e verticale hanno di nuovo la stessa area
-        boolean fixed = false;
-        List<String> you = Arrays.asList(Widgets.TYPES);
-        for (Item it : items) {
-            if (it.w != 3 || !(it.isStack() || you.contains(it.type))) continue;
-            int[][] ok = sizesOf(it);
-            if (hasSize(ok, 3, it.h) || !hasSize(ok, 2, it.h)) continue;
-            it.w = 2;
-            fixed = true;
-        }
-        if (fixed) saveLayout();
         pages = Math.max(1, prefs.getInt("pages", 1));
         for (Item it : items) pages = Math.max(pages, it.page + 1);
     }
@@ -2570,6 +2565,11 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     @Override
     public void onStackChanged(Item stack) {
         saveLayout();
+    }
+
+    /** Widget e pile si ridimensionano a piacere; app, cartelle e scorciatoie no. */
+    private static boolean free(Item it) {
+        return it.isStack() || it.isSys() || Widgets.free(it.type);
     }
 
     /** Misure consentite: per una pila solo quelle valide per tutti i suoi widget. */
@@ -3451,7 +3451,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         List<Runnable> acts = new ArrayList<>();
         int[][] sizes = sizesOf(it);
         final boolean lk = locked();
-        if (sizes.length > 1 && !lk) {
+        if ((free(it) || sizes.length > 1) && !lk) {
             labels.add(T.t("Ridimensiona"));
             acts.add(() -> startResize(it));
         }
@@ -3459,6 +3459,10 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         if (!it.isSys() && !it.isApp() && cur != null && !cur.isSys()) {
             labels.add(it.isStack() ? T.t("Colore di questo widget") : T.t("Colore"));
             acts.add(() -> chooseTone(cur));
+            if (Widgets.free(cur.type) && !"smartspace".equals(cur.type)) {
+                labels.add(T.t("Forma"));
+                acts.add(() -> chooseWidgetShape(cur));
+            }
         }
         if (cur != null) widgetActions(cur, labels, acts);
         if (it.isStack()) {
@@ -4396,7 +4400,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 final String type = cat[k];
                 int[][] sizes = Widgets.sizes(type);
                 if (only != null) {
-                    if (!hasSize(sizes, only[0], only[1])) continue;
                     sizes = new int[][]{only};
                 }
                 if (!header) {
@@ -4957,6 +4960,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     }
 
     private void loadApps() {
+        syncShapes(); // le icone preparate in background nascono già con la forma giusta
         bg(appExec, () -> {
             List<AppEntry> list = new ArrayList<>();
             try {
@@ -5071,7 +5075,52 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         }
     }
 
+    /** Forma scelta per le singole app o per la loro sezione (chiave dell'app → forma); si legge anche in background. */
+    private volatile Map<String, Integer> shapeMap = new HashMap<>();
+
+    /** Ricalcola le forme (prima la scelta della sezione, poi quella dell'app) e rifà solo le icone cambiate. */
+    private void syncShapes() {
+        Map<String, Integer> m = new HashMap<>();
+        if (sections != null) {
+            for (Sections.Section s : sections.list) {
+                if (s.shape < 0) continue;
+                for (Sections.Entry e : s.entries) {
+                    if (e.isFolder()) for (String k : e.apps) m.put(k, s.shape);
+                    else m.put(e.app, s.shape);
+                }
+            }
+        }
+        for (Map.Entry<String, String> e : jsonMap(prefs.getString("iconShapes", "{}")).entrySet()) {
+            int v = Shapes.parse(e.getValue(), Shapes.INHERIT);
+            if (v >= 0) m.put(e.getKey(), v);
+        }
+        Map<String, Integer> old = shapeMap;
+        if (m.equals(old)) return;
+        shapeMap = m;
+        if (allApps.isEmpty()) return;
+        for (String ck : iconCache.snapshot().keySet()) {
+            int at = ck.lastIndexOf('@');
+            String k = at > 0 ? ck.substring(0, at) : ck;
+            if (!java.util.Objects.equals(m.get(k), old.get(k))) iconCache.remove(ck);
+        }
+        buildDock();
+        refreshAppViews();
+    }
+
     private Bitmap makeIcon(AppEntry a, int size, String style, boolean red, int mode, IconPacks pack) {
+        return shapedIcon(a, size, style, red, mode, pack, shapeMap.get(a.key));
+    }
+
+    private Bitmap shapedIcon(AppEntry a, int size, String style, boolean red, int mode, IconPacks pack, Integer shape) {
+        IconFactory.own.set(shape);
+        try {
+            return plainIcon(a, size, style, red, mode, pack);
+        } finally {
+            IconFactory.own.remove();
+        }
+    }
+
+    private Bitmap plainIcon(AppEntry a, int size, String style, boolean red, int mode, IconPacks pack) {
         String ci = customIcons().get(a.key);
         if (ci != null) {
             if (ci.startsWith("file:")) {
@@ -5080,13 +5129,13 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             } else if (ci.startsWith("app:")) {
                 AppEntry o = iconLookup.get(ci.substring(4));
                 if (o != null && o != a && !o.key.equals(a.key)) {
-                    return makeIcon(o, size, style, red, mode, pack);
+                    return plainIcon(o, size, style, red, mode, pack);
                 }
             }
         }
         if (pack != null && !red && mode == IconFactory.MODE_AUTO) {
             Drawable pd = pack.iconFor(a.component);
-            if (pd != null) return IconFactory.fromPack(pd, size);
+            if (pd != null) return IconFactory.fromPack(pd, size, th);
         }
         return IconFactory.make(a.icon, size, style, red, mode, th);
     }
@@ -5095,6 +5144,180 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         if (prefs.getStringSet("origApps", new HashSet<>()).contains(key)) return IconFactory.MODE_ORIGINAL;
         if (prefs.getStringSet("glyphApps", new HashSet<>()).contains(key)) return IconFactory.MODE_GLYPH;
         return IconFactory.MODE_AUTO;
+    }
+
+    // ---------- forme di icone e widget ----------
+
+    private interface ShapePreview {
+        Bitmap of(int shape, int size);
+    }
+
+    /** Griglia di esempi da toccare; first = scelte in più prima delle forme (Come il tema, Automatica). */
+    private void shapePicker(String title, int[] first, int cur, ShapePreview pv, java.util.function.IntConsumer cb) {
+        final Dialog[] d = new Dialog[1];
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(px(4), px(4), px(4), px(12));
+        int n = first.length + Shapes.COUNT, cols = 4, ps = px(56);
+        LinearLayout row = null;
+        for (int i = 0; i < (n + cols - 1) / cols * cols; i++) {
+            if (i % cols == 0) {
+                row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                box.addView(row);
+            }
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+            lp.setMargins(px(3), px(3), px(3), px(3));
+            if (i >= n) {
+                row.addView(new View(this), lp);
+                continue;
+            }
+            final int id = i < first.length ? first[i] : i - first.length;
+            LinearLayout c = new LinearLayout(this);
+            c.setOrientation(LinearLayout.VERTICAL);
+            c.setGravity(Gravity.CENTER_HORIZONTAL);
+            c.setPadding(px(4), px(12), px(4), px(10));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(px(20));
+            bg.setColor(Theme.alpha(id == cur ? th.accent : th.onTile, id == cur ? 0.22f : 0.06f));
+            if (id == cur) bg.setStroke(px(2), th.accent);
+            c.setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(Theme.alpha(th.onTile, 0.12f)), bg, bg));
+            ImageView iv = new ImageView(this);
+            iv.setImageBitmap(pv.of(id, ps));
+            c.addView(iv, new LinearLayout.LayoutParams(ps, ps));
+            TextView t = new TextView(this);
+            t.setText(Shapes.name(id));
+            t.setTextColor(th.onTile);
+            t.setTypeface(th.bodyFace);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            t.setGravity(Gravity.CENTER);
+            t.setMaxLines(2);
+            t.setPadding(0, px(8), 0, 0);
+            c.addView(t);
+            c.setOnClickListener(v -> {
+                if (d[0] != null) d[0].dismiss();
+                if (id != cur) cb.accept(id);
+            });
+            row.addView(c, lp);
+        }
+        d[0] = Sheet.custom(this, th, title, box);
+    }
+
+    /** L'icona vera di un'app con ogni forma; INHERIT = come sarebbe senza la scelta. */
+    private ShapePreview iconPreview(AppEntry a, int inherited) {
+        return (id, size) -> {
+            int s = id < 0 ? inherited : id;
+            if (a == null || a.icon == null) return Shapes.sample(s, size, th.accent);
+            try {
+                return shapedIcon(a, size, prefs.getString("icons", IconFactory.AUTO), isRed(a.key), iconMode(a.key), iconPack, s);
+            } catch (Exception | OutOfMemoryError e) {
+                return Shapes.sample(s, size, th.accent);
+            }
+        };
+    }
+
+    private void iconShapeMenu() {
+        String[] opts = {T.t("Tutte le icone"), T.t("Le app di una sezione"), T.t("Una singola app"), T.t("Togli le scelte a parte")};
+        Sheet.list(this, th, T.t("Forma delle icone"), opts, -1, w -> {
+            if (w == 0) {
+                AppEntry a = allApps.isEmpty() ? null : allApps.get(0);
+                shapePicker(T.t("Tutte le icone"), new int[0], IconFactory.shape, iconPreview(a, IconFactory.shape), id -> {
+                    prefs.edit().putInt("iconShape", id).apply();
+                    recreate();
+                });
+            } else if (w == 1) {
+                pickSection(T.t("Le app di una sezione"), this::chooseSectionShape);
+            } else if (w == 2) {
+                String[] names = new String[allApps.size()];
+                Bitmap[] icons = new Bitmap[names.length];
+                for (int i = 0; i < names.length; i++) {
+                    names[i] = allApps.get(i).label;
+                    icons[i] = iconFor(allApps.get(i).key, px(54 * AppTile.SCALE));
+                }
+                Sheet.list(this, th, T.t("Una singola app"), names, icons, -1, x -> {
+                    if (x < allApps.size()) chooseAppShape(allApps.get(x));
+                }, null);
+            } else {
+                for (Sections.Section s : sections.list) s.shape = Shapes.INHERIT;
+                sections.save();
+                prefs.edit().remove("iconShapes").apply();
+                rebuildDrawer();
+                toast(T.t("Tutte le icone hanno la forma generale"));
+            }
+        });
+    }
+
+    private void chooseSectionShape(Sections.Section s) {
+        AppEntry a = null;
+        for (Sections.Entry e : s.entries) {
+            if (a == null) a = appsByKey.get(e.isFolder() ? (e.apps.isEmpty() ? "" : e.apps.get(0)) : e.app);
+        }
+        shapePicker(T.t("Forma delle icone") + " · " + T.t(s.name), new int[]{Shapes.INHERIT}, s.shape,
+                iconPreview(a, IconFactory.shape), id -> {
+                    s.shape = id;
+                    sections.save();
+                    rebuildDrawer();
+                });
+    }
+
+    private void chooseAppShape(AppEntry a) {
+        Sections.Section s = sections.sectionOf(a.key);
+        int cur = Shapes.parse(jsonMap(prefs.getString("iconShapes", "{}")).get(a.key), Shapes.INHERIT);
+        shapePicker(a.label, new int[]{Shapes.INHERIT}, cur,
+                iconPreview(a, s != null && s.shape >= 0 ? s.shape : IconFactory.shape), id -> {
+                    putJson("iconShapes", a.key, id < 0 ? null : String.valueOf(id));
+                    rebuildDrawer();
+                });
+    }
+
+    private static boolean hasOwnShape(Item it) {
+        return !it.isSys() && Widgets.free(it.type) && !WData.get(it, "shape", "").isEmpty();
+    }
+
+    private void widgetShapeMenu() {
+        final ShapePreview pv = (id, size) -> Shapes.sample(id == Shapes.INHERIT ? WidgetTile.globalShape : id, size, th.accent);
+        String[] opts = {T.t("Tutti i widget"), T.t("Una categoria di widget"), T.t("Togli le scelte a parte")};
+        Sheet.list(this, th, T.t("Forma dei widget"), opts, -1, w -> {
+            if (w == 0) {
+                shapePicker(T.t("Tutti i widget"), new int[]{Shapes.AUTO}, WidgetTile.globalShape, pv, id -> {
+                    WidgetTile.globalShape = id;
+                    prefs.edit().putInt("widgetShape", id).apply();
+                    refreshTiles(null);
+                });
+            } else if (w == 1) {
+                String[] names = new String[Widgets.CATEGORIES.length];
+                for (int i = 0; i < names.length; i++) names[i] = Widgets.CATEGORIES[i][0];
+                Sheet.list(this, th, T.t("Una categoria di widget"), names, -1, c -> {
+                    String key = Widgets.CAT_KEYS[c];
+                    shapePicker(names[c], new int[]{Shapes.INHERIT, Shapes.AUTO},
+                            Shapes.parse(WidgetTile.categoryShapes.get(key), Shapes.INHERIT), pv, id -> {
+                                putJson("widgetCatShapes", key, id == Shapes.INHERIT ? null : String.valueOf(id));
+                                WidgetTile.categoryShapes = jsonMap(prefs.getString("widgetCatShapes", "{}"));
+                                refreshTiles(null);
+                            });
+                });
+            } else {
+                prefs.edit().remove("widgetCatShapes").apply();
+                WidgetTile.categoryShapes = new HashMap<>();
+                for (Item it : Item.leaves(items)) if (hasOwnShape(it)) WData.put(it, "shape", "");
+                saveLayout();
+                refreshTiles(null);
+                toast(T.t("Tutti i widget hanno la forma generale"));
+            }
+        });
+    }
+
+    private void chooseWidgetShape(Item it) {
+        int base = Shapes.parse(WidgetTile.categoryShapes.get(Widgets.category(it.type)), Shapes.INHERIT);
+        final int inherited = base == Shapes.INHERIT ? WidgetTile.globalShape : base;
+        shapePicker(Widgets.name(it.type), new int[]{Shapes.INHERIT, Shapes.AUTO},
+                Shapes.parse(WData.get(it, "shape", ""), Shapes.INHERIT),
+                (id, size) -> Shapes.sample(id == Shapes.INHERIT ? inherited : id, size, th.accent), id -> {
+                    WData.put(it, "shape", id == Shapes.INHERIT ? "" : String.valueOf(id));
+                    saveLayout();
+                    if (it.view != null) it.view.invalidate();
+                });
     }
 
     /** Scelta per singola app: automatica, sempre originale, sempre a simbolo, simbolo nel colore d'accento. */
@@ -6214,6 +6437,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         acts.add(() -> changeIcon(a));
         labels.add(T.t("Stile icona"));
         acts.add(() -> chooseIconMode(a));
+        labels.add(T.t("Forma dell'icona"));
+        acts.add(() -> chooseAppShape(a));
     }
 
     /** Altre voci di un'app (widget, gesto, benessere, blocco, info), uguali nella home e nel cassetto. */
@@ -7017,7 +7242,9 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private class ResizeOverlay extends View {
         private final Item it;
         private final int[][] allowed;
-        private int nw, nh;
+        private int nw, nh, nc, nr;
+        /** Angolo trascinato: destra/sinistra e basso/alto. */
+        private boolean right = true, bottom = true;
         private boolean active, valid = true;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final android.graphics.RectF r = new android.graphics.RectF();
@@ -7026,23 +7253,30 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         ResizeOverlay(Context c, Item it) {
             super(c);
             this.it = it;
-            this.allowed = it.isSys() ? null : sizesOf(it);
+            this.allowed = free(it) ? null : sizesOf(it);
+            reset();
+        }
+
+        private void reset() {
             nw = it.w;
             nh = it.h;
+            nc = it.col;
+            nr = it.row;
+            valid = true;
         }
 
         private TileGrid grid() {
             return grids.get(Math.min(it.page, grids.size() - 1));
         }
 
-        /** Rettangolo dell'elemento con la dimensione provvisoria, in coordinate di questa vista. */
+        /** Rettangolo dell'elemento con posizione e misura provvisorie, in coordinate di questa vista. */
         private void rect() {
             TileGrid g = grid();
             g.getLocationOnScreen(gl);
             getLocationOnScreen(ol);
             float cell = g.getCell(), cellH = g.getCellH(), gap = g.getGap();
-            float x = gl[0] - ol[0] + g.getPadH() + it.col * (cell + gap);
-            float y = gl[1] - ol[1] + g.getPadTop() + it.row * (cellH + gap);
+            float x = gl[0] - ol[0] + g.getPadH() + nc * (cell + gap);
+            float y = gl[1] - ol[1] + g.getPadTop() + nr * (cellH + gap);
             r.set(x, y, x + nw * cell + (nw - 1) * gap, y + nh * cellH + (nh - 1) * gap);
         }
 
@@ -7060,37 +7294,57 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             p.setColor(col);
             c.drawRoundRect(r, rad, rad, p);
             p.setStyle(Paint.Style.FILL);
-            c.drawCircle(r.right, r.bottom, px(14), p);
-            p.setColor(0xFFFFFFFF);
-            c.drawCircle(r.right, r.bottom, px(5), p);
+            // una maniglia per angolo: si allunga in ogni direzione
+            for (int i = 0; i < 4; i++) {
+                float x = i % 2 == 0 ? r.left : r.right, y = i < 2 ? r.top : r.bottom;
+                p.setColor(col);
+                c.drawCircle(x, y, px(12), p);
+                p.setColor(0xFFFFFFFF);
+                c.drawCircle(x, y, px(4), p);
+            }
+            // misura attuale al centro
+            String s = nw + "×" + nh;
+            p.setTypeface(th.bodyFace);
+            p.setTextSize(px(16));
+            p.setTextAlign(Paint.Align.CENTER);
+            float tw = p.measureText(s) / 2f + px(12);
+            p.setColor(col);
+            c.drawRoundRect(r.centerX() - tw, r.centerY() - px(16), r.centerX() + tw, r.centerY() + px(16), px(16), px(16), p);
+            p.setColor(valid ? th.onAccent : 0xFFFFFFFF);
+            c.drawText(s, r.centerX(), r.centerY() + px(6), p);
         }
 
         @Override
         public boolean onTouchEvent(MotionEvent ev) {
             switch (ev.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
+                case MotionEvent.ACTION_DOWN: {
                     rect();
-                    if (Math.hypot(ev.getX() - r.right, ev.getY() - r.bottom) < px(44)) {
+                    right = Math.abs(ev.getX() - r.right) <= Math.abs(ev.getX() - r.left);
+                    bottom = Math.abs(ev.getY() - r.bottom) <= Math.abs(ev.getY() - r.top);
+                    if (Math.hypot(ev.getX() - (right ? r.right : r.left), ev.getY() - (bottom ? r.bottom : r.top)) < px(44)) {
                         active = true;
                         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                     } else {
                         exitResize();
                     }
                     return true;
-                case MotionEvent.ACTION_MOVE:
+                }
+                case MotionEvent.ACTION_MOVE: {
                     if (!active) return true;
                     TileGrid g = grid();
                     float cell = g.getCell(), cellH = g.getCellH(), gap = g.getGap();
                     rect();
-                    int w = Math.round((ev.getX() - r.left + gap) / (cell + gap));
-                    int h = Math.round((ev.getY() - r.top + gap) / (cellH + gap));
-                    w = Math.max(1, Math.min(TileGrid.COLS - it.col, w));
-                    h = Math.max(1, Math.min(g.getRows() - it.row, h));
+                    // l'angolo opposto resta fermo
+                    int maxW = right ? TileGrid.COLS - it.col : it.col + it.w, maxH = bottom ? g.getRows() - it.row : it.row + it.h;
+                    int w = Math.round(((right ? ev.getX() - r.left : r.right - ev.getX()) + gap) / (cell + gap));
+                    int h = Math.round(((bottom ? ev.getY() - r.top : r.bottom - ev.getY()) + gap) / (cellH + gap));
+                    w = Math.max(1, Math.min(maxW, w));
+                    h = Math.max(1, Math.min(maxH, h));
                     if (allowed != null) {
                         int best = -1, bestD = Integer.MAX_VALUE;
                         for (int i = 0; i < allowed.length; i++) {
                             int[] s = allowed[i];
-                            if (it.col + s[0] > TileGrid.COLS || it.row + s[1] > g.getRows()) continue;
+                            if (s[0] > maxW || s[1] > maxH) continue;
                             int d = Math.abs(s[0] - w) + Math.abs(s[1] - h);
                             if (d < bestD) {
                                 bestD = d;
@@ -7105,9 +7359,12 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                     if (w != nw || h != nh) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                     nw = w;
                     nh = h;
-                    valid = canPlace(it, it.page, it.col, it.row, nw, nh);
+                    nc = right ? it.col : it.col + it.w - w;
+                    nr = bottom ? it.row : it.row + it.h - h;
+                    valid = canPlace(it, it.page, nc, nr, nw, nh);
                     invalidate();
                     return true;
+                }
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
                     if (!active) return true;
@@ -7115,18 +7372,20 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                     if (valid && (nw != it.w || nh != it.h)) {
                         it.w = nw;
                         it.h = nh;
+                        it.col = nc;
+                        it.row = nr;
                         saveLayout();
                         // stessa vista, nuova misura: niente ricostruzione (i widget di sistema non lampeggiano)
                         if (it.view != null && it.page < grids.size()) {
+                            if (it.isStack()) it.kids(); // i widget della pila prendono la misura nuova
                             grids.get(it.page).requestLayout();
-                            if (it.isSys()) ui.postDelayed(HomeActivity.this::updateSysWidgetSizes, 60);
+                            if (it.isSys() || it.isStack()) ui.postDelayed(HomeActivity.this::updateSysWidgetSizes, 60);
                             it.view.invalidate();
+                            if (it.isStack()) refreshTiles(null);
                         } else buildPages();
                         postDelayed(this::invalidate, 80);
                     } else {
-                        nw = it.w;
-                        nh = it.h;
-                        valid = true;
+                        reset();
                         invalidate();
                     }
                     return true;
@@ -7806,25 +8065,15 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 new String[]{IconFactory.AUTO, IconFactory.INVERSE, IconFactory.COLOR, IconFactory.TINTED, IconFactory.CLEAR},
                 "icons", icons));
         st.row(SectionIcons.BAG, T.t("Pacchetto di icone"), packLabel(), this::pickIconPack);
-        final String[] shapes = {T.t("Cerchio"), "Squircle", T.t("Quadrato arrotondato"), T.t("Quadrato"),
-                T.t("Arco"), T.t("Biscotto a 4 lati"), T.t("Biscotto a 7 lati"), T.t("Trifoglio")};
-        st.row(SectionIcons.SHAPES, T.t("Forma delle icone"), shapes[IconFactory.shape], () -> {
-            // anteprima di ogni forma nel colore primario
-            Bitmap[] prev = new Bitmap[shapes.length];
-            int cur = IconFactory.shape, s = px(26);
-            Paint sp = new Paint(Paint.ANTI_ALIAS_FLAG);
-            sp.setColor(th.accent);
-            for (int i = 0; i < shapes.length; i++) {
-                IconFactory.shape = i;
-                prev[i] = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
-                new Canvas(prev[i]).drawPath(IconFactory.shapePath(s, 0), sp);
-            }
-            IconFactory.shape = cur;
-            Sheet.list(this, th, T.t("Forma delle icone"), shapes, prev, cur, w -> {
-                prefs.edit().putInt("iconShape", w).apply();
-                recreate();
-            }, null);
-        });
+        int own = 0;
+        for (Sections.Section s : sections.list) if (s.shape >= 0) own++;
+        own += jsonMap(prefs.getString("iconShapes", "{}")).size();
+        st.row(SectionIcons.SHAPES, T.t("Forma delle icone"), Shapes.name(IconFactory.shape)
+                + (own > 0 ? " · " + own + T.t(" scelte a parte") : ""), this::iconShapeMenu);
+        int ownW = WidgetTile.categoryShapes.size();
+        for (Item it : Item.leaves(items)) if (hasOwnShape(it)) ownW++;
+        st.row(SectionIcons.WIDGETS, T.t("Forma dei widget"), Shapes.name(WidgetTile.globalShape)
+                + (ownW > 0 ? " · " + ownW + T.t(" scelte a parte") : ""), this::widgetShapeMenu);
         final String[] scales = {T.t("Piccole"), T.t("Normali"), T.t("Grandi"), T.t("Molto grandi")};
         final float[] scaleV = {0.85f, 1f, 1.12f, 1.22f};
         int sIdx = 1;
@@ -8426,7 +8675,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             String[] v = parts[i].split(",");
             int w = Integer.parseInt(v[3]), h = Integer.parseInt(v[4]);
             int[][] allowed;
-            if (it.isSys()) allowed = null;
+            if (free(it)) allowed = null;
             else if (w == 1 && h == 1 && (it.isApp() || "folder".equals(it.type) || "shortcut".equals(it.type))) {
                 allowed = new int[][]{{1, 1}}; // icone: sempre una cella
             } else allowed = sizesOf(it);

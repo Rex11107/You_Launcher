@@ -160,12 +160,38 @@ final class Widgets {
             if (TileGrid.ROWS_NOW > 0 && z[1] > TileGrid.ROWS_NOW) continue;
             if (!dup) out.add(z);
         }
+        // chi ha la misura 2×2 si trova già pronto anche 3×3, 4×4 e 5×5
+        if (free(type) && has(base, 2, 2)) {
+            for (int n = 3; n <= Math.min(5, TileGrid.COLS); n++) {
+                if ((TileGrid.ROWS_NOW <= 0 || n <= TileGrid.ROWS_NOW) && !has(out.toArray(new int[0][]), n, n)) out.add(new int[]{n, n});
+            }
+        }
         if (out.isEmpty()) out.add(new int[]{Math.min(base[0][0], TileGrid.COLS), base[0][1]});
         return out.toArray(new int[0][]);
     }
 
-    /** Misure di partenza; F = larghezza piena. */
-    private static int[][] baseSizes(String type) {
+    private static boolean has(int[][] l, int w, int h) {
+        for (int[] z : l) if (z[0] == w && z[1] == h) return true;
+        return false;
+    }
+
+    /** I widget si ridimensionano a piacere; app, cartelle e scorciatoie hanno misure fisse. */
+    static boolean free(String type) {
+        return !"app".equals(type) && !"folder".equals(type) && !"shortcut".equals(type);
+    }
+
+    /** Nome fisso della categoria di un widget (per la forma scelta per categoria). */
+    static String category(String type) {
+        for (int i = 0; i < CATEGORIES.length; i++) {
+            for (int k = 1; k < CATEGORIES[i].length; k++) if (CATEGORIES[i][k].equals(type)) return CAT_KEYS[i];
+        }
+        return "";
+    }
+
+    static final String[] CAT_KEYS = {"modern", "clock", "date", "weather", "system", "tools", "notes", "wellbeing"};
+
+    /** Misure per cui ogni widget è impaginato; F = larghezza piena. */
+    static int[][] baseSizes(String type) {
         final int F = TileGrid.COLS;
         switch (type) {
             case "clock_dots": return new int[][]{{F, 1}, {2, 1}, {F, 2}};

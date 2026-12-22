@@ -2,6 +2,19 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.20
+**Widget a misura libera**
+- Tutti i widget e le pile si ridimensionano a qualunque larghezza e altezza. Il contenuto si adatta: sceglie l'impaginazione più vicina e la ingrandisce senza deformarla.
+- Quattro maniglie, una per angolo, e la misura scritta al centro mentre ridimensioni.
+- I widget 2×2 si possono aggiungere già 3×3, 4×4 e 5×5.
+- In verticale: gli orologi mettono le ore sopra i minuti, i widget a striscia (settimana, giornata, batteria) si ruotano. Data e meteo verticali diventano orizzontali se li allarghi.
+
+**Forma delle icone e dei widget**
+- 12 forme (4 nuove: biscotto a 12 lati, fiore, goccia, foglia) in una griglia con esempi; per le app l'esempio è l'icona vera.
+- Icone: per tutte, per le app di una sezione o per una singola app.
+- Widget: per tutti, per una categoria o per un singolo widget.
+- La scelta singola vince su quella di sezione o categoria, che vince su quella generale.
+
 ## 1.0.19
 **La home si riscala quando cambi griglia**
 - Cambiando colonne o righe, i widget mantengono circa la stessa porzione di schermo e la stessa posizione invece di ingrandirsi e coprirsi. Niente si sovrappone e niente sparisce: se manca il posto si usa una misura più piccola, poi un'altra pagina.

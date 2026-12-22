@@ -219,24 +219,75 @@ class WidgetTile extends View {
         return 20f * getResources().getDisplayMetrics().density;
     }
 
-    /** Forma della scheda: cerchio (1×1), pillola (una sola riga o colonna) o rettangolo arrotondato. */
+    /** Forma generale dei widget e forme per categoria (vedi Widgets.category). */
+    static int globalShape = Shapes.AUTO;
+    static java.util.Map<String, String> categoryShapes = new java.util.HashMap<>();
+
+    /** Forma di questo widget: la sua, poi quella della categoria, poi quella generale. */
+    private int shapeId() {
+        int s = Shapes.parse(WData.get(item, "shape", ""), Shapes.INHERIT);
+        if (s == Shapes.INHERIT) s = Shapes.parse(categoryShapes.get(Widgets.category(item.type)), Shapes.INHERIT);
+        return s == Shapes.INHERIT ? globalShape : s;
+    }
+
     private Path shapePath(float W, float H) {
+        return shapePath(W, H, 0);
+    }
+
+    /** Forma della scheda; automatica = cerchio (1×1), pillola (una sola riga o colonna) o rettangolo arrotondato. */
+    private Path shapePath(float W, float H, float in) {
+        int id = shapeId();
+        if (id >= 0) return Shapes.path(id, W, H, in);
         Path s = new Path();
         float m = Math.min(W, H);
-        if (isCircle()) {
-            s.addCircle(W / 2f, H / 2f, m / 2f, Path.Direction.CW);
+        if (item.w == 1 && item.h == 1) {
+            s.addCircle(W / 2f, H / 2f, m / 2f - in, Path.Direction.CW);
         } else if (item.w == 1 || item.h == 1) {
-            s.addRoundRect(0, 0, W, H, m / 2f, m / 2f, Path.Direction.CW);
+            s.addRoundRect(in, in, W - in, H - in, m / 2f, m / 2f, Path.Direction.CW);
         } else {
             float r = Theme.radius(m, getResources().getDisplayMetrics().density);
-            if (th.smooth) return Theme.smoothRect(0, 0, W, H, r);
-            s.addRoundRect(0, 0, W, H, r, r, Path.Direction.CW);
+            if (th.smooth) return Theme.smoothRect(in, in, W - in, H - in, r);
+            s.addRoundRect(in, in, W - in, H - in, r, r, Path.Direction.CW);
         }
         return s;
     }
 
+    // riquadro del contenuto e misura (in celle) del disegno che si sta usando
+    private final WidgetBox box = new WidgetBox();
+    private int dw = 1, dh = 1;
+    private boolean turned;
+    private static final int[][] ANY = {};
+
+    /** Sceglie il riquadro in cui disegnare il contenuto, per qualsiasi misura e forma. */
+    private void layoutBox(float W, float H) {
+        float dp = getResources().getDisplayMetrics().density, m = Math.min(W, H);
+        int id = shapeId();
+        boolean slim = item.w == 1 || item.h == 1;
+        // i disegni a una riga, a una colonna e 1×1 stanno già dentro un cerchio o una pillola
+        float in = clear() || id < 0 ? 0 : Math.max(0, Shapes.inset(id) - (slim ? 0.22f : 0)) * m;
+        int[][] designs;
+        boolean left = false;
+        switch (item.type) {
+            case "photo": in = 0; designs = ANY; break; // riempie tutta la forma
+            case "date_vertical": case "weather_vertical": case "clock_pill": case "clock_bare": case "clock_stack":
+                designs = ANY; // si impaginano da soli su qualsiasi proporzione
+                break;
+            case "clock_dots": designs = H > W * 1.2f ? ANY : Widgets.baseSizes(item.type); break;
+            case "agenda": designs = item.w >= 2 && item.h >= 2 ? ANY : Widgets.baseSizes(item.type); break;
+            case "smartspace": in = 0; left = true; designs = Widgets.baseSizes(item.type); break;
+            default: designs = Widgets.baseSizes(item.type);
+        }
+        // widget a striscia (settimana, giornata, batteria…) in verticale: si ruota, come la Data verticale
+        turned = H > W * 1.6f && designs.length > 0 && !"smartspace".equals(item.type);
+        for (int[] d : designs) if (d[0] <= d[1]) turned = false;
+        if (turned) box.fit(H, W, item.h, item.w, designs, 12f * dp, in, false);
+        else box.fit(W, H, item.w, item.h, designs, 12f * dp, in, left);
+        dw = box.cols;
+        dh = box.rows;
+    }
+
     private boolean isCircle() {
-        return item.w == 1 && item.h == 1;
+        return dw == 1 && dh == 1;
     }
 
     @Override
@@ -271,6 +322,14 @@ class WidgetTile extends View {
             if (th.widgetScale > 1f) cv.clipPath(shapePath(W, H));
             cv.scale(th.widgetScale, th.widgetScale, W / 2f, H / 2f);
         }
+        layoutBox(W, H);
+        if (turned) {
+            cv.translate(0, H);
+            cv.rotate(-90);
+        }
+        cv.translate(box.x, box.y);
+        W = box.w;
+        H = box.h;
         switch (item.type) {
             case "smartspace": smartspace(cv, W, H); break;
             case "clock_dots": clockDots(cv, W, H); break;
@@ -333,13 +392,7 @@ class WidgetTile extends View {
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(Math.max(1f, getResources().getDisplayMetrics().density));
             p.setColor(th.stroke);
-            if (isCircle()) {
-                cv.drawCircle(W / 2f, H / 2f, m / 2f - 1, p);
-            } else {
-                float r = (item.w == 1 || item.h == 1) ? m / 2f : Theme.radius(m, getResources().getDisplayMetrics().density);
-                rf.set(1, 1, W - 1, H - 1);
-                cv.drawRoundRect(rf, r, r, p);
-            }
+            cv.drawPath(shapePath(W, H, 1), p);
             p.setStyle(Paint.Style.FILL);
         }
     }
@@ -369,13 +422,17 @@ class WidgetTile extends View {
     // ---------- orologi ----------
 
     private void clockDots(Canvas cv, float W, float H) {
+        if (H > W * 1.2f) {
+            clockStack(cv, W, H);
+            return;
+        }
         float pad = Math.min(W, H) * 0.22f;
         String t = time("HH:mm", "h:mm");
         float h = Math.min(H - pad * 2, H * 0.62f);
-        if (item.h >= 2) h = H * 0.42f;
-        Draw.big(cv, th, t, W / 2f, item.h >= 2 ? H * 0.42f : H / 2f, h, W - pad * 2,
+        if (dh >= 2) h = H * 0.42f;
+        Draw.big(cv, th, t, W / 2f, dh >= 2 ? H * 0.42f : H / 2f, h, W - pad * 2,
                 fg(), ":", acc(), 0, p, true, prog(0, t));
-        if (item.h >= 2) {
+        if (dh >= 2) {
             String d = new SimpleDateFormat("EEEE d MMMM", T.loc()).format(new Date());
             Draw.label(cv, th, d, W / 2f, H * 0.82f, H * 0.075f, sub(), 0, p, W - pad * 2);
         }
@@ -448,7 +505,7 @@ class WidgetTile extends View {
             fitText(cv, hh, W / 2f, rf.centerY(), rf.width() * 0.72f, rf.height() * 0.5f, fillText, th.numFace, 0);
             fitText(cv, mm, W / 2f, H * 0.75f - in * 0.3f, rf.width() * 0.72f, rf.height() * 0.5f, fg(), th.numFace, 0);
         } else {
-            float in = H * 0.1f, r = (H - in * 2) / 2f;
+            float in = H * 0.1f, r = Math.min(H - in * 2, W / 2f - in * 1.3f) / 2f;
             rf.set(in, in, W / 2f - in * 0.3f, H - in);
             cv.drawRoundRect(rf, r, r, p);
             fitText(cv, hh, rf.centerX(), H / 2f, rf.width() * 0.62f, rf.height() * 0.52f, fillText, th.numFace, 0);
@@ -495,8 +552,12 @@ class WidgetTile extends View {
 
     /** Ora essenziale: solo le cifre, grandi e sottili, senza fondo; sotto (se c'è spazio) data e meteo. */
     private void clockBare(Canvas cv, float W, float H) {
+        if (H > W * 1.2f) {
+            clockStack(cv, W, H);
+            return;
+        }
         String t = time("HH", "h") + " " + time("mm", "mm");
-        boolean tall = item.h >= 2;
+        boolean tall = dh >= 2;
         float pad = Math.min(W, H) * 0.08f;
         int col = wallAccent();
         Typeface light = Typeface.create(th.numFace, Typeface.NORMAL);
@@ -515,6 +576,13 @@ class WidgetTile extends View {
         String hh = time("HH", "hh"), mm = time("mm", "mm");
         float pad = Math.min(W, H) * 0.12f;
         float lineH = (H - pad * 2) / 2f;
+        if (W > H * 1.5f) {
+            // larga e bassa: ore e minuti affiancati
+            float half = (W - pad * 3) / 2f;
+            fitText(cv, hh, pad + half / 2f, H / 2f, half, (H - pad * 2) * 0.85f, wallAccent(), th.numFace, 0);
+            fitText(cv, mm, W - pad - half / 2f, H / 2f, half, (H - pad * 2) * 0.85f, fg(), th.numFace, 0);
+            return;
+        }
         fitText(cv, hh, W / 2f, pad + lineH * 0.5f, W - pad * 2, lineH * 0.8f, wallAccent(), th.numFace, 0);
         fitText(cv, mm, W / 2f, pad + lineH * 1.5f, W - pad * 2, lineH * 0.8f, fg(), th.numFace, 0);
     }
@@ -524,12 +592,28 @@ class WidgetTile extends View {
         Date now = new Date();
         String d = longest(H * 0.88f, W * 0.45f, th.titleFace, dateText("EEEE d MMMM", now), dateText("EEE d MMMM", now),
                 dateText("EEE d MMM", now));
+        if (W > H * 1.2f) {
+            // più larga che alta: la data si legge in orizzontale
+            d = longest(W * 0.88f, H * 0.45f, th.titleFace, dateText("EEEE d MMMM", now), dateText("EEE d MMMM", now),
+                    dateText("EEE d MMM", now));
+            fitText(cv, d, W / 2f, H / 2f, W * 0.86f, H * 0.62f, wallAccent(), th.titleFace, 0);
+            return;
+        }
         verticalText(cv, d, W / 2f, H / 2f, H * 0.88f, W * 0.62f, wallAccent(), th.titleFace);
     }
 
     /** Meteo verticale: simbolo in alto e temperatura ruotata sotto. */
     private void weatherVertical(Canvas cv, float W, float H) {
         int col = wallAccent();
+        if (W > H * 0.75f) {
+            // quadrato o largo: simbolo a sinistra e gradi a destra, in orizzontale
+            float s = Math.min(H * 0.7f, W * 0.36f), left = W * 0.08f;
+            Draw.icon(cv, State.wOk ? Draw.weatherIcon(State.wCode) : Draw.CLOUD, left + s / 2f, H / 2f, s * 0.85f, p, col, col);
+            float x = left + s + W * 0.05f;
+            fitText(cv, State.wOk ? State.wTemp + "°" : T.t("METEO"), (x + W * 0.93f) / 2f, H / 2f, W * 0.93f - x, H * 0.56f, col,
+                    th.numFace, 0);
+            return;
+        }
         float iconS = W * 0.56f;
         if (!State.wOk) {
             Draw.icon(cv, Draw.CLOUD, W / 2f, W * 0.5f, iconS, p, col, col);
@@ -640,7 +724,7 @@ class WidgetTile extends View {
             return;
         }
         float pad = Math.min(W, H) * 0.14f;
-        if (item.h == 1) {
+        if (dh == 1) {
             Draw.icon(cv, Draw.weatherIcon(State.wCode), pad + H * 0.25f, H / 2f, H * 0.42f, p, fg(), acc());
             Draw.big(cv, th, temp, W - pad, H / 2f, H * 0.36f, W * 0.45f, fg(), "°", acc(), 1, p, false);
             return;
@@ -697,7 +781,7 @@ class WidgetTile extends View {
      * della griglia (non l'altezza del widget), così testo e righe hanno la stessa grandezza in ogni misura.
      */
     private void agenda(Canvas cv, float W, float H) {
-        float u = Math.min(W / Math.max(1, item.w), H / Math.max(1, item.h));
+        float u = Math.min(W / Math.max(1, dw), H / Math.max(1, dh));
         float pad = u * 0.2f;
         float maxW = W - pad * 2;
         Date now = new Date();
@@ -733,10 +817,10 @@ class WidgetTile extends View {
 
     private void glance(Canvas cv, float W, float H) {
         Date now = new Date();
-        float pad = Math.min(W, H) * (item.h == 1 ? 0.2f : 0.12f);
+        float pad = Math.min(W, H) * (dh == 1 ? 0.2f : 0.12f);
         String wd = new SimpleDateFormat("EEEE", T.loc()).format(now);
         String dm = new SimpleDateFormat("d MMMM", T.loc()).format(now); // solo nelle etichette
-        if (item.w <= 2) {
+        if (dw <= 2) {
             // quadrato: data in alto, meteo a destra, evento in basso
             Draw.label(cv, th, wd, pad, pad + H * 0.07f, H * 0.075f, sub(), -1, p, W * 0.55f);
             Draw.big(cv, th, new SimpleDateFormat("d", T.loc()).format(now), pad, pad + H * 0.22f, H * 0.15f, W * 0.4f,
@@ -753,15 +837,15 @@ class WidgetTile extends View {
         if (State.wOk) {
             // meteo a destra: icona e temperatura
             String temp = State.wTemp + "°";
-            float th1 = item.h == 1 ? H * 0.22f : H * 0.12f;
-            float tw = Draw.big(cv, th, temp, right, item.h == 1 ? H / 2f : pad + H * 0.12f, th1, W * 0.22f, fg(), "°", acc(), 1, p, false);
-            float isz = item.h == 1 ? H * 0.36f : H * 0.2f;
-            Draw.icon(cv, Draw.weatherIcon(State.wCode), right - tw - isz * 0.75f, item.h == 1 ? H / 2f : pad + H * 0.12f, isz, p, fg(), acc());
+            float th1 = dh == 1 ? H * 0.22f : H * 0.12f;
+            float tw = Draw.big(cv, th, temp, right, dh == 1 ? H / 2f : pad + H * 0.12f, th1, W * 0.22f, fg(), "°", acc(), 1, p, false);
+            float isz = dh == 1 ? H * 0.36f : H * 0.2f;
+            Draw.icon(cv, Draw.weatherIcon(State.wCode), right - tw - isz * 0.75f, dh == 1 ? H / 2f : pad + H * 0.12f, isz, p, fg(), acc());
             weatherW = tw + isz * 1.4f;
-            if (item.h > 1) Draw.label(cv, th, State.describe(State.wCode), right, pad + H * 0.3f, H * 0.065f, sub(), 1, p, W * 0.35f);
+            if (dh > 1) Draw.label(cv, th, State.describe(State.wCode), right, pad + H * 0.3f, H * 0.065f, sub(), 1, p, W * 0.35f);
         }
         float textW = W - pad * 2 - weatherW - pad * 0.5f;
-        if (item.h == 1) {
+        if (dh == 1) {
             // una riga: data sopra, evento sotto
             Draw.label(cv, th, wd + " " + dm, pad, H * 0.42f, H * 0.17f, fg(), -1, p, textW);
             NextEvent.Ev e = NextEvent.current;
@@ -799,9 +883,9 @@ class WidgetTile extends View {
         int col = th.onWall;
         // ombra leggera come sui Pixel: il testo si legge su qualsiasi sfondo
         if (th.wall) p.setShadowLayer(3f * dp, 0, dp * 0.5f, th.darkOnWall ? 0x33FFFFFF : 0x66000000);
-        float s1 = Math.min(H * (item.h == 1 ? 0.3f : 0.17f), 26f * dp);
-        float s2 = Math.min(H * (item.h == 1 ? 0.19f : 0.11f), 16f * dp);
-        float y1 = item.h == 1 ? H * 0.46f : H * 0.34f;
+        float s1 = Math.min(H * (dh == 1 ? 0.3f : 0.17f), 26f * dp);
+        float s2 = Math.min(H * (dh == 1 ? 0.19f : 0.11f), 16f * dp);
+        float y1 = dh == 1 ? H * 0.46f : H * 0.34f;
         float y2 = y1 + s1 * 0.55f + s2 * 1.25f;
         String date = new SimpleDateFormat(T.en ? "EEE, MMM d" : "EEE d MMM", T.loc()).format(new Date());
         date = date.substring(0, 1).toUpperCase(T.loc()) + date.substring(1);
@@ -1051,7 +1135,7 @@ class WidgetTile extends View {
             return;
         }
         float hd = State.heading;
-        boolean small = item.w == 1;
+        boolean small = dw == 1;
         float rr = R * 0.84f;
         // quadrante a tacche che ruota: lunghe ogni 30°, corte ogni 10°
         p.setStyle(Paint.Style.STROKE);
@@ -1116,7 +1200,7 @@ class WidgetTile extends View {
             Draw.label(cv, th, d == 0 ? "" : unit, W / 2f, H * 0.74f, H * 0.09f, sub(), 0, p, W * 0.6f);
             return;
         }
-        if (item.h == 1) {
+        if (dh == 1) {
             float w = Draw.big(cv, th, num, pad, H / 2f, H * 0.38f, W * 0.5f, numColor, "", acc(), -1, p, true);
             float x = pad + w + H * 0.18f, maxW = W - x - pad;
             Draw.label(cv, th, title, x, H * 0.46f, H * 0.16f, fg(), -1, p, maxW);
@@ -1157,9 +1241,9 @@ class WidgetTile extends View {
             Draw.label(cv, th, c0[0], W / 2f, H * 0.74f, H * 0.085f, sub(), 0, p, W * 0.6f);
             return;
         }
-        if (item.h >= 2 && item.w <= 2) {
+        if (dh >= 2 && dw <= 2) {
             // elenco verticale: città a sinistra, ora a destra
-            int n = Math.min(z.size(), item.h >= 3 ? 5 : 3);
+            int n = Math.min(z.size(), dh >= 3 ? 5 : 3);
             float rowH = (H - pad * 2) / n;
             for (int i = 0; i < n; i++) {
                 String[] c = z.get(i);
@@ -1171,9 +1255,9 @@ class WidgetTile extends View {
             }
             return;
         }
-        int n = Math.min(z.size(), item.w <= 2 ? 2 : 4);
+        int n = Math.min(z.size(), dw <= 2 ? 2 : 4);
         float cw = (W - pad * 2) / n;
-        boolean tall = item.h >= 2;
+        boolean tall = dh >= 2;
         for (int i = 0; i < n; i++) {
             String[] c = z.get(i);
             float x = pad + cw * i + cw / 2f;
@@ -1202,7 +1286,7 @@ class WidgetTile extends View {
         int goal = Math.max(100, State.stepGoal);
         int s = State.steps;
         float frac = Math.min(1f, s / (float) goal);
-        if (item.h >= 2 || isCircle()) {
+        if (dh >= 2 || isCircle()) {
             boolean circ = isCircle();
             float R = m * (circ ? 0.38f : 0.36f);
             progressRing(cv, cx, cy, R, m * (circ ? 0.075f : 0.06f), frac);
@@ -1312,7 +1396,7 @@ class WidgetTile extends View {
                 acc(), -1, p, true);
         Draw.big(cv, th, pct + "%", W - pad, pad + head * 0.4f, head * 0.55f, W * 0.4f, accT(), "", acc(), 1, p, true);
         // dodici mesi come barre verticali: piene quelle passate, a metà quella in corso
-        int rows = item.w <= 2 ? 2 : 1, cols = 12 / rows;
+        int rows = dw <= 2 ? 2 : 1, cols = 12 / rows;
         int month = c.get(Calendar.MONTH);
         float frac = (c.get(Calendar.DAY_OF_MONTH) - 1 + c.get(Calendar.HOUR_OF_DAY) / 24f) / c.getActualMaximum(Calendar.DAY_OF_MONTH);
         String[] ini = T.en ? new String[]{"J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"}
@@ -1435,7 +1519,7 @@ class WidgetTile extends View {
             return;
         }
         float pad = Math.min(W, H) * 0.14f;
-        float baseY = item.h >= 2 ? H * 0.62f : H * 0.66f;
+        float baseY = dh >= 2 ? H * 0.62f : H * 0.66f;
         float R = Math.min((W - pad * 2) / 2f, baseY - pad * 1.2f);
         float cx = W / 2f;
         int n = 25;
@@ -1454,10 +1538,10 @@ class WidgetTile extends View {
             p.setColor(acc());
             cv.drawCircle(cx - (float) Math.cos(a) * R, baseY - (float) Math.sin(a) * R, R * 0.1f, p);
         }
-        float ls = item.h >= 2 ? H * 0.075f : H * 0.13f;
+        float ls = dh >= 2 ? H * 0.075f : H * 0.13f;
         Draw.big(cv, th, State.sunrise, pad, baseY + ls * 1.4f, ls, W * 0.4f, fg(), ":", acc(), -1, p, true);
         Draw.big(cv, th, State.sunset, W - pad, baseY + ls * 1.4f, ls, W * 0.4f, fg(), ":", acc(), 1, p, true);
-        if (item.h >= 2 && State.uvMax >= 0) {
+        if (dh >= 2 && State.uvMax >= 0) {
             Draw.label(cv, th, "UV max " + State.uvMax, W / 2f, H - pad * 0.7f, H * 0.06f, sub(), 0, p, W * 0.8f);
         }
     }
@@ -1470,7 +1554,7 @@ class WidgetTile extends View {
             return;
         }
         int start = State.hourIndex();
-        int n = Math.min(item.w >= 4 ? 6 : 4, State.hTemp.length - start);
+        int n = Math.min(dw >= 4 ? 6 : 4, State.hTemp.length - start);
         if (n <= 0) return;
         float pad = Math.min(W, H) * 0.1f;
         float cw = (W - pad * 2) / n;
@@ -1479,7 +1563,7 @@ class WidgetTile extends View {
             lo = Math.min(lo, State.hTemp[start + i]);
             hi = Math.max(hi, State.hTemp[start + i]);
         }
-        boolean tall = item.h >= 2;
+        boolean tall = dh >= 2;
         for (int i = 0; i < n; i++) {
             int k = start + i;
             float x = pad + cw * i + cw / 2f;
@@ -1560,7 +1644,7 @@ class WidgetTile extends View {
         android.text.TextPaint tp = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
         tp.setColor(fg());
         tp.setTypeface(th.nuovo ? th.titleFace : Fonts.medium);
-        float size = Math.min(W, H) * (item.w >= 4 ? 0.13f : 0.11f);
+        float size = Math.min(W, H) * (dw >= 4 ? 0.13f : 0.11f);
         String text = proverb(item);
         android.text.StaticLayout sl;
         float maxH = H - pad * 2 - H * 0.12f;
@@ -1641,7 +1725,7 @@ class WidgetTile extends View {
         float used = total > 0 ? (total - free) / (float) total : 0;
         float pad = Math.min(W, H) * 0.14f;
         String gb = String.format(T.loc(), "%.0f", free / 1e9);
-        boolean tall = item.h >= 2;
+        boolean tall = dh >= 2;
         int col = used > 0.9f ? (th.light ? 0xFFC0161D : 0xFFFF8A80) : acc();
         Draw.label(cv, th, T.t("Memoria libera"), pad, tall ? pad + H * 0.06f : H * 0.32f, tall ? H * 0.065f : H * 0.13f, sub(), -1,
                 p, W - pad * 2);
@@ -1661,14 +1745,14 @@ class WidgetTile extends View {
     private void note(Canvas cv, float W, float H) {
         String t = WData.get(item, "t", "");
         float pad = Math.min(W, H) * 0.14f;
-        Draw.label(cv, th, T.t("Nota"), pad, pad + H * 0.04f, Math.min(W, H) * (item.h == 1 ? 0.12f : 0.07f), accT(), -1, p,
+        Draw.label(cv, th, T.t("Nota"), pad, pad + H * 0.04f, Math.min(W, H) * (dh == 1 ? 0.12f : 0.07f), accT(), -1, p,
                 W * 0.5f);
         android.text.TextPaint tp = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
         tp.setColor(t.isEmpty() ? sub() : fg());
         tp.setTypeface(th.bodyFace);
-        float size = Math.min(W, H) * (item.h == 1 ? 0.22f : 0.1f);
+        float size = Math.min(W, H) * (dh == 1 ? 0.22f : 0.1f);
         String text = t.isEmpty() ? T.t("Tocca per scrivere") : t;
-        float top = pad + H * (item.h == 1 ? 0.12f : 0.1f);
+        float top = pad + H * (dh == 1 ? 0.12f : 0.1f);
         float maxH = H - top - pad * 0.7f;
         android.text.StaticLayout sl;
         do {
@@ -1716,9 +1800,10 @@ class WidgetTile extends View {
     /** Pulsante della musica sotto l'ultimo tocco: 1 indietro, 2 play/pausa, 3 avanti, 0 nessuno. */
     int mediaHit() {
         float W = getWidth(), H = contentH(), s = th.widgetScale;
-        RectF[] b = mediaButtons(W, H);
+        layoutBox(W, H);
+        RectF[] b = mediaButtons(box.w, box.h);
         // il tocco riportato nelle coordinate del disegno (che può essere ingrandito o rimpicciolito)
-        float tx = W / 2f + (touchX - W / 2f) / s, ty = H / 2f + (touchY - H / 2f) / s;
+        float tx = W / 2f + (touchX - W / 2f) / s - box.x, ty = H / 2f + (touchY - H / 2f) / s - box.y;
         for (int i = 0; i < 3; i++) {
             RectF r = new RectF(b[i]);
             r.inset(-r.width() * 0.15f, -r.height() * 0.2f);
@@ -1729,7 +1814,7 @@ class WidgetTile extends View {
 
     private RectF[] mediaButtons(float W, float H) {
         RectF[] out = new RectF[3];
-        boolean tall = item.h >= 2;
+        boolean tall = dh >= 2;
         float bs = tall ? Math.min(W, H) * 0.2f : H * 0.42f;
         float gap = bs * 0.35f;
         float total = bs * 3 + gap * 2;
@@ -1750,7 +1835,7 @@ class WidgetTile extends View {
     private void media(Canvas cv, float W, float H) {
         float m = Math.min(W, H);
         if (!DotNotifications.active()) {
-            if (item.h == 1 && item.w > 1) {
+            if (dh == 1 && dw > 1) {
                 // una riga: simbolo a sinistra e invito accanto, leggibile
                 Draw.icon(cv, SectionIcons.MUSIC, H * 0.55f, H / 2f, H * 0.38f, p, accT(), acc());
                 Draw.label(cv, th, T.t("Tocca per vedere la musica in riproduzione"), H * 0.98f, H / 2f + H * 0.07f, H * 0.19f,
@@ -1761,7 +1846,7 @@ class WidgetTile extends View {
             Draw.label(cv, th, T.t("Tocca per attivare"), W / 2f, H * 0.82f, m * 0.08f, sub(), 0, p, W * 0.9f);
             return;
         }
-        boolean tall = item.h >= 2;
+        boolean tall = dh >= 2;
         float pad = tall ? m * 0.12f : H * 0.16f;
         float artS = tall ? Math.min(H * 0.42f, W * 0.4f) : H - pad * 2;
         RectF art = new RectF(pad, pad, pad + artS, pad + artS);
@@ -1859,15 +1944,15 @@ class WidgetTile extends View {
     private void usage(Canvas cv, float W, float H) {
         float m = Math.min(W, H);
         if (!Usage.permitted) {
-            Draw.icon(cv, HOURGLASS, W / 2f, H * (item.h >= 2 ? 0.4f : 0.5f), m * 0.3f, p, fg(), acc());
-            if (item.h >= 2)
+            Draw.icon(cv, HOURGLASS, W / 2f, H * (dh >= 2 ? 0.4f : 0.5f), m * 0.3f, p, fg(), acc());
+            if (dh >= 2)
                 Draw.label(cv, th, T.t("Tocca per attivare"), W / 2f, H * 0.82f, m * 0.08f, sub(), 0, p, W * 0.9f);
             return;
         }
         List<Usage.App> top = Usage.today;
         String total = Usage.shortFmt(Usage.total);
-        float pad = item.h >= 2 ? m * 0.12f : H * 0.2f;
-        if (item.h == 1) {
+        float pad = dh >= 2 ? m * 0.12f : H * 0.2f;
+        if (dh == 1) {
             Draw.label(cv, th, T.t("Oggi"), pad, H * 0.36f, H * 0.14f, sub(), -1, p, W * 0.4f);
             Draw.big(cv, th, total, pad, H * 0.64f, H * 0.26f, W * 0.5f, fg(), "hmHM", acc(), -1, p, false);
             if (W > H * 3 && !top.isEmpty()) {

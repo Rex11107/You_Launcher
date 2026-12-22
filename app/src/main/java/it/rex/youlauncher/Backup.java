@@ -31,7 +31,7 @@ final class Backup {
             "drawerAll", "ghost", "labels", "panel", "scHint", "wall", "h24", "badges", "dockBg", "hideStatus", "locked", "focusDnd", "hardBlock", "onboarded", "hiddenLock", "hiddenSearch", "standby", "oneHand",
             "inboxSeen", "workSec", "volPanel", "ringOn", "ringText", "ringTransfer", "ringTimer", "ringCharge"));
     private static final Set<String> INTS = new HashSet<>(Arrays.asList("blurWallId", "cols", "pages", "stepAcc",
-            "stepGoal", "stepToday", "wallVer", "dockRows", "accentC", "iconShape", "rows", "dockMax", "pageAnim", "menuAnim", "animSpeed", "openAnim",
+            "stepGoal", "stepToday", "wallVer", "dockRows", "accentC", "iconShape", "widgetShape", "rows", "dockMax", "pageAnim", "menuAnim", "animSpeed", "openAnim",
             "badgeStyle", "badgeSize", "badgePos", "badgeColor",
             "wallStyle", "wallTab", "liveStyle", "glStyle", "volDots", "ringDx", "ringDy", "ringSize"));
     private static final Set<String> LONGS = new HashSet<>(Arrays.asList("mlat", "mlon", "newsTime", "updCheck", "wt"));
@@ -55,7 +55,7 @@ final class Backup {
      * notizie, app nascoste o bloccate, limiti, sveglie, chiavi o impostazioni dell'IA (elenco esplicito di ciò che entra).
      */
     static final Set<String> SHARE_KEYS = new HashSet<>(Arrays.asList(
-            "style", "mode", "icons", "accentC", "iconShape", "iconScale", "iconPack", "rows", "cols", "pages",
+            "style", "mode", "icons", "accentC", "iconShape", "widgetShape", "widgetCatShapes", "iconScale", "iconPack", "rows", "cols", "pages",
             "dock", "dockMax", "dockRows", "dockBg", "labels", "h24", "hideStatus", "wall", "wallStyle", "wallVer", "ghost",
             "anim", "animSpeed", "pageAnim", "menuAnim", "openAnim", "badges", "badgeStyle", "badgeSize", "badgePos",
             "badgeColor", "drawerOrder", "drawerAll", "sections", "panel", "panelOrder", "panelOff", "engine",

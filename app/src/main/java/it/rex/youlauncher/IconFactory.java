@@ -36,67 +36,14 @@ final class IconFactory {
     /** Icone a colori: un po' più piccole della piastrella, perché un colore pieno pesa più di un simbolo. */
     private static final float COLOR_SIZE = 0.80f;
 
-    /**
-     * Forma delle icone: 0 cerchio, 1 squircle, 2 quadrato arrotondato, 3 quadrato, e le forme di Android 16:
-     * 4 arco, 5 biscotto a 4 lati, 6 biscotto a 7 lati, 7 trifoglio.
-     */
-    static final int SHAPES = 8;
+    /** Forma generale delle icone (vedi Shapes). */
     static int shape = 0;
+    /** Forma scelta per la singola icona che si sta disegnando (app o sezione); null = quella generale. */
+    static final ThreadLocal<Integer> own = new ThreadLocal<>();
 
     static android.graphics.Path shapePath(float size, float inset) {
-        android.graphics.Path path = new android.graphics.Path();
-        float l = inset, r = size - inset;
-        switch (shape) {
-            case 1: {
-                // superellisse (n = 4): la forma "squircle"
-                float cx = size / 2f, rad = size / 2f - inset;
-                for (int i = 0; i <= 72; i++) {
-                    double t = Math.PI * 2 * i / 72;
-                    double c = Math.cos(t), s = Math.sin(t);
-                    float x = cx + (float) (Math.signum(c) * Math.pow(Math.abs(c), 0.5) * rad);
-                    float y = cx + (float) (Math.signum(s) * Math.pow(Math.abs(s), 0.5) * rad);
-                    if (i == 0) path.moveTo(x, y);
-                    else path.lineTo(x, y);
-                }
-                path.close();
-                break;
-            }
-            case 2: path.addRoundRect(l, l, r, r, size * 0.24f, size * 0.24f, android.graphics.Path.Direction.CW); break;
-            case 4: {
-                // arco: semicerchio in alto, angoli appena arrotondati in basso
-                float rad = (r - l) / 2f, c = size * 0.16f;
-                path.moveTo(l, l + rad);
-                path.arcTo(new RectF(l, l, r, r), 180, 180, false);
-                path.lineTo(r, r - c);
-                path.quadTo(r, r, r - c, r);
-                path.lineTo(l + c, r);
-                path.quadTo(l, r, l, r - c);
-                path.close();
-                break;
-            }
-            case 5: polar(path, size, inset, 4, 0.075f); break;
-            case 6: polar(path, size, inset, 7, 0.06f); break;
-            case 7: polar(path, size, inset, 4, 0.2f); break;
-            case 3: path.addRoundRect(l, l, r, r, size * 0.06f, size * 0.06f, android.graphics.Path.Direction.CW); break;
-            default: path.addCircle(size / 2f, size / 2f, size / 2f - inset, android.graphics.Path.Direction.CW);
-        }
-        return path;
-    }
-
-    /** Forma a "biscotto" o a trifoglio: un cerchio con n lobi morbidi, profondi quanto depth (0..1). */
-    private static void polar(android.graphics.Path path, float size, float inset, int n, float depth) {
-        float cx = size / 2f, max = size / 2f - inset;
-        float base = max / (1f + depth);
-        int steps = 180;
-        for (int i = 0; i <= steps; i++) {
-            double t = Math.PI * 2 * i / steps;
-            // i lobi puntano in alto, come nelle forme di Android
-            float rr = base * (1f + depth * (float) Math.cos(n * (t + Math.PI / 2)));
-            float x = cx + (float) Math.cos(t) * rr, y = cx + (float) Math.sin(t) * rr;
-            if (i == 0) path.moveTo(x, y);
-            else path.lineTo(x, y);
-        }
-        path.close();
+        Integer o = own.get();
+        return Shapes.path(o != null ? o : shape, size, size, inset);
     }
 
     /** Immagine scelta dall'utente come icona: ritagliata al centro dentro la forma. */
@@ -119,7 +66,10 @@ final class IconFactory {
     }
 
     private static Bitmap makeLocked(Drawable d, int size, String style, boolean red, int mode, Theme th) {
-        if (mode == MODE_ORIGINAL) return original(d, size); // scelta esplicita per questa app: intatta
+        if (mode == MODE_ORIGINAL) {
+            // scelta esplicita per questa app: intatta, a meno che non le si sia data anche una forma
+            return own.get() != null ? uniform(d, size, th) : original(d, size);
+        }
         if (COLOR.equals(style) && !red && mode != MODE_GLYPH) return uniform(d, size, th);
 
         Bitmap mask = glyph(d, size * 2, mode == MODE_GLYPH); // risoluzione doppia per bordi puliti
@@ -286,9 +236,9 @@ final class IconFactory {
     }
 
     /** Icona di un pacchetto di icone: si disegna così com'è. */
-    static Bitmap fromPack(Drawable d, int size) {
+    static Bitmap fromPack(Drawable d, int size, Theme th) {
         synchronized (d) {
-            return original(d, size);
+            return own.get() != null ? uniform(d, size, th) : original(d, size);
         }
     }
 

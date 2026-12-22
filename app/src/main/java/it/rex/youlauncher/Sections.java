@@ -31,6 +31,8 @@ final class Sections {
 
     static final class Section {
         String name, icon, cat;
+        /** Forma delle icone delle app di questa sezione (Shapes.INHERIT = quella generale). */
+        int shape = Shapes.INHERIT;
         final List<Entry> entries = new ArrayList<>();
     }
 
@@ -54,6 +56,7 @@ final class Sections {
                 s.name = o.optString("n", "Sezione");
                 s.icon = o.optString("i", "shapes");
                 s.cat = o.has("c") ? o.optString("c") : null;
+                s.shape = Math.max(Shapes.INHERIT, Math.min(Shapes.COUNT - 1, o.optInt("s", Shapes.INHERIT)));
                 JSONArray e = o.optJSONArray("e");
                 if (e != null) {
                     for (int j = 0; j < e.length(); j++) {
@@ -86,6 +89,7 @@ final class Sections {
                 o.put("n", s.name);
                 o.put("i", s.icon);
                 if (s.cat != null) o.put("c", s.cat);
+                if (s.shape >= 0) o.put("s", s.shape);
                 JSONArray e = new JSONArray();
                 for (Entry en : s.entries) {
                     JSONObject x = new JSONObject();

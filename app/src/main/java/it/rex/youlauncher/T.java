@@ -19,6 +19,22 @@ final class T {
     static {
         String[] a = {
             // ---------- You Launcher: Material You ----------
+            "Biscotto a 12 lati", "12-sided cookie",
+            "Goccia", "Teardrop",
+            "Foglia", "Leaf",
+            "Come il tema", "Follow theme",
+            "Forma", "Shape",
+            "Forma dell'icona", "Icon shape",
+            "Forma dei widget", "Widget shape",
+            " scelte a parte", " set separately",
+            "Tutte le icone", "All icons",
+            "Le app di una sezione", "Apps in a section",
+            "Una singola app", "A single app",
+            "Togli le scelte a parte", "Remove separate choices",
+            "Tutte le icone hanno la forma generale", "All icons use the general shape",
+            "Tutti i widget", "All widgets",
+            "Una categoria di widget", "A widget category",
+            "Tutti i widget hanno la forma generale", "All widgets use the general shape",
             "Moderni e trasparenti", "Modern and transparent",
             "Ora essenziale", "Bare clock",
             "Ora impilata", "Stacked clock",
