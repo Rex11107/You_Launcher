@@ -7221,14 +7221,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     /** Barra, carosello a destra o a sinistra, nascosto: la home si adatta allo spazio che cambia in basso. */
     private void setDockStyle(String style) {
         boolean hide = "none".equals(style);
-        int bar = 0; // altezza che la griglia guadagna (o perde) rispetto ad adesso
-        boolean barNow = dockMax() > 0 && !arcMode(), barThen = "bar".equals(style);
-        if (barNow && !barThen) bar = dock.getHeight();
-        else if (!barNow && barThen) bar = -px(dockRows() == 2 && dockKeys().size() > (dockMax() == 0 ? 5 : dockMax()) ? 140 : 76);
-        if (bar != 0 && !grids.isEmpty()) {
-            int nr = grids.get(0).rowsFor(TileGrid.COLS, TileGrid.ROWS, bar);
-            if (nr != rows()) rescaleHome(TileGrid.COLS, TileGrid.ROWS, bar);
-        }
+        fitHomeToDock("bar".equals(style) ? dockHeight(dockMax() == 0 ? 5 : dockMax(), dockRows()) : 0);
         SharedPreferences.Editor e = prefs.edit();
         if (hide) e.putInt("dockMax", 0);
         else {
@@ -7237,6 +7230,71 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         }
         e.apply();
         recreate();
+    }
+
+    /** Altezza della barra del dock con tante app per riga e tante righe. */
+    private int dockHeight(int max, int rows) {
+        return max == 0 ? 0 : px(rows == 2 && dockKeys().size() > max ? 140 : 76);
+    }
+
+    /**
+     * Il dock sta per diventare alto newH: con le righe automatiche la griglia può guadagnarne o perderne.
+     * Niente si ridimensiona: con più righe resta tutto fermo, con meno si sposta solo ciò che resterebbe fuori,
+     * e torna al suo posto quando lo spazio ricompare.
+     */
+    private void fitHomeToDock(int newH) {
+        if (grids.isEmpty()) return;
+        int or = rows(), nr = grids.get(0).rowsFor(TileGrid.COLS, TileGrid.ROWS, (dock.isShown() || dock.getVisibility() == View.VISIBLE ? dock.getHeight() : 0) - newH);
+        if (nr == or) return;
+        String geo = geometry(items);
+        try {
+            org.json.JSONObject o = new org.json.JSONObject(prefs.getString("gridBase", "{}"));
+            String[] g = o.optString("g").split(";");
+            if (geo.equals(o.optString("now")) && g.length == items.size() && o.getInt("c") == TileGrid.COLS && o.getInt("r") == nr) {
+                // si torna alle righe di prima e nel frattempo non è stato spostato niente: disposizione identica
+                List<GridScaler.Box> back = new ArrayList<>();
+                for (String p : g) {
+                    String[] v = p.split(",");
+                    back.add(new GridScaler.Box(Integer.parseInt(v[0]), Integer.parseInt(v[1]), Integer.parseInt(v[2]),
+                            Integer.parseInt(v[3]), Integer.parseInt(v[4]), null));
+                }
+                pages = Math.max(1, o.getInt("p"));
+                putBoxes(back);
+                prefs.edit().remove("gridBase").apply();
+                return;
+            }
+        } catch (Exception ignored) {
+        }
+        boolean out = false;
+        List<GridScaler.Box> boxes = new ArrayList<>();
+        for (Item it : items) {
+            out |= it.row + it.h > nr;
+            boolean one = it.w == 1 && it.h == 1;
+            boxes.add(new GridScaler.Box(it.page, it.col, it.row, it.w, it.h, one ? new int[][]{{1, 1}} : free(it) ? null : sizesOf(it)));
+        }
+        if (!out) return;
+        int before = pages;
+        putBoxes(GridScaler.fit(boxes, TileGrid.COLS, nr));
+        try {
+            org.json.JSONObject o = new org.json.JSONObject();
+            o.put("g", geo).put("c", TileGrid.COLS).put("r", or).put("p", before).put("now", geometry(items));
+            prefs.edit().putString("gridBase", o.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void putBoxes(List<GridScaler.Box> l) {
+        for (int i = 0; i < items.size(); i++) {
+            Item it = items.get(i);
+            GridScaler.Box b = l.get(i);
+            it.page = b.page;
+            it.col = b.col;
+            it.row = b.row;
+            it.w = b.w;
+            it.h = b.h;
+            pages = Math.max(pages, b.page + 1);
+        }
+        saveLayout();
     }
 
     /** Quante app entrano nel dock in tutto (per riga × righe; il carosello ne scorre fino a 20). */
@@ -9201,12 +9259,14 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         }
         if (!arcOn && dockMax() > 0) st.row(SectionIcons.DOCK, T.t("App nel dock"), dockL[dockCur] + (dockRows() == 2 && dockMax() > 0 ? T.t(" per riga") : ""),
                 () -> Sheet.list(this, th, T.t("App nel dock"), dockL, dockCur, w -> {
+            fitHomeToDock(dockHeight(w == 0 ? 0 : w + 2, dockRows()));
             prefs.edit().putInt("dockMax", w == 0 ? 0 : w + 2).apply();
             recreate();
         }));
         if (dockMax() > 0 && !arcOn) {
             st.row(SectionIcons.ROWS, T.t("Righe del dock"), dockRows() == 2 ? T.t("Due righe: fino a ") + dockCap() + " app" : T.t("Una riga"),
                     () -> Sheet.list(this, th, T.t("Righe del dock"), new String[]{T.t("Una riga"), T.t("Due righe")}, dockRows() - 1, w -> {
+                        fitHomeToDock(dockHeight(dockMax(), w + 1));
                         prefs.edit().putInt("dockRows", w + 1).apply();
                         recreate();
                     }));
@@ -9671,13 +9731,9 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
      * sempre da quella, così gli arrotondamenti non si sommano e tornando indietro la home è identica.
      */
     private void rescaleHome(int nc, int rowsPref) {
-        rescaleHome(nc, rowsPref, 0);
-    }
-
-    private void rescaleHome(int nc, int rowsPref, int extra) {
         if (grids.isEmpty()) return;
         int oc = TileGrid.COLS, or = rows();
-        int nr = Math.max(1, grids.get(0).rowsFor(nc, rowsPref, extra));
+        int nr = Math.max(1, grids.get(0).rowsFor(nc, rowsPref));
         String geo = geometry(items), base = geo;
         int basePages = pages;
         try {
@@ -9696,7 +9752,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         List<GridScaler.Box> boxes = new ArrayList<>();
         float dpW = grids.get(0).getWidth(), gap = grids.get(0).getGap();
         float cw = Math.max(1f, (dpW - grids.get(0).getPadH() * 2 - gap * (nc - 1)) / nc);
-        float ch = Math.max(1f, (grids.get(0).getHeight() + extra - grids.get(0).getPadTop() + gap) / nr - gap);
+        float ch = Math.max(1f, (grids.get(0).getHeight() - grids.get(0).getPadTop() + gap) / nr - gap);
         for (int i = 0; i < items.size(); i++) {
             Item it = items.get(i);
             String[] v = parts[i].split(",");

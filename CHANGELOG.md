@@ -2,6 +2,9 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.26
+- Cambiare le impostazioni del dock **non sposta e non ridimensiona più i widget**. Se la griglia perde una riga si sposta solo ciò che resterebbe fuori, e torna al suo posto quando la riga ricompare.
+
 ## 1.0.25
 - Dock a carosello: nuova impostazione **Velocità di rotazione**, da 1 a 4. Il livello predefinito (2) è più lento di prima; il 3 è la velocità della 1.0.24.
 
