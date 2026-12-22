@@ -12,6 +12,9 @@ import android.view.View;
 class AppTile extends View {
     /** Dimensione delle icone scelta dall'utente (1 = normale). */
     static float SCALE = 1f;
+    /** Misura dei nomi (1 = normale) e colore: 0 automatico, 1 accento, altrimenti il colore. */
+    static float LABEL = 1f;
+    static int labelColor = 0;
 
     interface Source {
         Bitmap iconFor(String key, int size);
@@ -64,7 +67,7 @@ class AppTile extends View {
         float cx = W / 2f;
         // icona e nome come un blocco unico centrato: nelle righe più alte non si allontanano
         float fs = Math.max(0.85f, Math.min(1.3f, getResources().getConfiguration().fontScale));
-        float ts = m * 0.13f * fs;
+        float ts = m * 0.13f * fs * LABEL;
         float top = (H - (size + m * 0.08f + ts)) / 2f;
         float cy = showLabel ? top + size / 2f : H / 2f;
         Bitmap b = src.iconFor(item.data, Math.round(size));
@@ -86,8 +89,10 @@ class AppTile extends View {
             p.setTypeface(th.bodyFace);
             // segue la dimensione del testo scelta nelle impostazioni di Android (entro un limite, per starci)
             p.setTextSize(ts);
-            p.setColor(th.wall ? 0xFFFFFFFF : th.onTile);
-            if (th.wall) p.setShadowLayer(m * 0.03f, 0, 0, 0x99000000);
+            int lc = labelColor == 1 ? (th.wall ? th.palette.tone(Palette.A1, th.darkOnWall ? 35 : 80) : th.accentText) : labelColor;
+            p.setColor(lc != 0 ? lc : th.wall ? 0xFFFFFFFF : th.onTile);
+            // ombra scura sotto i nomi chiari, chiara sotto quelli scuri
+            if (th.wall) p.setShadowLayer(m * 0.03f, 0, 0, android.graphics.Color.luminance(p.getColor()) < 0.25f ? 0x99FFFFFF : 0x99000000);
             // il nome accorciato si calcola una volta sola per nome e larghezza
             if (!l.equals(cacheLabel) || W != cacheW) {
                 cacheLabel = l;

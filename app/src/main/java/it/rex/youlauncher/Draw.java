@@ -64,6 +64,9 @@ final class Draw {
      * Numeri e titoli grandi nel carattere dei numeri (forceDots e progress restano per compatibilità e non cambiano nulla).
      * align: -1 sinistra, 0 centro, 1 destra. (ax, cy) = ancoraggio orizzontale e centro verticale.
      */
+    /** Carattere del widget che si sta disegnando (null = quello del tema). Solo dal thread dell'interfaccia. */
+    static android.graphics.Typeface face;
+
     static float big(Canvas cv, Theme th, String text, float ax, float cy, float h, float maxW,
                      int color, String accentChars, int accent, int align, Paint p, boolean forceDots) {
         return big(cv, th, text, ax, cy, h, maxW, color, accentChars, accent, align, p, forceDots, null);
@@ -73,7 +76,7 @@ final class Draw {
                      int color, String accentChars, int accent, int align, Paint p, boolean forceDots,
                      float[] progress) {
         p.setStyle(Paint.Style.FILL);
-        p.setTypeface(th.numFace);
+        p.setTypeface(face != null ? face : th.numFace);
         p.setTextSize(h * 1.38f);
         float w = p.measureText(text);
         if (w > maxW) {
@@ -95,7 +98,7 @@ final class Draw {
     static float label(Canvas cv, Theme th, String s, float ax, float baseline, float size,
                        int color, int align, Paint p, float maxW) {
         p.setStyle(Paint.Style.FILL);
-        p.setTypeface(th.labelFace);
+        p.setTypeface(face != null ? face : th.labelFace);
         p.setTextSize(size);
         p.setColor(color);
         s = T.t(s);

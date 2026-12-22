@@ -238,6 +238,12 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         TileGrid.ROWS = Math.max(0, Math.min(9, prefs.getInt("rows", 0)));
         TileGrid.FILL = prefs.getBoolean("rowsFill", true);
         IconFactory.shape = Shapes.clamp(prefs.getInt("iconShape", 0));
+        WidgetTile.globalFont = prefs.getString("widgetFont", "");
+        WidgetTile.globalColor = prefs.getString("widgetColor", "");
+        AppTile.LABEL = Math.max(0.8f, Math.min(1.4f, prefs.getFloat("labelSize", 1f)));
+        AppTile.labelColor = prefs.getInt("labelColor", 0);
+        AppSections.ICON = Math.max(0.75f, Math.min(1.4f, prefs.getFloat("drawerIcon", 1f)));
+        AppSections.NAMES = Math.max(0, Math.min(2, prefs.getInt("drawerNames", 2)));
         WidgetTile.globalShape = Math.max(Shapes.AUTO, Math.min(Shapes.COUNT - 1, prefs.getInt("widgetShape", Shapes.AUTO)));
         WidgetTile.categoryShapes = jsonMap(prefs.getString("widgetCatShapes", "{}"));
         AppTile.SCALE = Math.max(0.7f, Math.min(1.25f, prefs.getFloat("iconScale", 1f)));
@@ -985,6 +991,12 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
         if (prefs.getBoolean("panel", true)) {
             panel = new LeftPanel(this, th, prefs, h24, new LeftPanel.Host() {
+                @Override public int background() { return screenBg("panelBgL"); }
+                @Override public void lookSettings() {
+                    HomeActivity.this.closePanel();
+                    showSettings();
+                    openSettingsPage(SP_HOME);
+                }
                 @Override public void closePanel() { HomeActivity.this.closePanel(); }
                 @Override public void startSafe(Intent i) { safeStart(i); }
                 @Override public void toast(String s) { HomeActivity.this.toast(s); }
@@ -1205,7 +1217,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private void buildDrawer() {
         drawer = new LinearLayout(this);
         drawer.setOrientation(LinearLayout.VERTICAL);
-        drawer.setBackgroundColor(th.drawerBg);
+        drawer.setBackgroundColor(screenBg("drawerBgL"));
         drawer.setPadding(px(16), px(28), px(16), 0);
         drawer.setVisibility(View.GONE);
         drawer.setClickable(true);
@@ -1900,9 +1912,10 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         // withLayer: la home viene disegnata una volta in un'immagine e poi solo spostata e sfumata.
         // Senza, a ogni fotogramma la trasparenza costringe a ridisegnare tutte le tessere.
         // vetro tonale: la home sparisce e dietro al pannello resta lo sfondo sfocato (Android 12+)
-        windowBlur(th.glassUi);
+        final boolean see = seeThrough();
+        windowBlur(see);
         TiltLight.get().setRunning(this, false);
-        homeBox.animate().alpha(th.glassUi ? 0f : 0.4f).scaleX(scale).scaleY(scale).translationX(dx).setDuration(Motion.ENTER)
+        homeBox.animate().alpha(see ? 0f : 0.4f).scaleX(scale).scaleY(scale).translationX(dx).setDuration(Motion.ENTER)
                 .setInterpolator(Motion.EASE_OUT).withLayer().withEndAction(() -> {
                     // coperta del tutto: smette di disegnare (anche le animazioni dei widget)
                     if (drawerOpen || panelOpen || settingsOpen) homeBox.setVisibility(View.INVISIBLE);
@@ -2248,8 +2261,21 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
         @Override
         protected void onDraw(Canvas cv) {
-            int n = Math.max(1, pages);
+            int n = Math.max(1, pages), st = prefs.getInt("indicator", 0);
+            if (st == 3) return;
             float r = 3.2f * dp, gap = 12 * dp;
+            if (st > 0) {
+                // 1: il punto della pagina attuale si allunga; 2: trattini
+                float on = st == 1 ? 18 * dp : 16 * dp, off = st == 1 ? r * 2 : 16 * dp, h2 = st == 1 ? r : 1.6f * dp, sp = 6 * dp;
+                float x0 = (getWidth() - on - (n - 1) * (off + sp)) / 2f, cy = getHeight() / 2f;
+                for (int i = 0; i < n; i++) {
+                    float w = i == current ? on : off;
+                    p.setColor(i == current ? th.accent : Theme.alpha(th.wall ? 0xFFFFFFFF : th.onTile, 0.35f));
+                    cv.drawRoundRect(x0, cy - h2, x0 + w, cy + h2, h2, h2, p);
+                    x0 += w + sp;
+                }
+                return;
+            }
             float x = getWidth() / 2f - (n - 1) * gap / 2f;
             for (int i = 0; i < n; i++) {
                 p.setColor(i == current ? th.accent : Theme.alpha(th.wall ? 0xFFFFFFFF : th.onTile, 0.3f));
@@ -3046,7 +3072,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 android.graphics.Typeface.createFromFile(f);
                 String old = prefs.getString("font", "");
                 ui.post(() -> {
-                    if (!old.isEmpty()) {
+                    if (!old.isEmpty() && !old.startsWith("@")) {
                         //noinspection ResultOfMethodCallIgnored
                         new java.io.File(dir, old).delete();
                     }
@@ -3457,11 +3483,12 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         }
         final Item cur = it.isStack() ? (it.view instanceof StackTile ? ((StackTile) it.view).currentKid() : null) : it;
         if (!it.isSys() && !it.isApp() && cur != null && !cur.isSys()) {
-            labels.add(it.isStack() ? T.t("Colore di questo widget") : T.t("Colore"));
-            acts.add(() -> chooseTone(cur));
-            if (Widgets.free(cur.type) && !"smartspace".equals(cur.type)) {
-                labels.add(T.t("Forma"));
-                acts.add(() -> chooseWidgetShape(cur));
+            if (Widgets.free(cur.type)) {
+                labels.add(it.isStack() ? T.t("Personalizza questo widget") : T.t("Personalizza"));
+                acts.add(() -> widgetEditor(cur));
+            } else {
+                labels.add(T.t("Colore"));
+                acts.add(() -> chooseTone(cur));
             }
         }
         if (cur != null) widgetActions(cur, labels, acts);
@@ -4649,6 +4676,12 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 break;
             case "world_clock": WData.put(it, "z", WData.DEFAULT_ZONES); break;
         }
+        return renderWidget(it, w, h, maxW, maxH);
+    }
+
+    /** Disegna un widget alla misura w × h e lo rimpicciolisce per stare in maxW × maxH. */
+    private Bitmap renderWidget(Item it, int w, int h, int maxW, int maxH) {
+        String type = it.type;
         WidgetTile v = new WidgetTile(this, it, th, h24);
         v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
@@ -5308,16 +5341,488 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         });
     }
 
-    private void chooseWidgetShape(Item it) {
-        int base = Shapes.parse(WidgetTile.categoryShapes.get(Widgets.category(it.type)), Shapes.INHERIT);
-        final int inherited = base == Shapes.INHERIT ? WidgetTile.globalShape : base;
-        shapePicker(Widgets.name(it.type), new int[]{Shapes.INHERIT, Shapes.AUTO},
-                Shapes.parse(WData.get(it, "shape", ""), Shapes.INHERIT),
-                (id, size) -> Shapes.sample(id == Shapes.INHERIT ? inherited : id, size, th.accent), id -> {
-                    WData.put(it, "shape", id == Shapes.INHERIT ? "" : String.valueOf(id));
-                    saveLayout();
-                    if (it.view != null) it.view.invalidate();
+    // ---------- editor di un widget ----------
+
+    /** Colori da scegliere per un widget: "" tema, a1/a2/a3 colori presi dallo sfondo, poi colori fissi. */
+    private static final String[] WCOLORS = {"", "a1", "a2", "a3", "#FFFFFF", "#101014", "#B3261E", "#E8732A", "#FFB067", "#C9A227",
+            "#3F8F4F", "#1F8A8A", "#3D63C9", "#6750A4", "#B0407A", "#7A7A85"};
+
+    private int swatch(String c) {
+        int t = th.light ? 40 : 80;
+        switch (c) {
+            case "": return WidgetTile.globalColor.isEmpty() ? th.accent : swatch(WidgetTile.globalColor);
+            case "a1": return th.palette.tone(Palette.A1, t);
+            case "a2": return th.palette.tone(Palette.A2, t);
+            case "a3": return th.palette.tone(Palette.A3, t);
+            default:
+                try {
+                    return Color.parseColor(c);
+                } catch (Exception e) {
+                    return th.accent;
+                }
+        }
+    }
+
+    private static boolean ownColor(String c) {
+        return Arrays.asList(WCOLORS).indexOf(c) < 0;
+    }
+
+    private static String hex(int c) {
+        return String.format(java.util.Locale.ROOT, "#%06X", c & 0xFFFFFF);
+    }
+
+    private String colorName(String c) {
+        int i = Arrays.asList(WCOLORS).indexOf(c);
+        String[] n = {T.t("Come il tema"), T.t("Primario"), T.t("Secondario"), T.t("Terziario"), T.t("Bianco"), T.t("Nero"), T.t("Rosso"),
+                T.t("Arancio"), T.t("Pesca"), T.t("Ambra"), T.t("Verde"), T.t("Acqua"), T.t("Blu"), T.t("Viola"), T.t("Rosa"), T.t("Grigio")};
+        return i < 0 ? T.t("Personalizzato") : n[i];
+    }
+
+    /** Striscia di scelte che scorre in orizzontale, con un titolo. */
+    private LinearLayout strip(LinearLayout box, String title) {
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextColor(th.accentText);
+        t.setTypeface(th.labelFace);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        t.setPadding(px(8), px(16), px(8), px(8));
+        box.addView(t);
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.setPadding(px(4), 0, px(4), 0);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        hs.addView(row);
+        box.addView(hs);
+        return row;
+    }
+
+    /** Pillola di una striscia; on dice se è la scelta attuale (si ricontrolla dopo ogni tocco). */
+    private void stripChip(LinearLayout row, String label, android.graphics.Typeface face, java.util.function.BooleanSupplier on,
+                           List<Runnable> marks, Runnable tap) {
+        TextView c = new TextView(this);
+        c.setText(label);
+        c.setTypeface(face != null ? face : th.bodyFace);
+        c.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        c.setGravity(Gravity.CENTER);
+        c.setMinHeight(px(44));
+        c.setPadding(px(16), 0, px(16), 0);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.rightMargin = px(8);
+        row.addView(c, lp);
+        Runnable m = () -> {
+            styleChip(c, on.getAsBoolean());
+            c.setSelected(on.getAsBoolean());
+        };
+        m.run();
+        marks.add(m);
+        c.setOnClickListener(v -> tap.run());
+    }
+
+    /** Pastiglia (colore o forma) di una striscia, con un anello se è la scelta attuale. */
+    private void stripDot(LinearLayout row, Bitmap b, String desc, java.util.function.BooleanSupplier on, List<Runnable> marks, Runnable tap) {
+        ImageView iv = new ImageView(this);
+        iv.setImageBitmap(b);
+        iv.setPadding(px(8), px(8), px(8), px(8));
+        iv.setContentDescription(desc);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(52), px(52));
+        lp.rightMargin = px(4);
+        row.addView(iv, lp);
+        Runnable m = () -> {
+            GradientDrawable g = new GradientDrawable();
+            g.setCornerRadius(px(18));
+            g.setColor(Color.TRANSPARENT);
+            if (on.getAsBoolean()) g.setStroke(px(2.5f), th.accent);
+            iv.setBackground(g);
+            iv.setSelected(on.getAsBoolean());
+        };
+        m.run();
+        marks.add(m);
+        iv.setOnClickListener(v -> tap.run());
+    }
+
+    private Bitmap colorDot(int color) {
+        int s = px(36);
+        Bitmap b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(0xFF000000 | color);
+        c.drawCircle(s / 2f, s / 2f, s / 2f - px(1), p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(px(1));
+        p.setColor(Theme.alpha(th.onTile, 0.25f)); // bianco e nero restano visibili
+        c.drawCircle(s / 2f, s / 2f, s / 2f - px(1), p);
+        return b;
+    }
+
+    private static final String[] LOOK_KEYS = {"style", "color", "font", "shape", "size"};
+
+    /** Tutto l'aspetto di un widget in un pannello: ogni tocco si vede subito nell'anteprima e sulla home. */
+    private void widgetEditor(Item it) {
+        final Dialog[] d = new Dialog[1];
+        final List<Runnable> marks = new ArrayList<>();
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, 0, 0, px(12));
+
+        // anteprima sui colori dello sfondo, così si giudicano anche i widget trasparenti
+        ImageView prev = new ImageView(this);
+        prev.setScaleType(ImageView.ScaleType.CENTER);
+        GradientDrawable back = new GradientDrawable(GradientDrawable.Orientation.TL_BR, th.darkOnWall
+                ? new int[]{th.palette.tone(Palette.A1, 90), th.palette.tone(Palette.A2, 80)}
+                : new int[]{th.palette.tone(Palette.A1, 30), th.palette.tone(Palette.N1, 10)});
+        back.setCornerRadius(px(28));
+        prev.setBackground(back);
+        int ph = px(190), pw = getResources().getDisplayMetrics().widthPixels - px(96);
+        box.addView(prev, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ph));
+        Runnable draw = () -> {
+            int w = it.view != null && it.view.getWidth() > 0 ? it.view.getWidth() : px(160);
+            int hh = it.view != null && it.view.getHeight() > 0 ? it.view.getHeight() : px(160);
+            Item c = new Item(it.type, 0, 0, it.w, it.h, it.tone, 0);
+            c.data = it.data;
+            try {
+                prev.setImageBitmap(renderWidget(c, w, hh, pw, ph - px(24)));
+            } catch (Exception | OutOfMemoryError ignored) {
+            }
+        };
+        draw.run();
+        Runnable changed = () -> {
+            saveLayout();
+            if (it.view != null) it.view.invalidate();
+            draw.run();
+            for (Runnable m : marks) m.run();
+        };
+        java.util.function.BiConsumer<String, String> put = (k, v) -> {
+            WData.put(it, k, v);
+            changed.run();
+        };
+
+        String[][] st = WidgetTile.styles(it.type);
+        if (st.length > 0) {
+            LinearLayout r = strip(box, T.t("Stile"));
+            for (String[] s : st) {
+                stripChip(r, s[1], null, () -> s[0].equals(WData.get(it, "style", "")), marks, () -> put.accept("style", s[0]));
+            }
+        }
+        boolean space = "smartspace".equals(it.type);
+        if (!space) {
+            LinearLayout r = strip(box, T.t("Fondo"));
+            String[] tl = {T.t("Tonale"), T.t("Contrasto"), T.t("Accento"), T.t("Trasparente")};
+            for (int i = 0; i < 4; i++) {
+                final int tone = i;
+                stripChip(r, tl[i], null, () -> it.tone == tone, marks, () -> {
+                    it.tone = tone;
+                    changed.run();
                 });
+            }
+        }
+        LinearLayout rc = strip(box, T.t("Colore"));
+        for (String c : WCOLORS) {
+            stripDot(rc, colorDot(swatch(c)), colorName(c), () -> c.equals(WData.get(it, "color", "")), marks, () -> put.accept("color", c));
+        }
+        stripChip(rc, T.t("Altro…"), null, () -> ownColor(WData.get(it, "color", "")), marks,
+                () -> colorPicker(swatch(WData.get(it, "color", "")), c -> put.accept("color", hex(c))));
+        LinearLayout rf = strip(box, T.t("Carattere"));
+        stripChip(rf, T.t("Come il tema"), null, () -> WData.get(it, "font", "").isEmpty(), marks, () -> put.accept("font", ""));
+        List<String> fonts = new ArrayList<>(Arrays.asList(Fonts.KEYS));
+        fonts.add(0, "system");
+        for (String f : fonts) {
+            stripChip(rf, Fonts.name(f), Fonts.face(this, f), () -> f.equals(WData.get(it, "font", "")), marks, () -> put.accept("font", f));
+        }
+        if (!space) {
+            LinearLayout rs = strip(box, T.t("Forma"));
+            stripChip(rs, T.t("Come il tema"), null, () -> WData.get(it, "shape", "").isEmpty(), marks, () -> put.accept("shape", ""));
+            for (int i = Shapes.AUTO; i < Shapes.COUNT; i++) {
+                final String id = String.valueOf(i);
+                stripDot(rs, Shapes.sample(i, px(36), th.accent), Shapes.name(i), () -> id.equals(WData.get(it, "shape", "")), marks,
+                        () -> put.accept("shape", id));
+            }
+        }
+        if (!space && !"photo".equals(it.type)) {
+            LinearLayout rz = strip(box, T.t("Misura del contenuto"));
+            String[] zv = {"0.75", "0.87", "", "1.12", "1.25"}, zl = {"75%", "87%", "100%", "112%", "125%"};
+            for (int i = 0; i < zv.length; i++) {
+                final String v = zv[i];
+                stripChip(rz, zl[i], null, () -> v.equals(WData.get(it, "size", "")), marks, () -> put.accept("size", v));
+            }
+        }
+        LinearLayout end = strip(box, T.t("Altro"));
+        stripChip(end, T.t("Usa per tutti i widget"), null, () -> false, marks, () -> {
+            if (d[0] != null) d[0].dismiss();
+            Sheet.confirm(this, th, T.t("Usa per tutti i widget"),
+                    T.t("Fondo, colore, carattere e forma di questo widget passano a tutti gli altri, al posto delle loro scelte."),
+                    T.t("Applica"), () -> lookForAll(it));
+        });
+        stripChip(end, T.t("Ripristina"), null, () -> false, marks, () -> {
+            for (String k : LOOK_KEYS) WData.put(it, k, "");
+            it.tone = Widgets.defaultTone(it.type);
+            changed.run();
+        });
+        d[0] = Sheet.custom(this, th, Widgets.name(it.type), box);
+    }
+
+    /** L'aspetto di un widget diventa quello generale; le scelte dei singoli widget si tolgono. */
+    private void lookForAll(Item src) {
+        String color = WData.get(src, "color", ""), font = WData.get(src, "font", "");
+        int shape = Shapes.parse(WData.get(src, "shape", ""), Shapes.INHERIT);
+        SharedPreferences.Editor e = prefs.edit();
+        if (!color.isEmpty()) {
+            WidgetTile.globalColor = "a1".equals(color) ? "" : color;
+            e.putString("widgetColor", WidgetTile.globalColor);
+        }
+        if (!font.isEmpty()) {
+            WidgetTile.globalFont = font;
+            e.putString("widgetFont", font);
+        }
+        if (shape != Shapes.INHERIT) {
+            WidgetTile.globalShape = shape;
+            WidgetTile.categoryShapes = new HashMap<>();
+            e.putInt("widgetShape", shape).remove("widgetCatShapes");
+        }
+        e.apply();
+        for (Item it : Item.leaves(items)) {
+            if (it.isSys() || !Widgets.free(it.type)) continue;
+            for (String k : new String[]{"color", "font", "shape"}) if (!WData.get(it, k, "").isEmpty()) WData.put(it, k, "");
+            if (!"smartspace".equals(it.type)) it.tone = src.tone;
+        }
+        saveLayout();
+        refreshTiles(null);
+    }
+
+    /** Scelta libera di un colore: tinta, intensità e luminosità. */
+    private void colorPicker(int start, java.util.function.IntConsumer cb) {
+        final float[] hsv = new float[3];
+        Color.colorToHSV(start, hsv);
+        final Dialog[] d = new Dialog[1];
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(px(8), px(4), px(8), px(16));
+        View sample = new View(this);
+        box.addView(sample, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(72)));
+        final GradientDrawable[] tracks = new GradientDrawable[3];
+        final Runnable paint = () -> {
+            GradientDrawable g = new GradientDrawable();
+            g.setCornerRadius(px(24));
+            g.setColor(Color.HSVToColor(hsv));
+            g.setStroke(px(1), Theme.alpha(th.onTile, 0.25f));
+            sample.setBackground(g);
+            int[] hue = new int[7];
+            for (int i = 0; i < 7; i++) hue[i] = Color.HSVToColor(new float[]{i * 60f % 360f, 1f, 1f});
+            tracks[0].setColors(hue);
+            tracks[1].setColors(new int[]{Color.HSVToColor(new float[]{hsv[0], 0f, hsv[2]}), Color.HSVToColor(new float[]{hsv[0], 1f, hsv[2]})});
+            tracks[2].setColors(new int[]{0xFF000000, Color.HSVToColor(new float[]{hsv[0], hsv[1], 1f})});
+        };
+        String[] names = {T.t("Tinta"), T.t("Intensità"), T.t("Luminosità")};
+        for (int i = 0; i < 3; i++) {
+            final int k = i;
+            TextView t = new TextView(this);
+            t.setText(names[i]);
+            t.setTextColor(th.sub);
+            t.setTypeface(th.bodyFace);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            t.setPadding(px(8), px(14), 0, px(2));
+            box.addView(t);
+            tracks[i] = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0, 0});
+            tracks[i].setCornerRadius(px(10));
+            android.widget.SeekBar b = new android.widget.SeekBar(this);
+            b.setMax(k == 0 ? 359 : 100);
+            b.setProgressDrawable(new android.graphics.drawable.InsetDrawable(tracks[i], 0, px(10), 0, px(10)));
+            b.setProgress(Math.round(k == 0 ? hsv[0] : hsv[k] * 100));
+            b.setSplitTrack(false);
+            GradientDrawable thumb = new GradientDrawable();
+            thumb.setShape(GradientDrawable.OVAL);
+            thumb.setSize(px(28), px(28));
+            thumb.setColor(0xFFFFFFFF);
+            thumb.setStroke(px(3), 0xFF44474F);
+            b.setThumb(thumb);
+            b.setContentDescription(names[i]);
+            b.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(android.widget.SeekBar s, int v, boolean user) {
+                    if (!user) return;
+                    hsv[k] = k == 0 ? v : v / 100f;
+                    paint.run();
+                }
+                @Override public void onStartTrackingTouch(android.widget.SeekBar s) {}
+                @Override public void onStopTrackingTouch(android.widget.SeekBar s) {}
+            });
+            box.addView(b, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(44)));
+        }
+        paint.run();
+        TextView ok = new TextView(this);
+        ok.setText(T.t("Usa questo colore"));
+        ok.setTextColor(th.onAccent);
+        ok.setTypeface(th.labelFace);
+        ok.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        ok.setGravity(Gravity.CENTER);
+        GradientDrawable ob = new GradientDrawable();
+        ob.setColor(th.accent);
+        ob.setCornerRadius(px(24));
+        ok.setBackground(ob);
+        ok.setOnClickListener(v -> {
+            if (d[0] != null) d[0].dismiss();
+            cb.accept(Color.HSVToColor(hsv));
+        });
+        LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(48));
+        ol.topMargin = px(18);
+        box.addView(ok, ol);
+        d[0] = Sheet.custom(this, th, T.t("Scegli un colore"), box);
+    }
+
+    /** Elenco dei caratteri, ognuno scritto con sé stesso; "" = quello di partenza, "file" = un file dell'utente. */
+    private void fontPicker(String title, String cur, boolean widgets, java.util.function.Consumer<String> cb) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        final Dialog[] d = new Dialog[1];
+        List<String> keys = new ArrayList<>(Arrays.asList(Fonts.KEYS));
+        keys.add(0, "");
+        if (!widgets) keys.add("file");
+        for (String k : keys) {
+            boolean file = "file".equals(k), base = k.isEmpty() && !widgets, on = k.equals(cur);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setMinimumHeight(px(60));
+            row.setPadding(px(16), 0, px(16), 0);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(px(20));
+            bg.setColor(on ? Theme.alpha(th.accent, 0.2f) : Color.TRANSPARENT);
+            row.setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(Theme.alpha(th.onTile, 0.12f)), bg, bg));
+            android.graphics.Typeface f = file ? null : Fonts.face(this, base ? "system" : k);
+            if (f == null) f = th.bodyFace;
+            TextView n = new TextView(this);
+            n.setText(file ? T.t("Scegli un file .ttf o .otf…") : Fonts.name(base ? "system" : k));
+            n.setTextColor(th.onTile);
+            n.setTypeface(f);
+            n.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+            row.addView(n, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            if (!file) {
+                TextView s = new TextView(this);
+                s.setText("12:45");
+                s.setTextColor(th.accentText);
+                s.setTypeface(f);
+                s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
+                row.addView(s);
+            }
+            row.setOnClickListener(v -> {
+                if (d[0] != null) d[0].dismiss();
+                if (!on) cb.accept(k);
+            });
+            box.addView(row);
+        }
+        d[0] = Sheet.custom(this, th, title, box);
+    }
+
+    // ---------- aspetto di home, cassetto e pagina a sinistra ----------
+
+    private static final int[] BG_LEVELS = {0, 97, 80, 60};
+
+    private static String[] bgLevelNames() {
+        return new String[]{T.t("Come il materiale"), T.t("Pieno"), T.t("Velato"), T.t("Vetro: si vede lo sfondo sfocato")};
+    }
+
+    /** Colore di fondo di una schermata con l'opacità scelta (0 = quella del materiale). */
+    private int screenBg(String pref) {
+        int v = prefs.getInt(pref, 0);
+        return v <= 0 ? th.drawerBg : Theme.alpha(0xFF000000 | th.drawerBg, Math.max(50, Math.min(100, v)) / 100f);
+    }
+
+    /** La schermata aperta lascia vedere lo sfondo: allora lo si sfoca e la home sparisce. */
+    private boolean seeThrough() {
+        int v = drawerOpen ? prefs.getInt("drawerBgL", 0) : panelOpen ? prefs.getInt("panelBgL", 0) : 0;
+        return v <= 0 ? th.glassUi : th.wall && v < 95;
+    }
+
+    private void bgLevelRow(SettingsScreen st, String pref, String title) {
+        intRow(st, SectionIcons.WALL, title, pref, 0, bgLevelNames(), BG_LEVELS);
+    }
+
+    /** Riga con un elenco di misure decimali. */
+    private void floatRow(SettingsScreen st, String[] icon, String title, String pref, String[] names, float[] vals) {
+        float now = prefs.getFloat(pref, 1f);
+        int cur = 0;
+        for (int i = 0; i < vals.length; i++) if (Math.abs(vals[i] - now) < 0.01f) cur = i;
+        final int sel = cur;
+        st.row(icon, title, names[sel], () -> Sheet.list(this, th, title, names, sel, w -> {
+            prefs.edit().putFloat(pref, vals[w]).apply();
+            recreate();
+        }));
+    }
+
+    /** Riga con un elenco di valori interi. */
+    private void intRow(SettingsScreen st, String[] icon, String title, String pref, int def, String[] names, int[] vals) {
+        int now = prefs.getInt(pref, def), cur = 0;
+        for (int i = 0; i < vals.length; i++) if (vals[i] == now) cur = i;
+        final int sel = cur;
+        st.row(icon, title, names[sel], () -> Sheet.list(this, th, title, names, sel, w -> {
+            prefs.edit().putInt(pref, vals[w]).apply();
+            recreate();
+        }));
+    }
+
+    private void chooseLabelColor() {
+        String[] n = {T.t("Automatico"), T.t("Accento"), T.t("Bianco"), T.t("Nero"), T.t("Altro…")};
+        int c = prefs.getInt("labelColor", 0);
+        int sel = c == 0 ? 0 : c == 1 ? 1 : c == 0xFFFFFFFF ? 2 : c == 0xFF101014 ? 3 : 4;
+        java.util.function.IntConsumer set = v -> {
+            prefs.edit().putInt("labelColor", v).apply();
+            recreate();
+        };
+        Sheet.list(this, th, T.t("Colore dei nomi"), n, sel, w -> {
+            if (w == 4) colorPicker(c == 0 || c == 1 ? th.accent : c, set);
+            else set.accept(w == 0 ? 0 : w == 1 ? 1 : w == 2 ? 0xFFFFFFFF : 0xFF101014);
+        });
+    }
+
+    /** Righe delle impostazioni per la pagina a sinistra. */
+    private void panelLookRows(SettingsScreen st) {
+        st.section(T.t("Pagina a sinistra"));
+        bgLevelRow(st, "panelBgL", T.t("Sfondo della pagina a sinistra"));
+        intRow(st, SectionIcons.PANEL, T.t("Schede della pagina"), "panelCard", 0,
+                new String[]{T.t("Tonali"), T.t("Nel colore d'accento"), T.t("Solo contorno"), T.t("Senza scheda")}, new int[]{0, 1, 2, 3});
+        intRow(st, SectionIcons.SHAPES, T.t("Angoli delle schede"), "panelRadius", 28,
+                new String[]{T.t("Molto arrotondati"), T.t("Arrotondati"), T.t("Appena arrotondati"), T.t("Squadrati")}, new int[]{28, 20, 12, 4});
+        floatRow(st, SectionIcons.FONT, T.t("Testo della pagina"), "panelText",
+                new String[]{T.t("Piccolo"), T.t("Normale"), T.t("Grande"), T.t("Molto grande")}, new float[]{0.9f, 1f, 1.12f, 1.25f});
+        final int pt = Math.max(0, Math.min(2, prefs.getInt("panelTitle", 0)));
+        final String[] ptl = {T.t("Data"), T.t("Saluto (buongiorno, buonasera…)"), T.t("Testo a scelta")};
+        st.row(SectionIcons.STAR, T.t("Titolo della pagina"), pt == 2 ? prefs.getString("panelTitleText", "") : ptl[pt],
+                () -> Sheet.list(this, th, T.t("Titolo della pagina"), ptl, pt, w -> {
+                    if (w < 2) {
+                        prefs.edit().putInt("panelTitle", w).apply();
+                        recreate();
+                    } else Sheet.input(this, th, T.t("Titolo della pagina"), T.t("es. Ciao!"), prefs.getString("panelTitleText", ""), n -> {
+                        prefs.edit().putInt("panelTitle", n.trim().isEmpty() ? 0 : 2).putString("panelTitleText", n.trim()).apply();
+                        recreate();
+                    });
+                }));
+    }
+
+    private void widgetLookRows(SettingsScreen st) {
+        st.row(SectionIcons.PALETTE, T.t("Colore dei widget"), colorName(WidgetTile.globalColor), () -> {
+            String[] n = new String[WCOLORS.length + 1];
+            Bitmap[] dots = new Bitmap[n.length];
+            for (int i = 0; i < WCOLORS.length; i++) {
+                n[i] = colorName(WCOLORS[i]);
+                dots[i] = colorDot(i == 0 ? th.accent : swatch(WCOLORS[i]));
+            }
+            n[WCOLORS.length] = T.t("Altro…");
+            int cur = Arrays.asList(WCOLORS).indexOf(WidgetTile.globalColor);
+            java.util.function.Consumer<String> set = c -> {
+                prefs.edit().putString("widgetColor", c).apply();
+                recreate();
+            };
+            Sheet.list(this, th, T.t("Colore dei widget"), n, dots, cur < 0 ? WCOLORS.length : cur, w -> {
+                if (w < WCOLORS.length) set.accept(WCOLORS[w]);
+                else colorPicker(swatch(WidgetTile.globalColor), c -> set.accept(hex(c)));
+            }, null);
+        });
+        st.row(SectionIcons.FONT, T.t("Carattere dei widget"), Fonts.name(WidgetTile.globalFont),
+                () -> fontPicker(T.t("Carattere dei widget"), WidgetTile.globalFont, true, f -> {
+                    prefs.edit().putString("widgetFont", f).apply();
+                    recreate();
+                }));
     }
 
     /** Scelta per singola app: automatica, sempre originale, sempre a simbolo, simbolo nel colore d'accento. */
@@ -6317,12 +6822,13 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         dock.setVisibility(dockMax() == 0 ? View.GONE : View.VISIBLE);
         if (prefs.getBoolean("dockBg", false)) {
             GradientDrawable db = new GradientDrawable();
-            db.setColor(Theme.alpha(th.tile, th.glassUi ? 0.7f : th.wall ? 0.75f : 1f));
-            db.setCornerRadius(px(36));
+            int da = prefs.getInt("dockAlpha", 0), dr = px(prefs.getInt("dockRadius", 36));
+            db.setColor(Theme.alpha(th.tile, da > 0 ? da / 100f : th.glassUi ? 0.7f : th.wall ? 0.75f : 1f));
+            db.setCornerRadius(dr);
             if (th.stroke != 0) db.setStroke(Math.max(1, px(1)), th.stroke);
             dock.setBackground(db);
             if (prefs.getBoolean("tiltLight", true)) {
-                dock.setForeground(new TiltLight.Glow(px(36), th.light ? 70 : 45));
+                dock.setForeground(new TiltLight.Glow(dr, th.light ? 70 : 45));
                 TiltLight.get().attach(dock);
             } else dock.setForeground(null);
         } else {
@@ -8018,16 +8524,20 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         st.toggle(SectionIcons.SHAPES, T.t("Angoli continui"), T.t("Widget con angoli morbidi senza scatti (squircle)"),
                 prefs.getBoolean("smoothCorners", true), on -> toggle("smoothCorners", !on));
         String font = prefs.getString("font", "");
+        final String fontKey = font.startsWith("@") ? font.substring(1) : font.isEmpty() ? "" : "file";
         st.row(SectionIcons.FONT, T.t("Carattere"), font.isEmpty() ? T.t("Predefinito (carattere di sistema)")
-                : T.t("Personalizzato"), () -> Sheet.list(this, th, T.t("Carattere"),
-                new String[]{T.t("Predefinito"), T.t("Scegli un file .ttf o .otf…")}, font.isEmpty() ? 0 : -1, w -> {
-                    if (w == 1) pickFont();
-                    else if (!font.isEmpty()) {
+                : font.startsWith("@") ? Fonts.name(fontKey) : T.t("Personalizzato"),
+                () -> fontPicker(T.t("Carattere"), "file".equals(fontKey) ? "?" : fontKey, false, f -> {
+                    if ("file".equals(f)) {
+                        pickFont();
+                        return;
+                    }
+                    if (!font.isEmpty() && !font.startsWith("@")) {
                         //noinspection ResultOfMethodCallIgnored
                         new java.io.File(new java.io.File(getFilesDir(), "fonts"), font).delete();
-                        prefs.edit().remove("font").apply();
-                        recreate();
                     }
+                    prefs.edit().putString("font", f.isEmpty() ? "" : "@" + f).apply();
+                    recreate();
                 }));
         st.row(Draw.PHOTO, T.t("Sfondi"), T.t("Sfondi generati, animati o le tue foto: i colori del launcher li seguono"),
                 () -> startActivity(new Intent(this, WallpaperActivity.class)));
@@ -8184,6 +8694,15 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 });
         st.toggle(SectionIcons.PANEL, T.t("Pagina a sinistra"), T.t("IA, notizie, calendario, attività e note"),
                 prefs.getBoolean("panel", true), on -> toggle("panel", !on));
+        if (prefs.getBoolean("labels", true)) {
+            floatRow(st, SectionIcons.FONT, T.t("Misura dei nomi delle app"), "labelSize",
+                    new String[]{T.t("Piccolo"), T.t("Normale"), T.t("Grande"), T.t("Molto grande")}, new float[]{0.86f, 1f, 1.15f, 1.3f});
+            int lc = prefs.getInt("labelColor", 0);
+            st.row(SectionIcons.PALETTE, T.t("Colore dei nomi"), lc == 0 ? T.t("Automatico") : lc == 1 ? T.t("Accento")
+                    : lc == 0xFFFFFFFF ? T.t("Bianco") : lc == 0xFF101014 ? T.t("Nero") : T.t("Personalizzato"), this::chooseLabelColor);
+        }
+        intRow(st, SectionIcons.PAGES, T.t("Indicatore delle pagine"), "indicator", 0,
+                new String[]{T.t("Punti"), T.t("Punto che si allunga"), T.t("Trattini"), T.t("Nascosto")}, new int[]{0, 1, 2, 3});
         st.toggle(SectionIcons.PUSHPIN, T.t("Blocca la home"), T.t("Niente spostamenti o rimozioni per errore"),
                 locked(), this::setLocked);
         st.section(T.t("Dock"));
@@ -8203,6 +8722,13 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         }
         st.toggle(SectionIcons.DOCK, T.t("Sfondo del dock"), T.t("Una pillola dietro le app del dock"),
                 prefs.getBoolean("dockBg", false), on -> toggle("dockBg", !on));
+        if (dockMax() > 0 && prefs.getBoolean("dockBg", false)) {
+            intRow(st, SectionIcons.WALL, T.t("Opacità del dock"), "dockAlpha", 0,
+                    new String[]{T.t("Come il materiale"), "20%", "40%", "60%", "80%", T.t("Pieno")}, new int[]{0, 20, 40, 60, 80, 100});
+            intRow(st, SectionIcons.SHAPES, T.t("Angoli del dock"), "dockRadius", 36,
+                    new String[]{T.t("Pillola"), T.t("Arrotondati"), T.t("Appena arrotondati"), T.t("Squadrati")}, new int[]{36, 24, 14, 4});
+        }
+        if (prefs.getBoolean("panel", true)) panelLookRows(st);
         st.section(T.t("Widget sulla home"));
         st.row(SectionIcons.WIDGETS, T.t("Aggiungi un widget di You Launcher"), Widgets.pickable() + T.t(" widget con anteprima"), () -> {
             closeSettings();
@@ -8229,6 +8755,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                     prefs.edit().putFloat("widgetScale", wsV[w]).apply();
                     recreate();
                 }));
+        widgetLookRows(st);
         st.section(T.t("Orologio"));
         st.toggle(SettingsScreen.CLOCK, T.t("Orologio a 24 ore"), h24 ? "14:30" : "2:30",
                 h24, on -> toggle("h24", !on));
@@ -8241,6 +8768,11 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     private void settingsApps(SettingsScreen st) {
         st.section(T.t("Cassetto delle app"));
+        bgLevelRow(st, "drawerBgL", T.t("Sfondo del cassetto"));
+        floatRow(st, SectionIcons.RESIZE, T.t("Icone del cassetto"), "drawerIcon",
+                new String[]{T.t("Piccole"), T.t("Normali"), T.t("Grandi"), T.t("Molto grandi")}, new float[]{0.85f, 1f, 1.15f, 1.3f});
+        intRow(st, SectionIcons.NEWS, T.t("Nomi nel cassetto"), "drawerNames", 2,
+                new String[]{T.t("Fino a due righe"), T.t("Una riga"), T.t("Nascosti")}, new int[]{2, 1, 0});
         st.toggle(SectionIcons.BADGE, T.t("Segna le app nuove"),
                 T.t("Un punto accanto al nome delle app installate da poco, finché non le apri"),
                 prefs.getBoolean("newDot", true), on -> {

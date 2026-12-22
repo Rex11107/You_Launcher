@@ -3,6 +3,7 @@ package it.rex.youlauncher;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Rect;
@@ -184,15 +185,87 @@ class WidgetTile extends View {
         return item.tone == 3;
     }
 
+    // ---------- aspetto scelto per questo widget ----------
+
+    /** Carattere, colore e misura generali dei widget; ogni widget può averne di suoi. */
+    static String globalFont = "", globalColor = "";
+
+    private String readData;
+    private String look = "", colorKey = "";
+    private int shapeOwn = Shapes.INHERIT;
+    private float sizeOwn = 1f;
+    private Typeface face;
+    /** Toni del colore scelto (null = colori del tema). */
+    private Palette pal;
+    private int fam = Palette.A1, exact;
+
+    /** Rilegge le scelte del widget solo se sono cambiate. */
+    private void readLook() {
+        String sig = item.data + "|" + globalFont + "|" + globalColor;
+        if (sig.equals(readData)) return;
+        readData = sig;
+        shapeOwn = Shapes.parse(WData.get(item, "shape", ""), Shapes.INHERIT);
+        look = WData.get(item, "style", "");
+        String f = WData.get(item, "font", "");
+        face = Fonts.face(getContext(), f.isEmpty() ? globalFont : f);
+        try {
+            sizeOwn = Math.max(0.6f, Math.min(1.5f, Float.parseFloat(WData.get(item, "size", "1"))));
+        } catch (Exception e) {
+            sizeOwn = 1f;
+        }
+        String c = WData.get(item, "color", "");
+        colorKey = c.isEmpty() ? globalColor : c;
+        pal = null;
+        fam = Palette.A1;
+        exact = 0;
+        if (colorKey.equals("a1") || colorKey.equals("a2") || colorKey.equals("a3")) {
+            pal = th.palette;
+            fam = colorKey.equals("a1") ? Palette.A1 : colorKey.equals("a2") ? Palette.A2 : Palette.A3;
+            if (colorKey.equals("a1")) pal = null; // il colore del tema, anche se quello generale è un altro
+        } else if (colorKey.startsWith("#")) {
+            try {
+                exact = 0xFF000000 | Color.parseColor(colorKey);
+                pal = Palette.of(getContext(), exact);
+                float[] hsv = new float[3];
+                Color.colorToHSV(exact, hsv);
+                if (hsv[1] < 0.12f) fam = Palette.N1; // bianco, nero e grigi restano senza tinta
+            } catch (Exception ignored) {
+                exact = 0;
+            }
+        }
+    }
+
+    private int ct(int t) {
+        return 0xFF000000 | pal.tone(fam, t);
+    }
+
+    /** Colore diretto sullo sfondo del telefono: quello scelto, tale e quale. */
+    private int wallOwn() {
+        return exact != 0 ? exact : ct(th.darkOnWall ? 35 : 80);
+    }
+
+    private Typeface num() { return face != null ? face : th.numFace; }
+    private Typeface lab() { return face != null ? face : th.labelFace; }
+    private Typeface body() { return face != null ? face : th.bodyFace; }
+    private Typeface title() { return face != null ? face : th.titleFace; }
+    private float zoom() { return Math.max(0.6f, Math.min(1.5f, th.widgetScale * sizeOwn)); }
+
     private int bgColor() {
-        return clear() ? 0 : item.tone == 1 ? th.tileAlt : item.tone == 2 ? th.accent : th.tile;
+        if (clear()) return 0;
+        if (pal != null) {
+            int c = ct(item.tone == 1 ? (th.light ? 80 : 32) : item.tone == 2 ? (th.light ? 40 : 80) : th.light ? 91 : 18);
+            return item.tone == 2 ? c : (th.tile & 0xFF000000) | (c & 0xFFFFFF);
+        }
+        return item.tone == 1 ? th.tileAlt : item.tone == 2 ? th.accent : th.tile;
     }
 
     private int fg() {
+        if (pal != null) return clear() ? wallOwn() : item.tone == 2 ? ct(th.light ? 100 : 20) : ct(th.light ? 10 : 93);
         return clear() ? th.onWall : item.tone == 1 ? th.onTileAlt : item.tone == 2 ? th.onAccent : th.onTile;
     }
 
     private int sub() {
+        if (pal != null) return Theme.alpha(fg(), 0.78f);
         if (clear()) return Theme.alpha(th.onWall, 0.78f);
         if (item.tone == 2) return Theme.alpha(th.onAccent, 0.8f);
         if (item.tone == 1) return Theme.alpha(th.onTileAlt, 0.6f);
@@ -200,12 +273,21 @@ class WidgetTile extends View {
     }
 
     private int acc() {
+        if (pal != null) return clear() || item.tone == 2 ? fg() : ct(th.light ? 38 : 80);
         return clear() ? th.onWall : item.tone == 2 ? th.onAccent : th.accent;
     }
 
     /** Accento per le scritte: più chiaro del blu pieno, così si legge sulla tessera. */
     private int accT() {
+        if (pal != null) return acc();
         return clear() ? th.onWall : item.tone == 2 ? th.onAccent : th.accentText;
+    }
+
+    /** Colore di testi e simboli sopra una parte riempita con fill. */
+    private int on(int fill) {
+        if (item.tone == 2) return 0xFF000000 | bgColor();
+        if (pal == null && !clear()) return th.onAccent;
+        return Theme.contrast(fill, 0xFF101014) >= Theme.contrast(fill, 0xFFFFFFFF) ? 0xFF101014 : 0xFFFFFFFF;
     }
 
     /** Altezza della parte disegnata: senza la riga del nome sotto il widget, se i nomi sono accesi. */
@@ -225,7 +307,8 @@ class WidgetTile extends View {
 
     /** Forma di questo widget: la sua, poi quella della categoria, poi quella generale. */
     private int shapeId() {
-        int s = Shapes.parse(WData.get(item, "shape", ""), Shapes.INHERIT);
+        readLook();
+        int s = shapeOwn;
         if (s == Shapes.INHERIT) s = Shapes.parse(categoryShapes.get(Widgets.category(item.type)), Shapes.INHERIT);
         return s == Shapes.INHERIT ? globalShape : s;
     }
@@ -272,7 +355,7 @@ class WidgetTile extends View {
             case "date_vertical": case "weather_vertical": case "clock_pill": case "clock_bare": case "clock_stack":
                 designs = ANY; // si impaginano da soli su qualsiasi proporzione
                 break;
-            case "clock_dots": designs = H > W * 1.2f ? ANY : Widgets.baseSizes(item.type); break;
+            case "clock_dots": designs = H > W * 1.2f || !look.isEmpty() ? ANY : Widgets.baseSizes(item.type); break;
             case "agenda": designs = item.w >= 2 && item.h >= 2 ? ANY : Widgets.baseSizes(item.type); break;
             case "smartspace": in = 0; left = true; designs = Widgets.baseSizes(item.type); break;
             default: designs = Widgets.baseSizes(item.type);
@@ -296,13 +379,15 @@ class WidgetTile extends View {
         if (W <= 0 || H <= 0) return;
         animating = false;
         chargeAnim = false;
+        readLook();
+        Draw.face = face;
         boolean space = "smartspace".equals(item.type);
         // At a Glance sta direttamente sullo sfondo, senza scheda, come sui Pixel
         if (!space) drawShape(cv, W, H);
         if (th.widgetLabels && !space) {
             // nome del widget sotto la scheda, come su One UI
             float lh = labelH();
-            p.setTypeface(th.bodyFace);
+            p.setTypeface(body());
             p.setTextSize(lh * 0.62f);
             p.setColor(th.onWall);
             p.setTextAlign(Paint.Align.CENTER);
@@ -318,9 +403,10 @@ class WidgetTile extends View {
             p.setShadowLayer(3f * dp, 0, dp * 0.5f, th.darkOnWall ? 0x33FFFFFF : 0x66000000);
         }
         cv.save();
-        if (!space && th.widgetScale != 1f) {
-            if (th.widgetScale > 1f) cv.clipPath(shapePath(W, H));
-            cv.scale(th.widgetScale, th.widgetScale, W / 2f, H / 2f);
+        float z = zoom();
+        if (!space && z != 1f && !"photo".equals(item.type)) {
+            if (z > 1f) cv.clipPath(shapePath(W, H));
+            cv.scale(z, z, W / 2f, H / 2f);
         }
         layoutBox(W, H);
         if (turned) {
@@ -332,11 +418,11 @@ class WidgetTile extends View {
         H = box.h;
         switch (item.type) {
             case "smartspace": smartspace(cv, W, H); break;
-            case "clock_dots": clockDots(cv, W, H); break;
+            case "clock_dots": if (!digital(cv, W, H)) clockDots(cv, W, H); break;
             case "clock_analog": clockAnalog(cv, W, H); break;
-            case "clock_pill": clockPill(cv, W, H); break;
-            case "clock_bare": clockBare(cv, W, H); break;
-            case "clock_stack": clockStack(cv, W, H); break;
+            case "clock_pill": if (!digital(cv, W, H)) clockPill(cv, W, H); break;
+            case "clock_bare": if (!digital(cv, W, H)) clockBare(cv, W, H); break;
+            case "clock_stack": if (!digital(cv, W, H)) clockStack(cv, W, H); break;
             case "date_vertical": dateVertical(cv, W, H); break;
             case "weather_vertical": weatherVertical(cv, W, H); break;
             case "date_big": dateBig(cv, W, H); break;
@@ -374,6 +460,7 @@ class WidgetTile extends View {
             case "agenda": agenda(cv, W, H); break;
         }
         cv.restore();
+        Draw.face = null;
         p.clearShadowLayer();
         if (animating) postInvalidateOnAnimation();
         // l'animazione di ricarica continua solo se si vede davvero (pagina corrente, home non coperta)
@@ -442,9 +529,11 @@ class WidgetTile extends View {
         float cx = W / 2f, cy = H / 2f;
         float R = Math.min(W, H) / 2f;
         p.setStyle(Paint.Style.FILL);
+        dial(cv, cx, cy, R);
+        p.setStyle(Paint.Style.FILL);
         // tacche a puntini
         p.setColor(Theme.alpha(fg(), 0.35f));
-        for (int i = 0; i < 12; i++) {
+        for (int i = 0; i < 12 && look.isEmpty(); i++) {
             if (i == 6) continue; // al suo posto c'è il punto rosso
             double a = Math.PI * 2 * i / 12;
             float rr = R * (i % 3 == 0 ? 0.035f : 0.022f);
@@ -473,18 +562,19 @@ class WidgetTile extends View {
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeCap(Paint.Cap.ROUND);
         // minuti: sottile e grigia
-        p.setStrokeWidth(R * 0.07f);
-        p.setColor(sub());
+        boolean fine = "fine".equals(look), bold = "cookie".equals(look) || "minimal".equals(look);
+        p.setStrokeWidth(R * (fine ? 0.025f : bold ? 0.13f : 0.07f));
+        p.setColor(bold ? acc() : sub());
         double am = Math.PI * 2 * min / 60;
         cv.drawLine(cx, cy, cx + (float) Math.sin(am) * R * 0.66f, cy - (float) Math.cos(am) * R * 0.66f, p);
         // ore: spessa
-        p.setStrokeWidth(R * 0.16f);
+        p.setStrokeWidth(R * (fine ? 0.05f : 0.16f));
         p.setColor(fg());
         double ah = Math.PI * 2 * hr / 12;
         cv.drawLine(cx, cy, cx + (float) Math.sin(ah) * R * 0.42f, cy - (float) Math.cos(ah) * R * 0.42f, p);
         p.setStyle(Paint.Style.FILL);
         p.setColor(acc());
-        cv.drawCircle(cx, cy + R * 0.8f, R * 0.055f, p);
+        if (look.isEmpty()) cv.drawCircle(cx, cy + R * 0.8f, R * 0.055f, p);
         p.setColor(fg());
         cv.drawCircle(cx, cy, R * 0.06f, p);
     }
@@ -495,22 +585,143 @@ class WidgetTile extends View {
      */
     private void clockPill(Canvas cv, float W, float H) {
         String hh = time("HH", "hh"), mm = time("mm", "mm");
-        int fillText = item.tone == 2 ? th.accent : clear() ? th.onAccent : th.onAccent;
+        int fillText = on(clear() ? wallAccent() : acc());
         p.setStyle(Paint.Style.FILL);
         p.setColor(clear() ? wallAccent() : acc());
         if (H > W) {
             float in = W * 0.1f, r = (W - in * 2) / 2f;
             rf.set(in, in, W - in, H / 2f - in * 0.3f);
             cv.drawRoundRect(rf, r, r, p);
-            fitText(cv, hh, W / 2f, rf.centerY(), rf.width() * 0.72f, rf.height() * 0.5f, fillText, th.numFace, 0);
-            fitText(cv, mm, W / 2f, H * 0.75f - in * 0.3f, rf.width() * 0.72f, rf.height() * 0.5f, fg(), th.numFace, 0);
+            fitText(cv, hh, W / 2f, rf.centerY(), rf.width() * 0.72f, rf.height() * 0.5f, fillText, num(), 0);
+            fitText(cv, mm, W / 2f, H * 0.75f - in * 0.3f, rf.width() * 0.72f, rf.height() * 0.5f, fg(), num(), 0);
         } else {
             float in = H * 0.1f, r = Math.min(H - in * 2, W / 2f - in * 1.3f) / 2f;
             rf.set(in, in, W / 2f - in * 0.3f, H - in);
             cv.drawRoundRect(rf, r, r, p);
-            fitText(cv, hh, rf.centerX(), H / 2f, rf.width() * 0.62f, rf.height() * 0.52f, fillText, th.numFace, 0);
-            fitText(cv, mm, W * 0.75f - in * 0.3f, H / 2f, rf.width() * 0.62f, rf.height() * 0.52f, fg(), th.numFace, 0);
+            fitText(cv, hh, rf.centerX(), H / 2f, rf.width() * 0.62f, rf.height() * 0.52f, fillText, num(), 0);
+            fitText(cv, mm, W * 0.75f - in * 0.3f, H / 2f, rf.width() * 0.62f, rf.height() * 0.52f, fg(), num(), 0);
         }
+    }
+
+    /** Stili degli orologi: {chiave, nome}; il primo è quello di serie. */
+    static String[][] styles(String type) {
+        switch (type) {
+            case "clock_analog":
+                return new String[][]{{"", T.t("Puntini")}, {"ticks", T.t("Tacche")}, {"four", T.t("Quattro numeri")},
+                        {"numbers", T.t("Tutti i numeri")}, {"cookie", T.t("Biscotto")}, {"fine", T.t("Sottile")}, {"minimal", T.t("Solo lancette")}};
+            case "clock_dots": case "clock_pill": case "clock_bare": case "clock_stack":
+                return new String[][]{{"", T.t("Classico")}, {"duo", T.t("Due colori")}, {"outline", T.t("Contorno")},
+                        {"cards", T.t("Schede")}, {"mix", T.t("Grosso e sottile")}, {"words", T.t("A parole")}};
+            default:
+                return new String[0][];
+        }
+    }
+
+    /** Quadrante dell'orologio analogico negli stili diversi da quello di serie. */
+    private void dial(Canvas cv, float cx, float cy, float R) {
+        if (look.equals("cookie")) {
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Theme.alpha(acc(), 0.2f));
+            float s = R * 1.86f;
+            cv.save();
+            cv.translate(cx - s / 2f, cy - s / 2f);
+            cv.drawPath(Shapes.path(8, s, s, 0), p);
+            cv.restore();
+        } else if (look.equals("ticks") || look.equals("fine")) {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            int step = look.equals("fine") ? 5 : 1;
+            for (int i = 0; i < 60; i += step) {
+                boolean h = i % 5 == 0;
+                double a = Math.PI * 2 * i / 60;
+                float sx = (float) Math.sin(a), sy = -(float) Math.cos(a), len = R * (h ? 0.12f : 0.05f);
+                p.setStrokeWidth(R * (step == 5 ? 0.012f : h ? 0.03f : 0.015f));
+                p.setColor(i == 0 ? acc() : Theme.alpha(fg(), h ? 0.75f : 0.35f));
+                cv.drawLine(cx + sx * R * 0.86f, cy + sy * R * 0.86f, cx + sx * (R * 0.86f - len), cy + sy * (R * 0.86f - len), p);
+            }
+        } else if (look.equals("four") || look.equals("numbers")) {
+            boolean all = look.equals("numbers");
+            for (int i = 1; i <= 12; i++) {
+                double a = Math.PI * 2 * i / 12;
+                float x = cx + (float) Math.sin(a) * R * 0.76f, y = cy - (float) Math.cos(a) * R * 0.76f;
+                if (all || i % 3 == 0) {
+                    fitText(cv, String.valueOf(i), x, y, R * 0.3f, R * (all ? 0.13f : 0.2f), i == 12 ? accT() : fg(), num(), 0);
+                } else {
+                    p.setColor(Theme.alpha(fg(), 0.35f));
+                    cv.drawCircle(x, y, R * 0.022f, p);
+                }
+            }
+        }
+    }
+
+    /** Orologio digitale in uno degli stili scelti; false = disegno di serie. */
+    private boolean digital(Canvas cv, float W, float H) {
+        if (look.isEmpty()) return false;
+        float pad = Math.min(W, H) * 0.12f;
+        if (look.equals("words")) {
+            Calendar c = Calendar.getInstance();
+            String[] l = ClockWords.lines(c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE), T.en);
+            // su una riga bassa e larga le ore e i minuti stanno insieme
+            if (W > H * 2.6f) l = new String[]{l[0] + " " + l[1], l[2]};
+            p.setTypeface(num());
+            p.setTextSize(100f);
+            float widest = 1f;
+            for (String t : l) widest = Math.max(widest, p.measureText(t));
+            float lineH = (H - pad * 1.6f) / l.length;
+            float size = Math.min(100f * (W - pad * 2) / widest, lineH * 0.8f);
+            float y0 = (H - size * 1.2f * l.length) / 2f + size * 0.93f;
+            for (int i = 0; i < l.length; i++) {
+                p.setTypeface(num());
+                p.setTextSize(size);
+                p.setTextAlign(Paint.Align.LEFT);
+                p.setColor(i == l.length - 1 ? wallAccent() : l.length == 3 && i == 0 ? sub() : fg());
+                cv.drawText(l[i], (W - widest * size / 100f) / 2f, y0 + i * size * 1.2f, p);
+            }
+            return true;
+        }
+        String hh = time("HH", "hh"), mm = time("mm", "mm");
+        boolean stacked = H > W * 0.85f;
+        float g = Math.min(W, H) * 0.06f;
+        float bw = stacked ? W - pad * 2 : (W - pad * 2 - g) / 2f, bh = stacked ? (H - pad * 2 - g) / 2f : H - pad * 2;
+        for (int i = 0; i < 2; i++) {
+            float x = stacked ? W / 2f : pad + bw / 2f + i * (bw + g), y = stacked ? pad + bh / 2f + i * (bh + g) : H / 2f;
+            String t = i == 0 ? hh : mm;
+            int col = i == 0 ? fg() : wallAccent();
+            switch (look) {
+                case "cards": {
+                    int fill = i == 0 ? wallAccent() : Theme.alpha(fg(), 0.14f);
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(fill);
+                    rf.set(x - bw / 2f, y - bh / 2f, x + bw / 2f, y + bh / 2f);
+                    float r = Math.min(bw, bh) * 0.24f;
+                    cv.drawRoundRect(rf, r, r, p);
+                    digits(cv, t, x, y, bw * 0.74f, bh * 0.6f, i == 0 ? on(fill) : fg(), num(), 0);
+                    break;
+                }
+                case "outline": digits(cv, t, x, y, bw * 0.94f, bh * 0.92f, col, Fonts.heavier(num(), true), 0.022f); break;
+                case "mix": digits(cv, t, x, y, bw * 0.98f, bh, col, Fonts.heavier(num(), i == 0), 0); break;
+                default: digits(cv, t, x, y, bw * 0.98f, bh, col, num(), 0);
+            }
+        }
+        return true;
+    }
+
+    /** Due cifre sempre della stessa grandezza (misurate su "00"), piene o solo a contorno. */
+    private void digits(Canvas cv, String s, float cx, float cy, float maxW, float maxH, int color, Typeface tf, float stroke) {
+        p.setTypeface(tf);
+        p.setTextSize(100f);
+        p.getTextBounds("00", 0, 2, tb);
+        float size = Math.min(100f * maxW / Math.max(1f, p.measureText("00")), 100f * maxH / Math.max(1f, tb.height()));
+        p.setTextSize(size);
+        p.getTextBounds("00", 0, 2, tb);
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setColor(color);
+        p.setStyle(stroke > 0 ? Paint.Style.STROKE : Paint.Style.FILL);
+        p.setStrokeJoin(Paint.Join.ROUND);
+        if (stroke > 0) p.setStrokeWidth(Math.max(2f, size * stroke));
+        cv.drawText(s, cx, cy - (tb.top + tb.bottom) / 2f, p);
+        p.setStyle(Paint.Style.FILL);
+        p.setTextAlign(Paint.Align.LEFT);
     }
 
     // ---------- moderni e trasparenti ----------
@@ -518,6 +729,7 @@ class WidgetTile extends View {
     /** Colore d'accento leggibile sullo sfondo del telefono (per i widget trasparenti). */
     private int wallAccent() {
         if (!clear()) return accT();
+        if (pal != null) return wallOwn();
         return th.palette.tone(Palette.A1, th.darkOnWall ? 35 : 80);
     }
 
@@ -560,12 +772,12 @@ class WidgetTile extends View {
         boolean tall = dh >= 2;
         float pad = Math.min(W, H) * 0.08f;
         int col = wallAccent();
-        Typeface light = Typeface.create(th.numFace, Typeface.NORMAL);
+        Typeface light = Typeface.create(num(), Typeface.NORMAL);
         if (tall) {
             fitText(cv, t, pad, H * 0.4f, W - pad * 2, H * 0.5f, col, light, -1);
             String d = new SimpleDateFormat("EEE d MMM", T.loc()).format(new Date()).replace(".", "").toUpperCase(T.loc());
             if (State.wOk) d += "  ·  " + State.wTemp + "°";
-            fitText(cv, d, pad, H * 0.82f, W - pad * 2, H * 0.11f, col, th.bodyFace, -1);
+            fitText(cv, d, pad, H * 0.82f, W - pad * 2, H * 0.11f, col, body(), -1);
         } else {
             fitText(cv, t, pad, H / 2f, W - pad * 2, H * 0.62f, col, light, -1);
         }
@@ -579,27 +791,27 @@ class WidgetTile extends View {
         if (W > H * 1.5f) {
             // larga e bassa: ore e minuti affiancati
             float half = (W - pad * 3) / 2f;
-            fitText(cv, hh, pad + half / 2f, H / 2f, half, (H - pad * 2) * 0.85f, wallAccent(), th.numFace, 0);
-            fitText(cv, mm, W - pad - half / 2f, H / 2f, half, (H - pad * 2) * 0.85f, fg(), th.numFace, 0);
+            fitText(cv, hh, pad + half / 2f, H / 2f, half, (H - pad * 2) * 0.85f, wallAccent(), num(), 0);
+            fitText(cv, mm, W - pad - half / 2f, H / 2f, half, (H - pad * 2) * 0.85f, fg(), num(), 0);
             return;
         }
-        fitText(cv, hh, W / 2f, pad + lineH * 0.5f, W - pad * 2, lineH * 0.8f, wallAccent(), th.numFace, 0);
-        fitText(cv, mm, W / 2f, pad + lineH * 1.5f, W - pad * 2, lineH * 0.8f, fg(), th.numFace, 0);
+        fitText(cv, hh, W / 2f, pad + lineH * 0.5f, W - pad * 2, lineH * 0.8f, wallAccent(), num(), 0);
+        fitText(cv, mm, W / 2f, pad + lineH * 1.5f, W - pad * 2, lineH * 0.8f, fg(), num(), 0);
     }
 
     /** Data verticale: "LUN 21 DIC" ruotata lungo tutta l'altezza, come sulle schermate di blocco moderne. */
     private void dateVertical(Canvas cv, float W, float H) {
         Date now = new Date();
-        String d = longest(H * 0.88f, W * 0.45f, th.titleFace, dateText("EEEE d MMMM", now), dateText("EEE d MMMM", now),
+        String d = longest(H * 0.88f, W * 0.45f, title(), dateText("EEEE d MMMM", now), dateText("EEE d MMMM", now),
                 dateText("EEE d MMM", now));
         if (W > H * 1.2f) {
             // più larga che alta: la data si legge in orizzontale
-            d = longest(W * 0.88f, H * 0.45f, th.titleFace, dateText("EEEE d MMMM", now), dateText("EEE d MMMM", now),
+            d = longest(W * 0.88f, H * 0.45f, title(), dateText("EEEE d MMMM", now), dateText("EEE d MMMM", now),
                     dateText("EEE d MMM", now));
-            fitText(cv, d, W / 2f, H / 2f, W * 0.86f, H * 0.62f, wallAccent(), th.titleFace, 0);
+            fitText(cv, d, W / 2f, H / 2f, W * 0.86f, H * 0.62f, wallAccent(), title(), 0);
             return;
         }
-        verticalText(cv, d, W / 2f, H / 2f, H * 0.88f, W * 0.62f, wallAccent(), th.titleFace);
+        verticalText(cv, d, W / 2f, H / 2f, H * 0.88f, W * 0.62f, wallAccent(), title());
     }
 
     /** Meteo verticale: simbolo in alto e temperatura ruotata sotto. */
@@ -611,20 +823,20 @@ class WidgetTile extends View {
             Draw.icon(cv, State.wOk ? Draw.weatherIcon(State.wCode) : Draw.CLOUD, left + s / 2f, H / 2f, s * 0.85f, p, col, col);
             float x = left + s + W * 0.05f;
             fitText(cv, State.wOk ? State.wTemp + "°" : T.t("METEO"), (x + W * 0.93f) / 2f, H / 2f, W * 0.93f - x, H * 0.56f, col,
-                    th.numFace, 0);
+                    num(), 0);
             return;
         }
         float iconS = W * 0.56f;
         if (!State.wOk) {
             Draw.icon(cv, Draw.CLOUD, W / 2f, W * 0.5f, iconS, p, col, col);
-            verticalText(cv, T.t("METEO"), W / 2f, (W + H) / 2f, (H - W) * 0.8f, W * 0.4f, Theme.alpha(col, 0.7f), th.titleFace);
+            verticalText(cv, T.t("METEO"), W / 2f, (W + H) / 2f, (H - W) * 0.8f, W * 0.4f, Theme.alpha(col, 0.7f), title());
             return;
         }
         Draw.icon(cv, Draw.weatherIcon(State.wCode), W / 2f, W * 0.5f, iconS, p, col, col);
         // nelle misure lunghe accanto ai gradi c'è anche il tempo che fa
         String t = State.wTemp + "°", len = t + "  " + T.t(State.describe(State.wCode)).toUpperCase(T.loc());
         float room = (H - W) * 0.88f;
-        verticalText(cv, longest(room, W * 0.34f, th.numFace, len, t), W / 2f, (W * 0.95f + H) / 2f, room, W * 0.66f, col, th.numFace);
+        verticalText(cv, longest(room, W * 0.34f, num(), len, t), W / 2f, (W * 0.95f + H) / 2f, room, W * 0.66f, col, num());
     }
 
     private static String dateText(String pattern, Date d) {
@@ -685,7 +897,7 @@ class WidgetTile extends View {
         float cw = gw / 7f, ch = gh / (weeks + 1);
         float ts = Math.min(ch * 0.5f, cw * 0.42f);
         String[] wn = T.en ? new String[]{"M", "T", "W", "T", "F", "S", "S"} : new String[]{"L", "M", "M", "G", "V", "S", "D"};
-        p.setTypeface(th.bodyFace);
+        p.setTypeface(body());
         p.setTextAlign(Paint.Align.CENTER);
         p.setTextSize(ts);
         for (int i = 0; i < 7; i++) {
@@ -700,7 +912,7 @@ class WidgetTile extends View {
             if (dd == today) {
                 p.setColor(acc());
                 cv.drawCircle(x, y, Math.min(cw, ch) * 0.44f, p);
-                p.setColor(item.tone == 2 ? th.accent : th.onAccent);
+                p.setColor(on(acc()));
             } else {
                 p.setColor(dd < today ? sub() : fg());
             }
@@ -758,7 +970,7 @@ class WidgetTile extends View {
      * Draw.label altrimenti rimpicciolirebbe i titoli lunghi fino a renderli illeggibili.
      */
     private String fit(String s, float size, float maxW) {
-        p.setTypeface(th.labelFace);
+        p.setTypeface(lab());
         p.setTextSize(size);
         p.setLetterSpacing(th.upperLabels ? 0.04f : 0f);
         String out = s;
@@ -880,7 +1092,7 @@ class WidgetTile extends View {
     private void smartspace(Canvas cv, float W, float H) {
         float dp = getResources().getDisplayMetrics().density;
         float pad = 8f * dp;
-        int col = th.onWall;
+        int col = pal != null ? wallOwn() : th.onWall;
         // ombra leggera come sui Pixel: il testo si legge su qualsiasi sfondo
         if (th.wall) p.setShadowLayer(3f * dp, 0, dp * 0.5f, th.darkOnWall ? 0x33FFFFFF : 0x66000000);
         float s1 = Math.min(H * (dh == 1 ? 0.3f : 0.17f), 26f * dp);
@@ -889,7 +1101,7 @@ class WidgetTile extends View {
         float y2 = y1 + s1 * 0.55f + s2 * 1.25f;
         String date = new SimpleDateFormat(T.en ? "EEE, MMM d" : "EEE d MMM", T.loc()).format(new Date());
         date = date.substring(0, 1).toUpperCase(T.loc()) + date.substring(1);
-        p.setTypeface(th.titleFace);
+        p.setTypeface(title());
         p.setTextSize(s1);
         p.setColor(col);
         cv.drawText(date, pad, y1, p);
@@ -899,7 +1111,7 @@ class WidgetTile extends View {
             float isz = s1 * 1.05f;
             Draw.icon(cv, Draw.weatherIcon(State.wCode), x + isz / 2f, y1 - s1 * 0.35f, isz, p, col, col);
             x += isz * 1.1f;
-            p.setTypeface(th.titleFace);
+            p.setTypeface(title());
             p.setTextSize(s1);
             p.setColor(col);
             cv.drawText(State.wTemp + "°", x, y1, p);
@@ -912,7 +1124,7 @@ class WidgetTile extends View {
                 Draw.icon(cv, symbolFor(ctx[0]), cx + isz / 2f, y2 - s2 * 0.35f, isz, p, col, col);
                 cx += isz * 1.35f;
             }
-            p.setTypeface(th.bodyFace);
+            p.setTypeface(body());
             p.setTextSize(s2);
             p.setColor(col);
             cv.drawText(fit(ctx[1], s2, W - cx - pad), cx, y2, p);
@@ -1030,7 +1242,7 @@ class WidgetTile extends View {
             float ph = phase(1600);
             for (int k = 0; k < 4; k++) {
                 double a = Math.PI * 2 * (ph - k * 0.035f) - Math.PI / 2;
-                p.setColor(Theme.alpha(item.tone == 2 ? th.accent : th.light ? th.onTile : 0xFFFFFFFF, 0.9f - k * 0.22f));
+                p.setColor(Theme.alpha(pal != null ? fg() : item.tone == 2 ? th.accent : th.light ? th.onTile : 0xFFFFFFFF, 0.9f - k * 0.22f));
                 cv.drawCircle(cx + (float) Math.cos(a) * R, cy + (float) Math.sin(a) * R, sw * (0.3f - k * 0.05f), p);
             }
         }
@@ -1058,7 +1270,7 @@ class WidgetTile extends View {
         rf.set(in, in, in + fillW, H - in);
         cv.drawRoundRect(rf, r, r, p);
         String t = pc + "%";
-        int fillText = item.tone == 2 ? th.accent : th.onAccent;
+        int fillText = on(acc());
         float free = trackW - fillW - r * 1.2f;
         boolean inside = pc >= 55 || free < H * 0.55f;
         if (State.charging && Draw.anim && pc < 100) {
@@ -1603,7 +1815,7 @@ class WidgetTile extends View {
         Draw.label(cv, th, title.isEmpty() ? T.t("Contatore") : title, W - pad, H * 0.44f, H * 0.13f, sub(), 1, p, W * 0.4f);
         p.setColor(acc());
         cv.drawCircle(W - pad - H * 0.08f, H * 0.66f, H * 0.08f, p);
-        p.setColor(item.tone == 2 ? th.accent : th.onAccent);
+        p.setColor(on(acc()));
         p.setStrokeWidth(H * 0.025f);
         float px = W - pad - H * 0.08f, py = H * 0.66f, l = H * 0.04f;
         cv.drawLine(px - l, py, px + l, py, p);
@@ -1643,7 +1855,7 @@ class WidgetTile extends View {
         Draw.label(cv, th, T.t("Proverbio del giorno"), pad, pad + H * 0.06f, Math.min(W, H) * 0.07f, accT(), -1, p, W - pad * 2);
         android.text.TextPaint tp = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
         tp.setColor(fg());
-        tp.setTypeface(th.nuovo ? th.titleFace : Fonts.medium);
+        tp.setTypeface(th.nuovo ? title() : Fonts.medium);
         float size = Math.min(W, H) * (dw >= 4 ? 0.13f : 0.11f);
         String text = proverb(item);
         android.text.StaticLayout sl;
@@ -1707,7 +1919,7 @@ class WidgetTile extends View {
             }
             String num = String.valueOf(d.get(Calendar.DAY_OF_MONTH));
             Draw.big(cv, th, num, x, H * 0.64f, H * 0.2f, cw * 0.7f,
-                    today ? (item.tone == 2 ? th.accent : th.onAccent) : (i < dow ? sub() : fg()), "", acc(), 0, p, true);
+                    today ? (on(acc())) : (i < dow ? sub() : fg()), "", acc(), 0, p, true);
             d.add(Calendar.DAY_OF_MONTH, 1);
         }
     }
@@ -1749,7 +1961,7 @@ class WidgetTile extends View {
                 W * 0.5f);
         android.text.TextPaint tp = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
         tp.setColor(t.isEmpty() ? sub() : fg());
-        tp.setTypeface(th.bodyFace);
+        tp.setTypeface(body());
         float size = Math.min(W, H) * (dh == 1 ? 0.22f : 0.1f);
         String text = t.isEmpty() ? T.t("Tocca per scrivere") : t;
         float top = pad + H * (dh == 1 ? 0.12f : 0.1f);
@@ -1799,7 +2011,7 @@ class WidgetTile extends View {
 
     /** Pulsante della musica sotto l'ultimo tocco: 1 indietro, 2 play/pausa, 3 avanti, 0 nessuno. */
     int mediaHit() {
-        float W = getWidth(), H = contentH(), s = th.widgetScale;
+        float W = getWidth(), H = contentH(), s = zoom();
         layoutBox(W, H);
         RectF[] b = mediaButtons(box.w, box.h);
         // il tocco riportato nelle coordinate del disegno (che può essere ingrandito o rimpicciolito)
@@ -1891,7 +2103,7 @@ class WidgetTile extends View {
                     tx, ty, tp);
             if (!artist.isEmpty()) {
                 tp.setColor(sub());
-                tp.setTypeface(th.bodyFace);
+                tp.setTypeface(body());
                 tp.setTextSize(tall ? m * 0.075f : H * 0.16f);
                 cv.drawText(android.text.TextUtils.ellipsize(artist, tp, tw, android.text.TextUtils.TruncateAt.END)
                         .toString(), tx, ty + tp.getTextSize() * 1.35f, tp);
@@ -1904,7 +2116,7 @@ class WidgetTile extends View {
             if (i == 1) {
                 p.setColor(acc());
                 cv.drawCircle(cx, cy, s / 2f, p);
-                p.setColor(item.tone == 2 ? th.accent : th.onAccent);
+                p.setColor(on(acc()));
                 if (DotNotifications.mPlaying) {
                     float bw = s * 0.1f, bh = s * 0.34f;
                     cv.drawRoundRect(cx - bw * 1.8f, cy - bh, cx - bw * 0.6f, cy + bh, bw / 2, bw / 2, p);
@@ -1976,7 +2188,7 @@ class WidgetTile extends View {
         float rh = (y1 - y0) / rows;
         long max = top.isEmpty() ? 1 : Math.max(1, top.get(0).ms);
         android.text.TextPaint tp = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
-        tp.setTypeface(th.bodyFace);
+        tp.setTypeface(body());
         tp.setTextSize(Math.min(rh * 0.36f, m * 0.075f));
         if (top.isEmpty()) {
             tp.setColor(sub());

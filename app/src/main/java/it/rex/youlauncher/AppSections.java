@@ -112,6 +112,10 @@ class AppSections extends LinearLayout {
     /** Colonne del cassetto scelte nelle impostazioni; 0 = come la home. */
     static int COLS = 0;
 
+    /** Misura delle icone del cassetto rispetto a quelle della home; righe del nome (0 = nascosto). */
+    static float ICON = 1f;
+    static int NAMES = 2;
+
     static int cols() {
         return COLS > 0 ? COLS : TileGrid.COLS;
     }
@@ -812,7 +816,7 @@ class AppSections extends LinearLayout {
         View icon;
         // con molte colonne l'icona si rimpicciolisce per restare dentro la sua cella
         int maxS = Math.round((getResources().getDisplayMetrics().widthPixels - px(40)) / (float) cols() * 0.78f);
-        int s = Math.min(px(54 * AppTile.SCALE), maxS);
+        int s = Math.min(px(54 * AppTile.SCALE * ICON), maxS);
         if (e.isFolder()) {
             Item fake = new Item("folder", 0, 0, 1, 1, 0, 0);
             List<String> vis = new ArrayList<>();
@@ -864,6 +868,11 @@ class AppSections extends LinearLayout {
         tv.setMaxLines(2);
         tv.setEllipsize(TextUtils.TruncateAt.END);
         tv.setGravity(Gravity.CENTER);
+        if (NAMES < 2) tv.setMaxLines(1);
+        if (NAMES == 0 && !e.isFolder()) {
+            c.setContentDescription(host.labelFor(e.app)); // TalkBack legge comunque il nome
+            tv.setVisibility(View.GONE);
+        }
         // le parole lunghe ("Aggiornamento") si dividono in sillabe con il trattino, non a caso
         tv.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_FULL);
         if (android.os.Build.VERSION.SDK_INT >= 29) tv.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED);

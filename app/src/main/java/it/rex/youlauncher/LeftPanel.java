@@ -57,6 +57,10 @@ import java.util.concurrent.Executors;
  */
 class LeftPanel extends FrameLayout {
     interface Host {
+        /** Colore di fondo della pagina, con l'opacità scelta. */
+        int background();
+        /** Apre le impostazioni dell'aspetto della pagina. */
+        void lookSettings();
         void closePanel();
         void startSafe(Intent i);
         void toast(String s);
@@ -81,6 +85,8 @@ class LeftPanel extends FrameLayout {
     private final SharedPreferences prefs;
     private final boolean h24;
     private final float dp;
+    /** Misura del testo scelta per questa pagina (1 = normale). */
+    private final float fs;
     private final ScrollView scroll;
     private final LinearLayout col;
     private final LinearLayout blocks;
@@ -104,7 +110,8 @@ class LeftPanel extends FrameLayout {
         Vault.migrate(a);
         dp = a.getResources().getDisplayMetrics().density;
         slop = ViewConfiguration.get(a).getScaledTouchSlop();
-        setBackgroundColor(th.drawerBg);
+        fs = Math.max(0.8f, Math.min(1.4f, prefs.getFloat("panelText", 1f)));
+        setBackgroundColor(host.background());
         setClickable(true);
         scroll = new ScrollView(a);
         scroll.setFillViewport(true);
@@ -164,7 +171,7 @@ class LeftPanel extends FrameLayout {
         dateView = new TextView(act);
         dateView.setTextColor(th.onTile);
         dateView.setTypeface(th.titleFace);
-        dateView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
+        dateView.setTextSize(TypedValue.COMPLEX_UNIT_SP, fs * (30));
         dateView.setSingleLine(true);
         rebuildHeaderDate();
         r.addView(dateView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -174,6 +181,15 @@ class LeftPanel extends FrameLayout {
 
     private void rebuildHeaderDate() {
         if (dateView == null) return;
+        int mode = prefs.getInt("panelTitle", 0);
+        String own = prefs.getString("panelTitleText", "");
+        if (mode == 1 || (mode == 2 && !own.isEmpty())) {
+            int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+            dateView.setEllipsize(TextUtils.TruncateAt.END);
+            dateView.setText(mode == 2 ? own : h >= 5 && h < 13 ? T.t("Buongiorno") : h >= 13 && h < 18 ? T.t("Buon pomeriggio")
+                    : h >= 18 && h < 23 ? T.t("Buonasera") : T.t("Buonanotte"));
+            return;
+        }
         String d = new SimpleDateFormat("EEE d MMM", T.loc()).format(new Date()).replace(".", "");
         dateView.setText(th.upperLabels ? d.toUpperCase(T.loc()) : d);
     }
@@ -292,7 +308,19 @@ class LeftPanel extends FrameLayout {
         TextView hint = text(T.t("Tocca un blocco per mostrarlo o nasconderlo, usa le frecce per cambiarne l'ordine."), 13, th.sub);
         hint.setPadding(px(10), px(10), px(10), 0);
         list.addView(hint);
-        Sheet.custom(act, th, T.t("Blocchi della pagina"), list);
+        LinearLayout wrap = new LinearLayout(act);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        TextView lk = text(T.t("Aspetto della pagina"), 16, th.accentText);
+        lk.setGravity(Gravity.CENTER_VERTICAL);
+        lk.setMinHeight(px(56));
+        lk.setPadding(px(10), 0, px(10), 0);
+        wrap.addView(list);
+        wrap.addView(lk);
+        android.app.Dialog dlg = Sheet.custom(act, th, T.t("Blocchi della pagina"), wrap);
+        lk.setOnClickListener(v -> {
+            dlg.dismiss();
+            host.lookSettings();
+        });
     }
 
     private void move(int from, int to, Runnable refill) {
@@ -323,11 +351,13 @@ class LeftPanel extends FrameLayout {
         LinearLayout c = new LinearLayout(act);
         c.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(th.tile);
-        bg.setCornerRadius(px(28));
-        if (th.stroke != 0) bg.setStroke(Math.max(1, px(1)), th.stroke);
+        // tonale, appena tinta d'accento (i testi restano quelli del tema), solo contorno, nessuna
+        int look = prefs.getInt("panelCard", 0);
+        bg.setColor(look == 1 ? Theme.blend(0xFF000000 | th.tile, 0xFF000000 | th.accent, th.light ? 0.16f : 0.2f) : look >= 2 ? 0 : th.tile);
+        bg.setCornerRadius(px(prefs.getInt("panelRadius", 28)));
+        if (look == 2) bg.setStroke(Math.max(1, px(1)), Theme.alpha(th.outline, 0.8f));
         c.setBackground(bg);
-        c.setPadding(px(16), px(10), px(16), px(16));
+        c.setPadding(px(look == 3 ? 6 : 16), px(10), px(look == 3 ? 6 : 16), px(16));
         LinearLayout h = new LinearLayout(act);
         h.setOrientation(LinearLayout.HORIZONTAL);
         h.setGravity(Gravity.CENTER_VERTICAL);
@@ -335,7 +365,7 @@ class LeftPanel extends FrameLayout {
         t.setText(th.upperLabels ? title.toUpperCase(T.loc()) : title);
         t.setTypeface(th.labelFace);
         t.setTextColor(th.sub);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, fs * (13));
         t.setLetterSpacing(th.upperLabels ? 0.06f : 0f);
         h.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         for (View a : actions) h.addView(a);
@@ -357,7 +387,7 @@ class LeftPanel extends FrameLayout {
     private TextView text(String s, float sp, int color) {
         TextView t = new TextView(act);
         t.setText(s);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, fs * (sp));
         t.setTextColor(color);
         t.setTypeface(th.bodyFace);
         return t;
@@ -369,7 +399,7 @@ class LeftPanel extends FrameLayout {
         e.setHintTextColor(th.sub);
         e.setTextColor(th.onTile);
         e.setTypeface(th.bodyFace);
-        e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        e.setTextSize(TypedValue.COMPLEX_UNIT_SP, fs * (15));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(Theme.alpha(th.onTile, th.light ? 0.06f : 0.08f));
         bg.setCornerRadius(px(22));
@@ -410,7 +440,7 @@ class LeftPanel extends FrameLayout {
     private View aiBlock() {
         aiChip = new TextView(act);
         aiChip.setTypeface(th.labelFace);
-        aiChip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        aiChip.setTextSize(TypedValue.COMPLEX_UNIT_SP, fs * (12));
         aiChip.setTextColor(th.onTile);
         aiChip.setPadding(px(12), px(5), px(12), px(5));
         GradientDrawable cb = new GradientDrawable();

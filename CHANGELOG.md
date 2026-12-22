@@ -2,6 +2,28 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.21
+**Personalizza: ogni widget a modo suo**
+- Tieni premuto un widget › **Personalizza**: un solo pannello con anteprima dal vivo per stile, fondo, colore, carattere, forma e misura del contenuto. Con "Usa per tutti i widget" l'aspetto passa anche agli altri.
+- **Colore**: 15 colori pronti (tre presi dallo sfondo) o uno a scelta con tinta, intensità e luminosità.
+- **Carattere**: 12 caratteri più quello del telefono. Sette nuovi sono dentro l'app (licenza OFL).
+- **Stili degli orologi**: 6 per quelli digitali (classico, due colori, contorno, schede, grosso e sottile, a parole) e 7 per l'analogico (puntini, tacche, quattro numeri, tutti i numeri, biscotto, sottile, solo lancette).
+- Colore e carattere generali di tutti i widget in Impostazioni › Widget.
+
+**Home**
+- Misura e colore dei nomi delle app.
+- Indicatore delle pagine: punti, punto che si allunga, trattini o nascosto.
+- Opacità e angoli del dock (con lo sfondo del dock acceso).
+
+**Cassetto delle app**
+- Sfondo pieno, velato o vetro; misura delle icone separata dalla home; nomi su due righe, una o nascosti.
+
+**Pagina a sinistra**
+- Sfondo, tipo e angoli delle schede, misura del testo e titolo (data, saluto o testo a scelta). Anche da ⋮ › Aspetto della pagina.
+
+**Generale**
+- I nuovi caratteri si possono usare in tutto il launcher (Impostazioni › Aspetto e icone › Carattere).
+
 ## 1.0.20
 **Widget a misura libera**
 - Tutti i widget e le pile si ridimensionano a qualunque larghezza e altezza. Il contenuto si adatta: sceglie l'impaginazione più vicina e la ingrandisce senza deformarla.
