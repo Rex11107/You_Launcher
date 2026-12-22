@@ -7270,7 +7270,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                     : Theme.alpha(th.tile, th.glassUi ? 0.7f : th.wall ? 0.75f : 1f);
         }
         arc.setup(!"left".equals(prefs.getString("dockStyle", "right")), px(Math.max(120, Math.min(420, prefs.getInt("arcRadius", 215)))),
-                size, band, T.t("Trascina qui un'app dal cassetto"));
+                size, band, prefs.getInt("arcSpeed", 2), T.t("Trascina qui un'app dal cassetto"));
         List<View> icons = new ArrayList<>();
         List<String> names = new ArrayList<>();
         for (String k : keys) {
@@ -9194,6 +9194,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         if (arcOn) {
             intRow(st, SectionIcons.RESIZE, T.t("Distanza dall'angolo"), "arcRadius", 215,
                     new String[]{T.t("Molto vicino"), T.t("Vicino"), T.t("Normale"), T.t("Lontano"), T.t("Molto lontano")}, new int[]{140, 175, 215, 265, 320});
+            intRow(st, SectionIcons.SWIPE_UP, T.t("Velocità di rotazione"), "arcSpeed", 2,
+                    new String[]{T.t("1 · Lenta"), T.t("2 · Normale"), T.t("3 · Veloce"), T.t("4 · Molto veloce")}, new int[]{1, 2, 3, 4});
             floatRow(st, SectionIcons.SHAPES, T.t("Icone del carosello"), "arcIcon",
                     new String[]{T.t("Piccole"), T.t("Normali"), T.t("Grandi")}, new float[]{0.85f, 1f, 1.18f});
         }

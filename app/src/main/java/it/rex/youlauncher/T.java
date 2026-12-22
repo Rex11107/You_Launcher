@@ -20,6 +20,11 @@ final class T {
         String[] a = {
             // ---------- You Launcher: Material You ----------
             "Tipo di dock", "Dock type",
+            "Velocità di rotazione", "Rotation speed",
+            "1 · Lenta", "1 · Slow",
+            "2 · Normale", "2 · Normal",
+            "3 · Veloce", "3 · Fast",
+            "4 · Molto veloce", "4 · Very fast",
             "dock a carosello", "carousel dock",
             "Barra", "Bar",
             "Carosello nell'angolo a destra", "Carousel in the right corner",

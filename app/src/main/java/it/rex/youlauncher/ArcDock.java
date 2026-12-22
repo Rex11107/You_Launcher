@@ -55,6 +55,9 @@ class ArcDock extends ViewGroup {
     private final RectF rf = new RectF();
     private final Path textPath = new Path();
 
+    /** Velocità 1–4: quanto la fascia segue il dito, quanto corre da sola dopo, e quanto dura la corsa. */
+    private static final float[] DRAG = {0.55f, 0.78f, 1f, 1.3f}, RUN = {0.07f, 0.13f, 0.22f, 0.34f}, TIME = {1.5f, 1.25f, 1f, 0.9f};
+    private int speed = 1;
     private int icon;
     private float wantRadius;
     private int band, hot;
@@ -76,7 +79,8 @@ class ArcDock extends ViewGroup {
     }
 
     /** right: angolo destro; radius: distanza della fascia dall'angolo; band: colore della fascia (0 = nessuna). */
-    void setup(boolean right, float radius, int iconSize, int band, String emptyText) {
+    void setup(boolean right, float radius, int iconSize, int band, int level, String emptyText) {
+        speed = Math.max(1, Math.min(4, level)) - 1;
         m.right = right;
         wantRadius = radius;
         icon = iconSize;
@@ -270,7 +274,7 @@ class ArcDock extends ViewGroup {
                     lastPhi = m.phi(ev.getX(), ev.getY());
                 }
                 float phi = m.phi(ev.getX(), ev.getY());
-                move(focus - (phi - lastPhi) / m.step);
+                move(focus - (phi - lastPhi) / m.step * DRAG[speed]);
                 lastPhi = phi;
                 showLabel(true);
                 return true;
@@ -311,8 +315,8 @@ class ArcDock extends ViewGroup {
     }
 
     /** Continua per inerzia e si ferma con un'app esattamente al centro. */
-    private void settle(float speed) {
-        float to = Math.round(focus + speed * 0.22f);
+    private void settle(float v) {
+        float to = Math.round(focus + v * RUN[speed]);
         if (!m.loop()) to = Math.max(0, Math.min(m.count - 1, to));
         if (spin != null) spin.cancel();
         final float from = focus;
@@ -321,7 +325,7 @@ class ArcDock extends ViewGroup {
             return;
         }
         spin = ValueAnimator.ofFloat(from, to);
-        spin.setDuration(Math.round(220 + Math.min(900, 140 * Math.abs(to - from))));
+        spin.setDuration(Math.round((220 + Math.min(900, 140 * Math.abs(to - from))) * TIME[speed]));
         spin.setInterpolator(new android.view.animation.DecelerateInterpolator(1.8f));
         spin.addUpdateListener(a -> move((Float) a.getAnimatedValue()));
         spin.addListener(new android.animation.AnimatorListenerAdapter() {

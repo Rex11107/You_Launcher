@@ -33,7 +33,7 @@ final class Backup {
             "inboxSeen", "workSec", "volPanel", "ringOn", "ringText", "ringTransfer", "ringTimer", "ringCharge"));
     private static final Set<String> INTS = new HashSet<>(Arrays.asList("blurWallId", "cols", "pages", "stepAcc",
             "stepGoal", "stepToday", "wallVer", "dockRows", "accentC", "iconShape", "widgetShape", "drawerBgL", "panelBgL", "drawerNames", "labelColor", "indicator", "dockAlpha",
-            "dockRadius", "arcRadius", "panelCard", "panelRadius", "panelTitle", "drawerCols", "themeFrom", "themeTo", "rows", "dockMax", "pageAnim", "menuAnim", "animSpeed", "openAnim",
+            "dockRadius", "arcRadius", "arcSpeed", "panelCard", "panelRadius", "panelTitle", "drawerCols", "themeFrom", "themeTo", "rows", "dockMax", "pageAnim", "menuAnim", "animSpeed", "openAnim",
             "badgeStyle", "badgeSize", "badgePos", "badgeColor",
             "wallStyle", "wallTab", "liveStyle", "glStyle", "volDots", "ringDx", "ringDy", "ringSize"));
     private static final Set<String> LONGS = new HashSet<>(Arrays.asList("mlat", "mlon", "newsTime", "updCheck", "wt"));
@@ -59,7 +59,7 @@ final class Backup {
     static final Set<String> SHARE_KEYS = new HashSet<>(Arrays.asList(
             "style", "mode", "material", "smoothCorners", "dimIcons", "widgetLabels", "wallDim", "wallScroll", "rowsFill", "tiltLight", "drawerStyle", "drawerCols", "icons", "accentC", "iconShape", "widgetShape", "widgetFont", "widgetColor", "widgetScale", "drawerBgL", "panelBgL", "drawerNames",
             "drawerIcon", "labelColor", "labelSize", "indicator", "dockAlpha", "dockRadius", "panelCard", "panelRadius", "panelText", "widgetCatShapes", "iconScale", "iconPack", "rows", "cols", "pages",
-            "dock", "dockStyle", "arcRadius", "arcIcon", "dockMax", "dockRows", "dockBg", "labels", "h24", "hideStatus", "wall", "wallStyle", "wallVer", "ghost",
+            "dock", "dockStyle", "arcRadius", "arcSpeed", "arcIcon", "dockMax", "dockRows", "dockBg", "labels", "h24", "hideStatus", "wall", "wallStyle", "wallVer", "ghost",
             "anim", "animSpeed", "pageAnim", "menuAnim", "openAnim", "badges", "badgeStyle", "badgeSize", "badgePos",
             "badgeColor", "drawerOrder", "drawerAll", "sections", "panel", "panelOrder", "panelOff", "engine",
             "swipeActs", "redApps", "origApps", "glyphApps", "layout", "oneHand", "liveStyle", "glStyle"));

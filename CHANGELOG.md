@@ -2,6 +2,9 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.25
+- Dock a carosello: nuova impostazione **Velocità di rotazione**, da 1 a 4. Il livello predefinito (2) è più lento di prima; il 3 è la velocità della 1.0.24.
+
 ## 1.0.24
 **Dock a carosello**
 - Impostazioni › Home e dock › Dock › **Tipo di dock**: oltre alla barra c'è un carosello ad arco nell'angolo in basso, a destra o a sinistra.
