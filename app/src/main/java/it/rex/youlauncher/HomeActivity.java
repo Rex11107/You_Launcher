@@ -4466,7 +4466,11 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             chips = new LinearLayout(this);
             chips.setOrientation(LinearLayout.HORIZONTAL);
             chips.setPadding(0, px(8), 0, 0);
-            row2.addView(chips);
+            // tante misure su uno schermo stretto: la riga scorre
+            android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+            hs.setHorizontalScrollBarEnabled(false);
+            hs.addView(chips);
+            row2.addView(hs);
         } else {
             row2.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
@@ -7922,10 +7926,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 T.t("9 righe")};
         final int rowsCur = TileGrid.ROWS == 0 ? 0 : Math.max(0, Math.min(6, TileGrid.ROWS - 3));
         st.row(SectionIcons.ROWS, T.t("Righe della home"), rowsL[rowsCur], () ->
-                Sheet.list(this, th, T.t("Righe della home"), rowsL, rowsCur, w -> {
-                    prefs.edit().putInt("rows", w == 0 ? 0 : w + 3).apply();
-                    recreate();
-                }));
+                Sheet.list(this, th, T.t("Righe della home"), rowsL, rowsCur, w -> setRows(w == 0 ? 0 : w + 3)));
         st.toggle(SectionIcons.RESIZE, T.t("Righe a tutta altezza"),
                 T.t("Come sui Pixel: le righe si allungano fino in fondo e widget e app usano tutto lo spazio. Spento: celle quadrate"),
                 TileGrid.FILL, on -> {
@@ -8366,25 +8367,105 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         recreate();
     }
 
-    /** Passa da 4 a 5 colonne (o viceversa): i widget a tutta larghezza si adattano. */
+    /** Cambia il numero di colonne: widget, app e cartelle si riscalano sulla griglia nuova. */
     private void setColumns(int n) {
-        int old = TileGrid.COLS;
-        if (n == old) return;
-        TileGrid.COLS = n;
-        for (Item it : items) {
-            if (it.isApp() || "folder".equals(it.type) || "shortcut".equals(it.type)) continue;
-            if (it.w > n || it.col + it.w > n) {
-                // più largo della nuova griglia: si stringe e, se serve, si riporta a sinistra
-                it.w = Math.min(it.w, n);
-                it.col = Math.max(0, Math.min(it.col, n - it.w));
-                continue;
-            }
-            if (it.w != old) continue;
-            if (n < old || canPlace(it, it.page, it.col, it.row, n, it.h)) it.w = n;
-        }
-        saveLayout();
+        if (n == TileGrid.COLS) return;
+        rescaleHome(n, TileGrid.ROWS);
         prefs.edit().putInt("cols", n).apply();
         recreate();
+    }
+
+    /** Cambia il numero di righe (0 = automatiche), riscalando la home. */
+    private void setRows(int n) {
+        if (n == TileGrid.ROWS) return;
+        rescaleHome(TileGrid.COLS, n);
+        prefs.edit().putInt("rows", n).apply();
+        recreate();
+    }
+
+    /** Posizioni e misure di tutti gli elementi in una riga di testo, per sapere se la home è stata toccata. */
+    private static String geometry(List<Item> l) {
+        StringBuilder sb = new StringBuilder();
+        for (Item it : l) {
+            sb.append(it.page).append(',').append(it.col).append(',').append(it.row).append(',')
+                    .append(it.w).append(',').append(it.h).append(';');
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Porta la home sulla griglia nuova tenendo la stessa porzione di schermo per ogni elemento (vedi GridScaler).
+     * La disposizione di partenza resta in "gridBase": finché non si sposta niente, provare altre griglie parte
+     * sempre da quella, così gli arrotondamenti non si sommano e tornando indietro la home è identica.
+     */
+    private void rescaleHome(int nc, int rowsPref) {
+        if (grids.isEmpty()) return;
+        int oc = TileGrid.COLS, or = rows();
+        int nr = Math.max(1, grids.get(0).rowsFor(nc, rowsPref));
+        String geo = geometry(items), base = geo;
+        int basePages = pages;
+        try {
+            org.json.JSONObject o = new org.json.JSONObject(prefs.getString("gridBase", "{}"));
+            if (geo.equals(o.optString("now")) && o.getString("g").split(";").length == items.size()) {
+                base = o.getString("g");
+                oc = o.getInt("c");
+                or = o.getInt("r");
+                basePages = o.getInt("p");
+            }
+        } catch (Exception ignored) {
+        }
+        TileGrid.COLS = nc;
+        TileGrid.ROWS_NOW = nr;
+        String[] parts = base.split(";");
+        List<GridScaler.Box> boxes = new ArrayList<>();
+        float dpW = grids.get(0).getWidth(), gap = grids.get(0).getGap();
+        float cw = Math.max(1f, (dpW - grids.get(0).getPadH() * 2 - gap * (nc - 1)) / nc);
+        float ch = Math.max(1f, (grids.get(0).getHeight() - grids.get(0).getPadTop() + gap) / nr - gap);
+        for (int i = 0; i < items.size(); i++) {
+            Item it = items.get(i);
+            String[] v = parts[i].split(",");
+            int w = Integer.parseInt(v[3]), h = Integer.parseInt(v[4]);
+            int[][] allowed;
+            if (it.isSys()) allowed = null;
+            else if (w == 1 && h == 1 && (it.isApp() || "folder".equals(it.type) || "shortcut".equals(it.type))) {
+                allowed = new int[][]{{1, 1}}; // icone: sempre una cella
+            } else allowed = sizesOf(it);
+            GridScaler.Box b = new GridScaler.Box(Integer.parseInt(v[0]), Integer.parseInt(v[1]), Integer.parseInt(v[2]),
+                    w, h, allowed);
+            if (it.isSys()) {
+                try {
+                    AppWidgetProviderInfo info = awm.getAppWidgetInfo(Integer.parseInt(it.data));
+                    if (info != null) {
+                        int mw = info.minResizeWidth > 0 ? Math.min(info.minWidth, info.minResizeWidth) : info.minWidth;
+                        int mh = info.minResizeHeight > 0 ? Math.min(info.minHeight, info.minResizeHeight) : info.minHeight;
+                        b.minW = Math.max(1, (int) Math.ceil((mw + gap) / (cw + gap)));
+                        b.minH = Math.max(1, (int) Math.ceil((mh + gap) / (ch + gap)));
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+            boxes.add(b);
+        }
+        // tornati alla griglia di partenza: disposizione identica, senza ricalcoli
+        List<GridScaler.Box> out = nc == oc && nr == or ? boxes : GridScaler.scale(boxes, oc, or, nc, nr);
+        pages = Math.max(1, basePages);
+        for (int i = 0; i < items.size(); i++) {
+            Item it = items.get(i);
+            GridScaler.Box b = out.get(i);
+            it.page = b.page;
+            it.col = b.col;
+            it.row = b.row;
+            it.w = b.w;
+            it.h = b.h;
+            pages = Math.max(pages, b.page + 1);
+        }
+        saveLayout();
+        try {
+            org.json.JSONObject o = new org.json.JSONObject();
+            o.put("g", base).put("c", oc).put("r", or).put("p", basePages).put("now", geometry(items));
+            prefs.edit().putString("gridBase", o.toString()).apply();
+        } catch (Exception ignored) {
+        }
     }
 
     private void choose(String title, String[] labels, String[] values, String key, String cur) {

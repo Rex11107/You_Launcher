@@ -156,8 +156,11 @@ final class Widgets {
             int[] z = {Math.min(s[0], TileGrid.COLS), s[1]};
             boolean dup = false;
             for (int[] o : out) if (o[0] == z[0] && o[1] == z[1]) dup = true;
+            // misure più alte della home: non proponibili
+            if (TileGrid.ROWS_NOW > 0 && z[1] > TileGrid.ROWS_NOW) continue;
             if (!dup) out.add(z);
         }
+        if (out.isEmpty()) out.add(new int[]{Math.min(base[0][0], TileGrid.COLS), base[0][1]});
         return out.toArray(new int[0][]);
     }
 
@@ -180,7 +183,7 @@ final class Widgets {
             case "search": return new int[][]{{F, 1}};
             case "world_clock": return new int[][]{{F, 1}, {2, 1}, {2, 2}, {F, 2}, {1, 1}};
             case "countdown": return new int[][]{{2, 2}, {2, 1}, {1, 1}};
-            case "photo": return new int[][]{{2, 2}, {1, 1}, {2, 1}, {F, 2}, {F, 3}};
+            case "photo": return new int[][]{{2, 2}, {1, 1}, {2, 1}, {3, 3}, {F, 2}, {F, 3}};
             case "compass": return new int[][]{{2, 2}, {1, 1}};
             case "steps": return new int[][]{{2, 2}, {2, 1}, {1, 1}};
             case "year": return new int[][]{{F, 2}, {2, 2}, {F, 3}};
@@ -203,8 +206,8 @@ final class Widgets {
             case "agenda": return new int[][]{{F, 2}, {2, 2}, {F, 3}, {2, 3}};
             case "clock_bare": return new int[][]{{F, 1}, {2, 1}, {F, 2}, {2, 2}};
             case "clock_stack": return new int[][]{{2, 2}, {1, 2}, {2, 3}};
-            case "date_vertical": return new int[][]{{1, 3}, {1, 2}, {1, 4}};
-            case "weather_vertical": return new int[][]{{1, 2}, {1, 3}};
+            case "date_vertical": return new int[][]{{1, 3}, {1, 2}, {1, 4}, {1, 5}, {1, 6}};
+            case "weather_vertical": return new int[][]{{1, 2}, {1, 3}, {1, 4}};
             case "smartspace": return new int[][]{{F, 1}, {F, 2}};
             case "app": return new int[][]{{1, 1}, {2, 2}};
             case "folder": return new int[][]{{1, 1}, {2, 2}, {F, 1}, {F, 2}, {F, 4}}; // le larghe: app tutte toccabili

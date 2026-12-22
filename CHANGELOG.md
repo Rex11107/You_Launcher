@@ -2,6 +2,21 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.19
+**La home si riscala quando cambi griglia**
+- Cambiando colonne o righe, i widget mantengono circa la stessa porzione di schermo e la stessa posizione invece di ingrandirsi e coprirsi. Niente si sovrappone e niente sparisce: se manca il posto si usa una misura più piccola, poi un'altra pagina.
+- Se provi più griglie senza spostare niente, tornando a quella di partenza la home è identica a prima.
+- Le icone delle app restano sempre di una cella.
+
+**Misure nuove**
+- **Data verticale** anche 1×5 e 1×6: quando c'è posto scrive il mese o tutta la data per esteso.
+- **Meteo verticale** anche 1×4: nelle misure lunghe accanto ai gradi c'è il tempo che fa.
+- **Foto** anche 3×3.
+- Le misure più alte della home non vengono proposte.
+
+**Corretto**
+- Lo stile Trasparente si perdeva alla riapertura del launcher e diventava Accento.
+
 ## 1.0.18
 **Pannello dei widget a tendina**
 - Ogni categoria (Orologi, Data e tempo, Meteo…) e ogni app è una riga con icona, nome e numero di widget: toccala per aprirla o chiuderla. Cercando, i gruppi con risultati si aprono da soli e mostrano quanti ne hanno trovati.

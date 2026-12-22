@@ -521,8 +521,10 @@ class WidgetTile extends View {
 
     /** Data verticale: "LUN 21 DIC" ruotata lungo tutta l'altezza, come sulle schermate di blocco moderne. */
     private void dateVertical(Canvas cv, float W, float H) {
-        String d = new SimpleDateFormat("EEE d MMM", T.loc()).format(new Date()).replace(".", "").toUpperCase(T.loc());
-        verticalText(cv, d, W / 2f, H / 2f, H * 0.9f, W * 0.62f, wallAccent(), th.titleFace);
+        Date now = new Date();
+        String d = longest(H * 0.88f, W * 0.45f, th.titleFace, dateText("EEEE d MMMM", now), dateText("EEE d MMMM", now),
+                dateText("EEE d MMM", now));
+        verticalText(cv, d, W / 2f, H / 2f, H * 0.88f, W * 0.62f, wallAccent(), th.titleFace);
     }
 
     /** Meteo verticale: simbolo in alto e temperatura ruotata sotto. */
@@ -535,7 +537,31 @@ class WidgetTile extends View {
             return;
         }
         Draw.icon(cv, Draw.weatherIcon(State.wCode), W / 2f, W * 0.5f, iconS, p, col, col);
-        verticalText(cv, State.wTemp + "°", W / 2f, (W * 0.95f + H) / 2f, (H - W) * 0.88f, W * 0.66f, col, th.numFace);
+        // nelle misure lunghe accanto ai gradi c'è anche il tempo che fa
+        String t = State.wTemp + "°", len = t + "  " + T.t(State.describe(State.wCode)).toUpperCase(T.loc());
+        float room = (H - W) * 0.88f;
+        verticalText(cv, longest(room, W * 0.34f, th.numFace, len, t), W / 2f, (W * 0.95f + H) / 2f, room, W * 0.66f, col, th.numFace);
+    }
+
+    private static String dateText(String pattern, Date d) {
+        return new SimpleDateFormat(pattern, T.loc()).format(d).replace(".", "").toUpperCase(T.loc());
+    }
+
+    /** Il primo testo (dal più lungo) che in maxLen resta alto almeno minThick; se nessuno ci sta, l'ultimo. */
+    private String longest(float maxLen, float minThick, Typeface tf, String... texts) {
+        p.setTypeface(tf);
+        p.setTextSize(100f);
+        p.setLetterSpacing(0.02f);
+        String pick = texts[texts.length - 1];
+        for (String s : texts) {
+            p.getTextBounds(s, 0, s.length(), tb);
+            if (tb.height() * maxLen / Math.max(1f, p.measureText(s)) >= minThick) {
+                pick = s;
+                break;
+            }
+        }
+        p.setLetterSpacing(0f);
+        return pick;
     }
 
     // ---------- data e calendario ----------

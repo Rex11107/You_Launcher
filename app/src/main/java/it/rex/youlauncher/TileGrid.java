@@ -36,6 +36,8 @@ class TileGrid extends ViewGroup {
     static int ROWS = 0;
     /** Le righe si allungano per riempire l'altezza dello schermo (spento = celle sempre quadrate). */
     static boolean FILL = true;
+    /** Righe che entrano davvero nella home adesso (0 = non ancora misurata). */
+    static int ROWS_NOW = 0;
     private float cell;
     /** Altezza delle righe: le righe si allargano per riempire lo schermo, come sui Pixel (celle rettangolari). */
     private float cellH;
@@ -76,6 +78,14 @@ class TileGrid extends ViewGroup {
 
     int getRows() {
         return rows;
+    }
+
+    /** Righe che avrebbe questa pagina con altre colonne o un'altra scelta di righe (0 = automatiche). */
+    int rowsFor(int cols, int rowsPref) {
+        if (rowsPref > 0) return rowsPref;
+        float c = (getWidth() - basePadH * 2 - gap * (cols - 1)) / cols;
+        if (getWidth() == 0 || getHeight() == 0 || c <= 0) return rows;
+        return Math.max(1, (int) ((getHeight() - padTop + gap) / (c + gap)));
     }
 
     float getCell() {
@@ -146,6 +156,7 @@ class TileGrid extends ViewGroup {
                 // le righe riempiono l'altezza dello schermo (al massimo 1,3 volte la larghezza)
                 cellH = FILL ? Math.min(fill, cell * 1.3f) : cell;
             }
+            ROWS_NOW = rows;
         }
         for (int i = 0; i < getChildCount(); i++) {
             View v = getChildAt(i);
