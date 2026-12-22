@@ -2,6 +2,18 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.24
+**Dock a carosello**
+- Impostazioni › Home e dock › Dock › **Tipo di dock**: oltre alla barra c'è un carosello ad arco nell'angolo in basso, a destra o a sinistra.
+- Le app scorrono lungo la curva, con inerzia e un piccolo scatto a ogni app. Quella al centro è più grande e mentre scorri ne compare il nome.
+- Contiene fino a 20 app. Quando sono abbastanza gira senza fine.
+- Si regolano la distanza dall'angolo, la misura delle icone, lo sfondo della fascia e la sua opacità.
+- Le app si aggiungono e si riordinano trascinandole sulla fascia. Lo spazio della barra passa alla griglia.
+
+**Correzioni**
+- Riordinando le app nel dock, quella spostata verso destra poteva fermarsi un posto prima.
+- Orologio a schede dentro un widget a pillola: gli angoli delle schede seguono la curva.
+
 ## 1.0.23
 **Temi salvati**
 - Impostazioni › Aspetto e icone › **Temi salvati** (o tieni premuta la home › Temi): salva l'aspetto completo con un nome e cambialo con un tocco. Comprende colori, materiale, caratteri, icone, forme, schermate e l'aspetto dei singoli widget; non tocca disposizione e griglia.

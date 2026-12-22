@@ -82,10 +82,15 @@ class TileGrid extends ViewGroup {
 
     /** Righe che avrebbe questa pagina con altre colonne o un'altra scelta di righe (0 = automatiche). */
     int rowsFor(int cols, int rowsPref) {
+        return rowsFor(cols, rowsPref, 0);
+    }
+
+    /** Come sopra, se la pagina diventasse più alta (o più bassa) di extra pixel. */
+    int rowsFor(int cols, int rowsPref, int extra) {
         if (rowsPref > 0) return rowsPref;
         float c = (getWidth() - basePadH * 2 - gap * (cols - 1)) / cols;
         if (getWidth() == 0 || getHeight() == 0 || c <= 0) return rows;
-        return Math.max(1, (int) ((getHeight() - padTop + gap) / (c + gap)));
+        return Math.max(1, (int) ((getHeight() + extra - padTop + gap) / (c + gap)));
     }
 
     float getCell() {

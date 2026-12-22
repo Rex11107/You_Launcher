@@ -131,6 +131,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private int gestureBottom;
     private IndicatorView indicator;
     private DockLayout dock;
+    /** Dock a carosello nell'angolo (null = dock a barra). */
+    private ArcDock arc;
     private LinearLayout searchBar;
     private final List<TileGrid> grids = new ArrayList<>();
     private final List<Item> items = new ArrayList<>();
@@ -720,6 +722,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             flingTook = false;
             // il riconoscitore dei gesti segue solo i tocchi iniziati senza pannelli aperti sopra la home
             gestureArmed = resizer == null && !panelOpen && !settingsOpen && onboarding == null;
+            // un tocco sulla fascia del carosello è tutto suo: niente cassetto, notifiche o cambi di pagina
+            if (gestureArmed && !drawerOpen && arc != null && arc.hit(ev.getRawX(), ev.getRawY(), px(4))) gestureArmed = false;
         } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
             fingerDown = false;
         }
@@ -946,7 +950,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         root.addView(scrim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
 
-        homeBox = new LinearLayout(this);
+        homeBox = new ArcDock.Box(this);
         LinearLayout home = homeBox;
         home.setOrientation(LinearLayout.VERTICAL);
         home.setPadding(0, px(32), 0, px(6));
@@ -988,6 +992,12 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         sbLp.bottomMargin = px(6);
         home.addView(searchBar, sbLp);
         updateSearchBar(0);
+        arc = null;
+        if (arcMode()) {
+            arc = new ArcDock(this, th);
+            ((ArcDock.Box) homeBox).below = searchBar;
+            ((ArcDock.Box) homeBox).setArc(arc);
+        }
 
         root.addView(home, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
@@ -2154,8 +2164,9 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         int page = pager.getCurrent();
         if (page >= grids.size()) return false;
         int[] dl = new int[2];
+        if (arc != null && arc.hit(rx, ry, 0)) return false;
         dock.getLocationOnScreen(dl);
-        if (ry >= dl[1]) return false;
+        if (dock.isShown() && ry >= dl[1]) return false;
         TileGrid g = grids.get(page);
         for (int i = 0; i < g.getChildCount(); i++) {
             View v = g.getChildAt(i);
@@ -7202,14 +7213,80 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         return prefs.getInt("dockRows", 1) == 2 ? 2 : 1;
     }
 
-    /** Quante app entrano nel dock in tutto (per riga × righe). */
+    /** Dock a carosello nell'angolo in basso (dockStyle "right" o "left")? */
+    private boolean arcMode() {
+        return dockMax() > 0 && !"bar".equals(prefs.getString("dockStyle", "bar"));
+    }
+
+    /** Barra, carosello a destra o a sinistra, nascosto: la home si adatta allo spazio che cambia in basso. */
+    private void setDockStyle(String style) {
+        boolean hide = "none".equals(style);
+        int bar = 0; // altezza che la griglia guadagna (o perde) rispetto ad adesso
+        boolean barNow = dockMax() > 0 && !arcMode(), barThen = "bar".equals(style);
+        if (barNow && !barThen) bar = dock.getHeight();
+        else if (!barNow && barThen) bar = -px(dockRows() == 2 && dockKeys().size() > (dockMax() == 0 ? 5 : dockMax()) ? 140 : 76);
+        if (bar != 0 && !grids.isEmpty()) {
+            int nr = grids.get(0).rowsFor(TileGrid.COLS, TileGrid.ROWS, bar);
+            if (nr != rows()) rescaleHome(TileGrid.COLS, TileGrid.ROWS, bar);
+        }
+        SharedPreferences.Editor e = prefs.edit();
+        if (hide) e.putInt("dockMax", 0);
+        else {
+            if (dockMax() == 0) e.putInt("dockMax", 5);
+            e.putString("dockStyle", style);
+        }
+        e.apply();
+        recreate();
+    }
+
+    /** Quante app entrano nel dock in tutto (per riga × righe; il carosello ne scorre fino a 20). */
     private int dockCap() {
+        if (arcMode()) return 20;
         return dockMax() * dockRows();
+    }
+
+    /** Icona di un'app del dock (a barra o a carosello): tocco, pressione lunga, pallino e attenuazione. */
+    private ImageView dockIcon(AppEntry a, int size) {
+        ImageView iv = new ImageView(this);
+        iv.setImageBitmap(iconFor(a.key, size));
+        if (dimmed(a.key)) iv.setAlpha(0.35f);
+        else if (badge(a.key) > 0) iv.setForeground(new BadgeDrawable(th.accent, th.bg, badge(a.key)));
+        iv.setContentDescription(a.label);
+        iv.setTag(R_KEY, a.key);
+        iv.setOnClickListener(v -> launch(a, v));
+        iv.setOnLongClickListener(v -> {
+            if (locked()) showAppMenu(a, Boolean.TRUE);
+            else beginDrag(SRC_DOCK, null, a.key, v);
+            return true;
+        });
+        return iv;
+    }
+
+    private void buildArc(List<String> keys) {
+        int size = Math.round(px(54) * AppTile.SCALE * Math.max(0.7f, Math.min(1.4f, prefs.getFloat("arcIcon", 1f))));
+        int da = prefs.getInt("dockAlpha", 0), band = 0;
+        if (prefs.getBoolean("dockBg", false)) {
+            band = da > 0 ? Theme.alpha(0xFF000000 | th.tile, da / 100f)
+                    : Theme.alpha(th.tile, th.glassUi ? 0.7f : th.wall ? 0.75f : 1f);
+        }
+        arc.setup(!"left".equals(prefs.getString("dockStyle", "right")), px(Math.max(120, Math.min(420, prefs.getInt("arcRadius", 215)))),
+                size, band, T.t("Trascina qui un'app dal cassetto"));
+        List<View> icons = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        for (String k : keys) {
+            AppEntry a = appsByKey.get(k);
+            if (a == null) continue;
+            // l'icona al centro è più grande: si prepara già a quella misura, così resta nitida
+            ImageView iv = dockIcon(a, Math.round(size * 1.14f));
+            icons.add(iv);
+            names.add(a.label);
+        }
+        arc.setApps(icons, names);
     }
 
     private void buildDock() {
         dock.removeAllViews();
-        dock.setVisibility(dockMax() == 0 ? View.GONE : View.VISIBLE);
+        dock.setVisibility(dockMax() == 0 || arc != null ? View.GONE : View.VISIBLE);
         if (prefs.getBoolean("dockBg", false)) {
             GradientDrawable db = new GradientDrawable();
             int da = prefs.getInt("dockAlpha", 0), dr = px(prefs.getInt("dockRadius", 36));
@@ -7235,6 +7312,10 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             saveDock(keys);
             prefs.edit().putBoolean("dockInit", true).apply();
         }
+        if (arc != null) {
+            buildArc(keys);
+            return;
+        }
         // su schermi stretti (o con "dimensione display" grande) le icone si rimpiccioliscono per starci tutte
         int avail = getResources().getDisplayMetrics().widthPixels - px(16 * 2 + 16);
         int perRow = Math.min(keys.size(), dockMax());
@@ -7249,22 +7330,10 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         for (String k : keys) {
             AppEntry a = appsByKey.get(k);
             if (a == null) continue;
-            ImageView iv = new ImageView(this);
-            iv.setImageBitmap(iconFor(a.key, size));
-            if (dimmed(a.key)) iv.setAlpha(0.35f);
-            else if (badge(a.key) > 0) iv.setForeground(new BadgeDrawable(th.accent, th.bg, badge(a.key)));
-            iv.setContentDescription(a.label);
-            iv.setTag(R_KEY, a.key);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
             lp.leftMargin = px(9);
             lp.rightMargin = px(9);
-            iv.setOnClickListener(v -> launch(a, v));
-            iv.setOnLongClickListener(v -> {
-                if (locked()) showAppMenu(a, Boolean.TRUE);
-                else beginDrag(SRC_DOCK, null, a.key, v);
-                return true;
-            });
-            dock.addView(iv, lp);
+            dock.addView(dockIcon(a, size), lp);
         }
         if (dock.getChildCount() == 0) {
             TextView t = new TextView(this);
@@ -7585,6 +7654,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     private void clearTargets() {
         for (TileGrid g : grids) g.clearPreview();
+        if (arc != null) arc.setHot(0);
         dock.setBackground(null);
         if (dropBar.getVisibility() == View.VISIBLE) {
             styleDropPill(dropLeft, false);
@@ -7627,9 +7697,18 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         }
 
         // 2) dock
+        if (arc != null && dockAccepts() && arc.hit(lastRawX, lastRawY, px(6))) {
+            tKind = T_DOCK;
+            tDockIndex = arc.dropIndex(lastRawX, lastRawY, dragSrc == SRC_DOCK ? dragSourceView : null);
+            List<String> ak = dockKeys();
+            boolean full = ak.size() >= dockCap() && !ak.contains(dragKey);
+            arc.setHot(Theme.alpha(full ? th.sub : th.accent, 0.4f));
+            setEdge(0);
+            return;
+        }
         int[] dl = new int[2];
         dock.getLocationOnScreen(dl);
-        if (lastRawY >= dl[1] - px(6) && dockAccepts()) {
+        if (arc == null && lastRawY >= dl[1] - px(6) && dockAccepts()) {
             tKind = T_DOCK;
             tDockIndex = dock.dropIndex(lastRawX, lastRawY, dragSourceView);
             List<String> dk = dockKeys();
@@ -8004,7 +8083,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 }
                 if (old >= 0) {
                     dk.remove(old);
-                    if (old < idx) idx--;
+                    // trascinata dal dock stesso: l'indice è già calcolato senza di lei
+                    if (old < idx && src != SRC_DOCK) idx--;
                 }
                 dk.add(Math.max(0, Math.min(dk.size(), idx)), key);
                 prefs.edit().putBoolean("dockInit", true).apply();
@@ -9104,24 +9184,37 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         st.section(T.t("Dock"));
         final String[] dockL = {T.t("Nascosto"), "3 app", "4 app", "5 app", "6 app"};
         final int dockCur = dockMax() == 0 ? 0 : Math.max(1, Math.min(4, dockMax() - 2));
-        st.row(SectionIcons.DOCK, T.t("App nel dock"), dockL[dockCur] + (dockRows() == 2 && dockMax() > 0 ? T.t(" per riga") : ""),
+        final String[] dsk = {"bar", "right", "left", "none"};
+        final String[] dsn = {T.t("Barra"), T.t("Carosello nell'angolo a destra"), T.t("Carosello nell'angolo a sinistra"), T.t("Nascosto")};
+        final int dsc = dockMax() == 0 ? 3 : Math.max(0, Arrays.asList(dsk).indexOf(prefs.getString("dockStyle", "bar")));
+        st.row(SectionIcons.DOCK, T.t("Tipo di dock"), dsn[dsc], () -> Sheet.list(this, th, T.t("Tipo di dock"), dsn, dsc, w -> {
+            if (w != dsc) setDockStyle(dsk[w]);
+        }));
+        final boolean arcOn = arcMode();
+        if (arcOn) {
+            intRow(st, SectionIcons.RESIZE, T.t("Distanza dall'angolo"), "arcRadius", 215,
+                    new String[]{T.t("Molto vicino"), T.t("Vicino"), T.t("Normale"), T.t("Lontano"), T.t("Molto lontano")}, new int[]{140, 175, 215, 265, 320});
+            floatRow(st, SectionIcons.SHAPES, T.t("Icone del carosello"), "arcIcon",
+                    new String[]{T.t("Piccole"), T.t("Normali"), T.t("Grandi")}, new float[]{0.85f, 1f, 1.18f});
+        }
+        if (!arcOn && dockMax() > 0) st.row(SectionIcons.DOCK, T.t("App nel dock"), dockL[dockCur] + (dockRows() == 2 && dockMax() > 0 ? T.t(" per riga") : ""),
                 () -> Sheet.list(this, th, T.t("App nel dock"), dockL, dockCur, w -> {
             prefs.edit().putInt("dockMax", w == 0 ? 0 : w + 2).apply();
             recreate();
         }));
-        if (dockMax() > 0) {
+        if (dockMax() > 0 && !arcOn) {
             st.row(SectionIcons.ROWS, T.t("Righe del dock"), dockRows() == 2 ? T.t("Due righe: fino a ") + dockCap() + " app" : T.t("Una riga"),
                     () -> Sheet.list(this, th, T.t("Righe del dock"), new String[]{T.t("Una riga"), T.t("Due righe")}, dockRows() - 1, w -> {
                         prefs.edit().putInt("dockRows", w + 1).apply();
                         recreate();
                     }));
         }
-        st.toggle(SectionIcons.DOCK, T.t("Sfondo del dock"), T.t("Una pillola dietro le app del dock"),
+        st.toggle(SectionIcons.DOCK, T.t("Sfondo del dock"), arcOn ? T.t("Una fascia curva dietro le app") : T.t("Una pillola dietro le app del dock"),
                 prefs.getBoolean("dockBg", false), on -> toggle("dockBg", !on));
         if (dockMax() > 0 && prefs.getBoolean("dockBg", false)) {
             intRow(st, SectionIcons.WALL, T.t("Opacità del dock"), "dockAlpha", 0,
                     new String[]{T.t("Come il materiale"), "20%", "40%", "60%", "80%", T.t("Pieno")}, new int[]{0, 20, 40, 60, 80, 100});
-            intRow(st, SectionIcons.SHAPES, T.t("Angoli del dock"), "dockRadius", 36,
+            if (!arcOn) intRow(st, SectionIcons.SHAPES, T.t("Angoli del dock"), "dockRadius", 36,
                     new String[]{T.t("Pillola"), T.t("Arrotondati"), T.t("Appena arrotondati"), T.t("Squadrati")}, new int[]{36, 24, 14, 4});
         }
         if (prefs.getBoolean("panel", true)) panelLookRows(st);
@@ -9416,7 +9509,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         st.row(SectionIcons.SWIPE_UP, T.t("Animazioni e gesti"), T.t("Pagine, menu, apertura delle app e gesti"),
                 () -> openSettingsPage(SP_ANIM));
         st.row(SectionIcons.HOME, T.t("Home e dock"), TileGrid.COLS + T.t(" colonne") + " · "
-                + (dockMax() == 0 ? T.t("dock nascosto") : T.t("dock con ") + dockCap() + " app"), () -> openSettingsPage(SP_HOME));
+                + (dockMax() == 0 ? T.t("dock nascosto") : arcMode() ? T.t("dock a carosello") : T.t("dock con ") + dockCap() + " app"), () -> openSettingsPage(SP_HOME));
         st.row(SectionIcons.WIDGETS, T.t("Widget"), T.t("Orologio, meteo e passi"), () -> openSettingsPage(SP_WIDGETS));
         int nh = hidden().size();
         st.row(SectionIcons.GRID, T.t("App"), (drawerFree() ? T.t("Ordine libero") : Freq.on ? T.t("Più usate prima") : T.t("Ordine alfabetico"))
@@ -9576,9 +9669,13 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
      * sempre da quella, così gli arrotondamenti non si sommano e tornando indietro la home è identica.
      */
     private void rescaleHome(int nc, int rowsPref) {
+        rescaleHome(nc, rowsPref, 0);
+    }
+
+    private void rescaleHome(int nc, int rowsPref, int extra) {
         if (grids.isEmpty()) return;
         int oc = TileGrid.COLS, or = rows();
-        int nr = Math.max(1, grids.get(0).rowsFor(nc, rowsPref));
+        int nr = Math.max(1, grids.get(0).rowsFor(nc, rowsPref, extra));
         String geo = geometry(items), base = geo;
         int basePages = pages;
         try {
@@ -9597,7 +9694,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         List<GridScaler.Box> boxes = new ArrayList<>();
         float dpW = grids.get(0).getWidth(), gap = grids.get(0).getGap();
         float cw = Math.max(1f, (dpW - grids.get(0).getPadH() * 2 - gap * (nc - 1)) / nc);
-        float ch = Math.max(1f, (grids.get(0).getHeight() - grids.get(0).getPadTop() + gap) / nr - gap);
+        float ch = Math.max(1f, (grids.get(0).getHeight() + extra - grids.get(0).getPadTop() + gap) / nr - gap);
         for (int i = 0; i < items.size(); i++) {
             Item it = items.get(i);
             String[] v = parts[i].split(",");

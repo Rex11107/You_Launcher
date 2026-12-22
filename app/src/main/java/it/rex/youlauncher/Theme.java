@@ -210,7 +210,7 @@ final class Theme {
                 + p.getString("iconPack", "") + "|"
                 + p.getBoolean("anim", true) + "|" + p.getInt("accentC", 0) + "|" + p.getInt("iconShape", 0) + "|"
                 + p.getFloat("iconScale", 1f) + "|" + p.getInt("rows", 0) + "|" + p.getString("font", "") + "|"
-                + p.getInt("dockMax", 5) + "|" + p.getBoolean("dockBg", false) + "|" + p.getBoolean("hideStatus", false) + "|"
+                + p.getInt("dockMax", 5) + "|" + p.getString("dockStyle", "bar") + "|" + p.getBoolean("dockBg", false) + "|" + p.getBoolean("hideStatus", false) + "|"
                 + p.getString("material", "tonal") + "|" + p.getBoolean("dimIcons", true) + "|" + p.getBoolean("smoothCorners", true) + "|"
                 + p.getBoolean("widgetLabels", false) + "|" + p.getFloat("widgetScale", 1f) + "|" + p.getString("drawerStyle", "pixel");
     }

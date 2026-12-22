@@ -728,7 +728,9 @@ class WidgetTile extends View {
                     p.setStyle(Paint.Style.FILL);
                     p.setColor(fill);
                     rf.set(x - bw / 2f, y - bh / 2f, x + bw / 2f, y + bh / 2f);
-                    float r = Math.min(bw, bh) * 0.24f;
+                    // dentro una pillola le schede ne seguono la curva, altrimenti angoli normali
+                    boolean pill = !clear() && shapeId() < 0 && (item.w == 1 || item.h == 1);
+                    float r = Math.min(bw, bh) * (pill ? 0.5f : 0.24f);
                     cv.drawRoundRect(rf, r, r, p);
                     digits(cv, t, x, y, bw * 0.74f, bh * 0.6f, i == 0 ? on(fill) : fg(), num(), 0);
                     break;

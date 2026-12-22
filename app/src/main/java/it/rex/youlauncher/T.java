@@ -19,6 +19,18 @@ final class T {
     static {
         String[] a = {
             // ---------- You Launcher: Material You ----------
+            "Tipo di dock", "Dock type",
+            "dock a carosello", "carousel dock",
+            "Barra", "Bar",
+            "Carosello nell'angolo a destra", "Carousel in the right corner",
+            "Carosello nell'angolo a sinistra", "Carousel in the left corner",
+            "Distanza dall'angolo", "Distance from the corner",
+            "Molto vicino", "Very close",
+            "Vicino", "Close",
+            "Lontano", "Far",
+            "Molto lontano", "Very far",
+            "Icone del carosello", "Carousel icons",
+            "Una fascia curva dietro le app", "A curved band behind the apps",
             "Vetro", "Glass",
             "Vetro notturno", "Night glass",
             "Editoriale", "Editorial",
