@@ -55,7 +55,7 @@ Java Android senza librerie esterne (minSdk 26, targetSdk 35). Ogni push su un r
 
 You Launcher è software libero, distribuito con licenza [GNU GPL versione 3](LICENSE), come Dot Launcher da cui deriva.
 
-Le icone sono [Material Symbols](https://github.com/google/material-design-icons) di Google, con licenza Apache 2.0 (vedi `app/src/main/assets/fonts/LICENSE-MaterialSymbols.txt`). Il carattere è quello di sistema del telefono. Meteo: [Open-Meteo](https://open-meteo.com/).
+Le icone sono [Material Symbols](https://github.com/google/material-design-icons) di Google, con licenza Apache 2.0 (vedi `app/src/main/assets/fonts/LICENSE-MaterialSymbols.txt`). Il carattere di partenza è quello di sistema del telefono; quelli da scegliere sono versioni ridotte e rinominate di Bebas Neue, Righteous, Playfair Display, Space Grotesk, Comfortaa, Caveat e Orbitron, con licenza OFL (vedi `app/src/main/assets/fonts/LICENSE-Fonts-OFL.txt`). Meteo: [Open-Meteo](https://open-meteo.com/).
 
 ---
 

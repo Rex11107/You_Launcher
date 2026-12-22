@@ -6823,7 +6823,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         if (prefs.getBoolean("dockBg", false)) {
             GradientDrawable db = new GradientDrawable();
             int da = prefs.getInt("dockAlpha", 0), dr = px(prefs.getInt("dockRadius", 36));
-            db.setColor(Theme.alpha(th.tile, da > 0 ? da / 100f : th.glassUi ? 0.7f : th.wall ? 0.75f : 1f));
+            db.setColor(da > 0 ? Theme.alpha(0xFF000000 | th.tile, da / 100f)
+                    : Theme.alpha(th.tile, th.glassUi ? 0.7f : th.wall ? 0.75f : 1f));
             db.setCornerRadius(dr);
             if (th.stroke != 0) db.setStroke(Math.max(1, px(1)), th.stroke);
             dock.setBackground(db);

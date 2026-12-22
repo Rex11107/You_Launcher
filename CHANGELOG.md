@@ -2,6 +2,10 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.22
+- Corretto: l'opacità del dock ora è quella scelta anche con il vetro tonale ("Pieno" è davvero pieno).
+- Le novità grandi sono nella 1.0.21: Personalizza per ogni widget, stili degli orologi, aspetto di home, cassetto e pagina a sinistra.
+
 ## 1.0.21
 **Personalizza: ogni widget a modo suo**
 - Tieni premuto un widget › **Personalizza**: un solo pannello con anteprima dal vivo per stile, fondo, colore, carattere, forma e misura del contenuto. Con "Usa per tutti i widget" l'aspetto passa anche agli altri.
