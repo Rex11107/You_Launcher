@@ -53,6 +53,9 @@ public class WallpaperActivity extends Activity {
     private boolean busy;
     private GridView monoGrid, fixedGrid, liveGrid, myGrid;
     private Class<?> pendingSvc;   // sfondo animato in attesa della conferma di Android
+    private String pendingPref;
+    private int pendingScene, homeBefore, lockBefore;
+    private boolean pendingLock;
 
     @Override
     protected void onCreate(Bundle s) {
@@ -301,10 +304,7 @@ public class WallpaperActivity extends Activity {
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (req == REQ_LIVE) {
-            // tornati dalla conferma di Android
-            Class<?> svc = pendingSvc;
-            pendingSvc = null;
-            if (svc != null && liveActive(svc)) toast(T.t("Sfondo animato applicato"));
+            liveChosen(res == RESULT_OK);
             if (liveGrid != null) ((BaseAdapter) liveGrid.getAdapter()).notifyDataSetChanged();
             return;
         }
@@ -503,9 +503,9 @@ public class WallpaperActivity extends Activity {
 
     /**
      * Sfondo animato: si apre un'anteprima a due pagine. La prima mostra la scena in movimento con
-     * "Imposta sfondo home"; scorrendo, la seconda mostra un fotogramma fisso della stessa scena con
+     * "Imposta sfondo home" e "Imposta schermata di blocco"; scorrendo, la seconda mostra un fotogramma fisso della stessa scena con
      * "Imposta schermata home" e "Imposta schermata di blocco". Così la home e la schermata di blocco
-     * si impostano con due pulsanti separati (molti telefoni non animano la schermata di blocco).
+     * si impostano separate; la versione fissa resta per i telefoni che non animano la schermata di blocco.
      */
     private void applyAnimated(Class<?> svc, String pref, int scene) {
         if (busy) return;
@@ -514,14 +514,37 @@ public class WallpaperActivity extends Activity {
 
     /** Home animata: Android non lascia impostarla in silenzio, la prima volta compare la sua conferma. */
     private void setAnimatedHome(Class<?> svc, String pref, int scene) {
-        // la home deve lasciar vedere lo sfondo del telefono, altrimenti lo coprirebbe con la tinta del tema
-        prefs.edit().putInt(pref, scene).putBoolean("wall", true).apply();
         if (liveActive(svc)) {
+            SharedPreferences.Editor e = prefs.edit().putInt(pref, scene).putBoolean("wall", true);
+            if (LiveScreen.lockId(this) < 0) e.putInt(pref + LiveScreen.LOCK, scene);   // un solo sfondo per tutte e due
+            e.apply();
             toast(T.t("Sfondo animato: ") + animatedName(svc, scene));
             if (liveGrid != null) ((BaseAdapter) liveGrid.getAdapter()).notifyDataSetChanged();
             return;
         }
+        askAndroid(svc, pref, scene, false);
+    }
+
+    /** Schermata di blocco animata: se lo è già basta cambiare scena, altrimenti serve la conferma di Android. */
+    private void setAnimatedLock(Class<?> svc, String pref, int scene) {
+        if (LiveScreen.lockUses(this, svc)) {
+            prefs.edit().putInt(pref + LiveScreen.LOCK, scene).apply();
+            toast(T.t("Schermata di blocco impostata"));
+            return;
+        }
+        askAndroid(svc, pref, scene, true);
+        if (pendingSvc != null) Toast.makeText(this, T.t("Premi \"Imposta sfondo\" e scegli la schermata di blocco, da sola o con la home"), Toast.LENGTH_LONG).show();
+    }
+
+    /** Apre l'anteprima di Android sulla scena scelta; cosa è stato impostato si scopre al ritorno (vedi liveChosen). */
+    private void askAndroid(Class<?> svc, String pref, int scene, boolean lock) {
+        prefs.edit().putInt(pref + LiveScreen.PICK, scene).apply();
         pendingSvc = svc;
+        pendingPref = pref;
+        pendingScene = scene;
+        pendingLock = lock;
+        homeBefore = homeId();
+        lockBefore = LiveScreen.lockId(this);
         android.content.ComponentName me = new android.content.ComponentName(this, svc);
         try {
             startActivityForResult(new Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
@@ -532,9 +555,39 @@ public class WallpaperActivity extends Activity {
                 toast(T.t(svc == CatWallpaper.class ? "Scegli \"You: gatto alla finestra\" dall'elenco" : "Scegli \"Sfondo animato You\" dall'elenco"));
             } catch (Exception e2) {
                 pendingSvc = null;
+                prefs.edit().remove(pref + LiveScreen.PICK).apply();
                 toast(T.t("Questo telefono non permette gli sfondi animati"));
             }
         }
+    }
+
+    private int homeId() {
+        try {
+            return WallpaperManager.getInstance(this).getWallpaperId(WallpaperManager.FLAG_SYSTEM);
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    /** Tornati da Android: la scena si salva per la schermata (o le schermate) che l'utente ha scelto davvero. */
+    private void liveChosen(boolean ok) {
+        Class<?> svc = pendingSvc;
+        pendingSvc = null;
+        if (svc == null) return;
+        int lockNow = LiveScreen.lockId(this);
+        boolean onHome = liveActive(svc), onLock = LiveScreen.lockUses(this, svc);
+        boolean home = onHome && homeId() != homeBefore, lock = onLock && lockNow != lockBefore;
+        if (ok && !home && !lock) {                                         // stesso sfondo di prima, solo un'altra scena
+            home = onHome && (!pendingLock || lockNow < 0);
+            lock = onLock && pendingLock;
+        }
+        boolean shared = home && lockNow < 0;
+        SharedPreferences.Editor e = prefs.edit().remove(pendingPref + LiveScreen.PICK);
+        // la home deve lasciar vedere lo sfondo del telefono, altrimenti lo coprirebbe con la tinta del tema
+        if (home) e.putInt(pendingPref, pendingScene).putBoolean("wall", true);
+        if (lock || shared) e.putInt(pendingPref + LiveScreen.LOCK, pendingScene);
+        e.apply();
+        if (home || lock) toast(T.t("Sfondo animato applicato"));
     }
 
     /** Fotogramma fisso della scena, a risoluzione piena (da un thread di lavoro; null se non riesce). */
@@ -632,7 +685,7 @@ public class WallpaperActivity extends Activity {
                 gl.setRenderer(new PreviewRenderer(WallpaperActivity.this, scene, th.accent));
                 live.addView(gl, new FrameLayout.LayoutParams(cardW, cardH));
             }
-            page[0] = pageOf(live, T.t(cats != null ? "Qui la giornata scorre veloce: sulla home segue l'ora vera" : "Animato · schermata home"));
+            page[0] = pageOf(live, T.t(cats != null ? "Qui la giornata scorre veloce: sulla home segue l'ora vera" : "Animato · home o schermata di blocco"));
 
             // pagina 2: lo stesso sfondo fermo
             FrameLayout fixed = card(cardW, cardH);
@@ -672,6 +725,10 @@ public class WallpaperActivity extends Activity {
             actions[0].addView(button(T.t("Imposta sfondo home"), true, () -> {
                 dlg.dismiss();
                 setAnimatedHome(svc, pref, scene);
+            }));
+            actions[0].addView(button(T.t("Imposta schermata di blocco"), false, () -> {
+                dlg.dismiss();
+                setAnimatedLock(svc, pref, scene);
             }));
             actions[0].addView(link(T.t("Scorri per la versione fissa →"), () -> go(1)));
             actions[1] = column();

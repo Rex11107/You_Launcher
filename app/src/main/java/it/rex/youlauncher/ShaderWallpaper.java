@@ -137,6 +137,7 @@ public class ShaderWallpaper extends WallpaperService {
         private final Runnable frame = this::drawFrame;
         private android.view.Choreographer choreo;   // del thread della grafica
         private int vsyncs, step = 3;
+        private final LiveScreen screen = new LiveScreen();
         private final android.view.Choreographer.FrameCallback vsync = new android.view.Choreographer.FrameCallback() {
             @Override
             public void doFrame(long t) {
@@ -202,10 +203,17 @@ public class ShaderWallpaper extends WallpaperService {
 
         private void readPrefs() {
             ripples = prefs.getBoolean("wallRipple", true);
-            scene = Math.max(0, Math.min(FILES.length - 1, prefs.getInt(PREF, 0)));
+            scene = LiveScreen.scene(prefs, PREF, this, FILES.length);
             // colore proprio della scena, non quello del tema: il tema lo prende da qui, altrimenti si rincorrerebbero
             int a = seed(prefs, scene);
             accent = new float[]{((a >> 16) & 255) / 255f, ((a >> 8) & 255) / 255f, (a & 255) / 255f};
+        }
+
+        /** Android ha spostato lo sfondo tra home e schermata di blocco: cambia la scena da mostrare. */
+        @Override
+        public void onWallpaperFlagsChanged(int which) {
+            super.onWallpaperFlagsChanged(which);
+            if (prefs != null) onSharedPreferenceChanged(prefs, PREF);
         }
 
         /** Senza questa risposta Android tiene i colori dello sfondo di prima. */
@@ -222,7 +230,7 @@ public class ShaderWallpaper extends WallpaperService {
 
         @Override
         public void onSharedPreferenceChanged(SharedPreferences p, String key) {
-            if (PREF.equals(key) || "accentC".equals(key) || "wallRipple".equals(key)) {
+            if (key != null && key.startsWith(PREF) || "accentC".equals(key) || "wallRipple".equals(key)) {
                 int old = scene;
                 readPrefs();
                 if (old != scene) applySize(getSurfaceHolder());
@@ -341,7 +349,7 @@ public class ShaderWallpaper extends WallpaperService {
             if (choreo != null) choreo.removeFrameCallback(vsync);
             gl.removeCallbacks(frame);
             if (!visible || surf == EGL14.EGL_NO_SURFACE) return;
-            long wait = LiveQuiet.remaining();
+            long wait = screen.quiet(ShaderWallpaper.this, this);
             if (wait > 0 && !rippling()) {
                 // l'utente sta toccando o scorrendo la home: si lascia il fotogramma fermo
                 lastNs = 0;

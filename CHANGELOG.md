@@ -2,6 +2,12 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.40
+**Sfondi animati anche sulla schermata di blocco**
+- Nuovo pulsante "Imposta schermata di blocco" nella pagina animata di ogni sfondo. Android chiede conferma e dove metterlo.
+- Da Android 14 home e schermata di blocco possono avere due scene diverse.
+- Corretto: a telefono bloccato gli sfondi animati restavano fermi, perché il launcher li metteva in pausa insieme alla home. Lo stesso accadeva nell'anteprima di Android.
+
 ## 1.0.39
 **Gatto alla finestra, in stile Material**
 - Gatto ridisegnato con forme piatte e arrotondate, in tre toni della stessa tinta. Tolti pelo a tratti, sagome ricalcate e figure ritagliate dai dipinti.

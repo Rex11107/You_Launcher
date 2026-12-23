@@ -68,6 +68,7 @@ public class CatWallpaper extends WallpaperService {
         private float shown, clock, pokeAt = -100f;
         private long lastNs;
         private int phase = -1;
+        private final LiveScreen screen = new LiveScreen();
         private final Runnable frame = this::drawFrame;
         private final Choreographer.FrameCallback vsync = new Choreographer.FrameCallback() {
             @Override
@@ -83,7 +84,7 @@ public class CatWallpaper extends WallpaperService {
             super.onCreate(holder);
             prefs = getSharedPreferences("dot", MODE_PRIVATE);
             prefs.registerOnSharedPreferenceChangeListener(this);
-            scene = scene(prefs);
+            scene = LiveScreen.scene(prefs, PREF, this, FILES.length);
             taps = prefs.getBoolean("wallRipple", true);
             setOffsetNotificationsEnabled(true);
             applySize(holder);
@@ -105,13 +106,22 @@ public class CatWallpaper extends WallpaperService {
 
         @Override
         public void onSharedPreferenceChanged(SharedPreferences p, String key) {
-            if (PREF.equals(key)) {
-                scene = scene(p);
+            if (key != null && key.startsWith(PREF)) {
+                int s = LiveScreen.scene(p, PREF, this, FILES.length);
+                if (s == scene) return;
+                scene = s;
                 if (android.os.Build.VERSION.SDK_INT >= 27) notifyColorsChanged();
                 bg.post(frame);
             } else if ("wallRipple".equals(key)) {
                 taps = p.getBoolean("wallRipple", true);
             }
+        }
+
+        /** Android ha spostato lo sfondo tra home e schermata di blocco: cambia la scena da mostrare. */
+        @Override
+        public void onWallpaperFlagsChanged(int which) {
+            super.onWallpaperFlagsChanged(which);
+            if (prefs != null) onSharedPreferenceChanged(prefs, PREF);
         }
 
         @Override
@@ -196,7 +206,7 @@ public class CatWallpaper extends WallpaperService {
             bg.removeCallbacks(frame);
             if (!visible || !ready) return;
             boolean poked = clock - pokeAt < 2.6f;
-            long wait = LiveQuiet.remaining();
+            long wait = screen.quiet(CatWallpaper.this, this);
             if (wait > 0 && !poked) {
                 lastNs = 0;
                 bg.postDelayed(frame, wait + 16);
