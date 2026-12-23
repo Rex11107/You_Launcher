@@ -9646,7 +9646,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 : nCrash + T.n(nCrash, " errore registrato", " errori registrati"), this::reportProblem);
         st.row(SectionIcons.CODE, T.t("Codice sorgente"), "github.com/Rex11107/You_Launcher · GPL-3.0",
                 () -> safeStart(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Rex11107/You_Launcher"))));
-        st.note(T.t("Caratteri con licenza SIL Open Font License, simboli Material Symbols (Apache 2.0). Meteo: Open-Meteo. ")
+        st.note(T.t("Caratteri con licenza SIL Open Font License, simboli Material Symbols (Apache 2.0). Meteo: Open-Meteo. Figure degli sfondi Gatto: opere CC0 e di pubblico dominio (vedi CREDITI.md). ")
                 + T.t("Il launcher non ha server: nessun dato viene raccolto.") + "\n\n"
                 + T.t("Progetto indipendente, non collegato a Google né ad altre aziende. Nomi e marchi citati sono dei rispettivi proprietari."));
     }

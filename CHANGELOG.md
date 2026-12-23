@@ -2,6 +2,13 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.38
+**Gatto alla finestra: figure vere, non più costruite**
+- Il gatto parte da sagome libere di gatti veri; quello che dorme da una xilografia di inizio Novecento. È nero e piatto come il resto della scena, con il pelo a piccoli tratti sul lato in luce.
+- Movimenti più credibili: si piega il contorno intero, senza pezzi staccati. Si lava, si stira, mangia con il muso nella ciotola, gioca, guarda fuori.
+- In campagna i contadini vengono da dipinti dei Macchiaioli (Fattori, Cabianca, Banti) e cambiano colore con l'ora. Nuovi anche mucche, pecore, covoni e carro di fieno. Via il trattore.
+- Tutte le fonti, libere o di pubblico dominio, sono in `CREDITI.md`.
+
 ## 1.0.37
 **Il gatto, rifatto da zero**
 - Proporzioni e sagoma da gatto vero, quasi sempre di profilo. Via testa grande, occhioni, "Z" e cuori.

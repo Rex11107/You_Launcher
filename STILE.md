@@ -1,6 +1,6 @@
 # Guida di stile
 
-Regole ricavate da dodici immagini scelte da chi usa You Launcher: sfondi piatti e pastello, fondali dipinti, interni illustrati, stampe giapponesi e paesaggi dell'Ottocento. Si imparano le tecniche, non si copiano le opere: niente immagini, personaggi o composizioni di altri.
+Regole ricavate da dodici immagini scelte da chi usa You Launcher: sfondi piatti e pastello, fondali dipinti, interni illustrati, stampe giapponesi e paesaggi dell'Ottocento. Si imparano le tecniche, non si copiano le opere protette. Si possono riusare solo opere CC0 o di pubblico dominio, citandole nei crediti.
 
 ## Colore
 1. **L'ombra cambia tinta.** Scendendo verso il buio il colore vira al blu, al petrolio o al prugna. Non si scurisce mai lo stesso colore aggiungendo nero.
@@ -32,7 +32,9 @@ Regole ricavate da dodici immagini scelte da chi usa You Launcher: sfondi piatti
 3. **Fermo è normale.** Un gatto sta immobile per secondi, poi fa un gesto breve. Niente oscillazioni continue e regolari.
 4. **Ogni gesto ha un ordine:** prima la testa, poi il peso del corpo, poi le zampe, per ultima la coda.
 5. **Si parte e si arriva piano, i colpi sono secchi.** Zampata in un decimo di secondo, ritorno lento.
-6. Per cambiare posa la figura si muove davvero: niente dissolvenze.
+6. **La sagoma viene da un gatto vero.** Ogni posa parte da un contorno libero (CC0 o pubblico dominio) e si muove con poche ossa, piegando il contorno invece di incollare pezzi.
+7. Il cambio di posa avviene una volta ogni qualche ora, con una dissolvenza breve (0,7 s). Meglio questo di un corpo deformato a metà strada.
+8. Le fonti di ogni figura si scrivono in [CREDITI.md](CREDITI.md).
 
 ## Le quattro famiglie
 | Famiglia | Come è fatta | Esempi |
@@ -40,4 +42,4 @@ Regole ricavate da dodici immagini scelte da chi usa You Launcher: sfondi piatti
 | Ritagli | tinte piatte, curve larghe, pastelli | Colline, Onde pastello, Carta, Ritagli, Nastri |
 | Dipinti | pennellate corte, tre toni, fiori in primo piano | Ultima luce, Radura, Temporale |
 | Incisioni | contorno a inchiostro, righe interne, carta | Mare |
-| Finestre | silhouette, controluce, vita quotidiana | Gatto in campagna, Gatto in città |
+| Finestre | silhouette nere con pelo a tratti da xilografia, controluce, figurine dipinte in lontananza | Gatto in campagna, Gatto in città |

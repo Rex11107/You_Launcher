@@ -37,10 +37,10 @@ public class CatWallpaper extends WallpaperService {
     }
 
     /** Fotogramma fisso con la luce di adesso. */
-    static Bitmap still(int scene, int w, int h) {
+    static Bitmap still(Context c, int scene, int w, int h) {
         try {
             Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-            CatScene s = new CatScene(scene);
+            CatScene s = new CatScene(c, scene);
             s.draw(new Canvas(b), w, h, CatScene.now(), 21f, 0f);
             s.release();
             return b;
@@ -204,7 +204,7 @@ public class CatWallpaper extends WallpaperService {
             }
             if (artScene != scene) {
                 if (art != null) art.release();
-                art = new CatScene(scene);
+                art = new CatScene(CatWallpaper.this, scene);
                 artScene = scene;
             }
             long now = System.nanoTime();
@@ -253,9 +253,8 @@ public class CatWallpaper extends WallpaperService {
 
         Preview(Context c, int scene) {
             super(c);
-            art = new CatScene(scene);
+            art = new CatScene(c, scene);
             art.stepMin = 3f;
-            art.cat.hurry = 0.6f;
         }
 
         @Override

@@ -1,7 +1,9 @@
 package it.rex.youlauncher;
 
+import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.LightingColorFilter;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -23,7 +25,7 @@ final class CatScene {
     private static final float WL = 4.5f, WR = 95.5f, PAD = 6, CAT_X = 70, CAT_Z = 1.05f;
 
     private final int kind;
-    final CatArt cat;
+    private final CatArt cat;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), bmp = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final RectF r = new RectF();
     /** Ogni quanti minuti si rifanno le parti ferme. */
@@ -38,9 +40,11 @@ final class CatScene {
     /** Tempo vero, se il meteo è attivo: 0 asciutto, 1 pioggia, 2 neve. */
     int wet;
     private int cTop, cLow, cFar, cMid, cClay, cNear, cWood;
-    private float poked = -100f;
+    private int pose = -1, prev = -1;
+    private float changed, poked = -100f;
 
-    CatScene(int kind) {
+    CatScene(Context c, int kind) {
+        if (c != null) Sagoma.load(c);
         this.kind = kind;
         cat = new CatArt(kind == COUNTRY ? 0xFFE0B45E : 0xFFB9C07E);
     }
@@ -230,7 +234,24 @@ final class CatScene {
         c.save();
         c.translate(CAT_X, sill + 1.4f);
         c.scale(CAT_Z, CAT_Z);
-        cat.draw(c, CatArt.pose(hour), t, hour, gx, poke);
+        // cambio di posa: una dissolvenza breve; di solito avviene a schermo spento
+        int now = CatArt.pose(hour);
+        if (pose < 0) pose = now;
+        if (now != pose) {
+            prev = pose;
+            pose = now;
+            changed = t;
+        }
+        float k = prev < 0 || t < changed ? 1f : (t - changed) / 0.7f;
+        if (k < 1f) {
+            cat.draw(c, k < 0.5f ? pose : prev, t, gx, 0f);
+            int l = c.saveLayerAlpha(-45, -60, 45, 25, Math.round(255 * (k < 0.5f ? 1f - 2f * k : 2f - 2f * k)));
+            cat.draw(c, k < 0.5f ? prev : pose, t, gx, 0f);
+            c.restoreToCount(l);
+        } else {
+            prev = -1;
+            cat.draw(c, pose, t, gx, poke);
+        }
         c.restore();
     }
 
@@ -432,17 +453,27 @@ final class CatScene {
         boolean bright = el > 0.10f && wet == 0;
         if (bright) {
             birds(c, t);
-            for (int i = 0; i < 4; i++) {
-                float a = t * 0.05f + i * 2.1f;
-                sheep(c, 53 + i * 6.4f + 2.4f * (float) Math.sin(a), hor + 32.5f + (i % 2) * 2.4f, Math.cos(a) > 0, (float) Math.sin(t * 0.33f + i * 1.7f) > 0.1f);
-            }
+            // bestie al pascolo: brucano a lungo, poi alzano la testa
+            graze(c, "pecora", 41, hor + 27.6f, 0.42f, t, 3);
+            graze(c, "pecora", 49, hor + 28.8f, -0.45f, t + 40, 5);
+            graze(c, "mucca", 63, hor + 31.5f, 0.60f, t, 7);
+            graze(c, "mucca", 86, hor + 29.5f, -0.50f, t + 25, 11);
         }
-        if (bright && (hour > 8.5f && hour < 12.3f || hour > 16 && hour < 18.5f)) {
-            farmer(c, 27 + 1.6f * (float) Math.sin(t * 0.04f), hor + 47, t, true);
-            farmer(c, 41 - 1.6f * (float) Math.sin(t * 0.05f), hor + 43.5f, t + 1.1f, false);
-            farmer(c, 51 + 1.2f * (float) Math.sin(t * 0.03f), hor + 49, t + 2f, true);
+        if (bright && hour > 8.5f && hour < 12.3f) {
+            person(c, "velo", 37, hor + 47.5f, 17.5f, t);
+            person(c, "bimba", 28.5f, hor + 50f, 14f, t + 9);
         }
-        if (bright && hour >= 14 && hour <= 16) tractor(c, (t * 1.6f) % 150 - 25, hor + 46, t);
+        if (bright && hour > 16 && hour < 18.5f) {
+            person(c, "scialle", 41, hor + 47.5f, 17f, t);
+            person(c, "uomo", 30, hor + 49f, 13f, t + 5);
+            sheaves(c, 30.5f, hor + 49.5f);
+        }
+        if (bright && (hour > 7.5f && hour < 9.5f || hour >= 12.3f && hour <= 14f || hour > 18f)) {
+            // una donna torna dalla fonte lungo la strada, a passi lenti
+            float x = 52 - (t * 0.55f) % 60, step = Math.abs((float) Math.sin(t * 2.3f));
+            person(c, "rame", x, hor + 45 - 0.22f * step, 18f, t);
+        }
+        if (bright && hour >= 14 && hour <= 16) cart(c, 125 - (t * 2.1f) % 175, hor + 47.5f, t);
         if (night > 0.8f) for (int i = 0; i < 9; i++) {                                 // lucciole
             float a = Math.max(0, (float) Math.sin(t * (0.7f + 0.09f * i) + i * 2.3f));
             float x = 10 + (i * 23.7f % 80) + 3 * (float) Math.sin(t * 0.21f + i), y = hor + 30 + (i * 7.3f % 24) + 1.6f * (float) Math.sin(t * 0.33f + i * 1.4f);
@@ -451,56 +482,102 @@ final class CatScene {
         }
     }
 
-    private void sheep(Canvas c, float x, float y, boolean right, boolean graze) {
-        float d = right ? 1 : -1;
-        for (float k : new float[]{-1.2f, 1.1f}) c.drawRect(x + k - 0.2f, y - 1.2f, x + k + 0.2f, y, raw(cNear));
-        oval(c, x, y - 2.1f, 2.3f, 1.4f, raw(Theme.blend(cLow, 0xFFF3EDE0, 0.6f)));
-        oval(c, x + d * 2.5f, graze ? y - 0.8f : y - 2.9f, 0.7f, 0.9f, raw(cNear));
-    }
-
-    /** Contadino che zappa: una sagoma con il cappello di paglia. */
-    private void farmer(Canvas c, float x, float y, float t, boolean right) {
-        float up = 0.5f + 0.5f * (float) Math.sin(t * 2.1f);
+    /** Animale a tre toni: luce, corpo, ombra dalla parte opposta al sole. */
+    private void graze(Canvas c, String who, float x, float y, float z, float t, int seed) {
+        Sagoma g = Sagoma.get(who);
+        if (g == null) return;
+        boolean cow = who.equals("mucca");
+        float up = CatArt.ease(CatArt.glance(t, 11f, seed) * 3f), chew = up < 0.05f ? 2.5f * (float) Math.sin(t * 3.1f) * CatArt.window(t % 6f / 6f) : 0f;
+        g.rest();
+        g.turn("h", (cow ? -24f : -30f) * (1f - up) + chew);
+        g.turn("t0", 13f * CatArt.window(CatArt.gesture(t, 8f, 2.2f, seed)) * (float) Math.sin(t * 5f));
+        g.pose(1f, 1f);
+        Path p = g.path('o');
+        int light = Theme.blend(cLow, cow ? 0xFFF7F0E2 : 0xFFF1E6D2, 0.72f), shade = Theme.blend(light, Theme.blend(cNear, 0xFF6B6A86, 0.45f), 0.52f);
         c.save();
         c.translate(x, y);
-        c.scale(right ? 1.15f : -1.15f, 1.15f);
-        c.drawLine(-0.6f, -3.8f, -1.2f, 0, stroke(cNear, 1.15f));
-        c.drawLine(0.4f, -3.8f, 1.1f, 0, p);
+        oval(c, 0, 0, 13f * Math.abs(z), 1.1f * Math.abs(z), raw(Theme.alpha(cNear, 0.22f)));
+        c.scale(z, Math.abs(z));
+        float lx = (sunX < x ? -1 : 1) * Math.signum(z);
+        c.drawPath(p, raw(shade));
         c.save();
-        c.rotate(26 - 22 * up, 0, -3.6f);
-        box(c, -1.35f, -8.2f, 1.35f, -3.1f, 1.1f, raw(cNear));
-        c.drawCircle(0.3f, -9.3f, 1.2f, p);
-        oval(c, 0.3f, -10f, 2.5f, 0.55f, raw(Theme.blend(cLow, 0xFFE0B07A, 0.55f)));
-        box(c, -0.9f, -11.4f, 1.5f, -9.8f, 0.7f, p);
+        c.clipPath(p);
+        c.translate(lx * 1.1f, cow ? -3.4f : -2.2f);
+        c.drawPath(p, raw(light));
         c.restore();
-        // braccia e zappa ruotano insieme
-        double a = Math.toRadians(38 - 88 * up);
-        float cs = (float) Math.cos(a), sn = (float) Math.sin(a), sx = 1.6f - 0.9f * up, sy = -6.4f - 0.9f * up, ex = sx + 7.4f * cs, ey = sy + 7.4f * sn;
-        c.drawLine(sx + 0.6f * cs, sy + 0.6f * sn, ex, ey, stroke(cNear, 0.42f));
-        c.drawLine(ex, ey, ex - 1.6f * (float) Math.sin(a + 0.25f), ey + 1.6f * (float) Math.cos(a + 0.25f), stroke(cNear, 0.75f));
-        c.drawLine(sx - 1.2f, sy - 0.4f, sx + 3 * cs, sy + 3 * sn, stroke(cNear, 0.95f));
         c.restore();
     }
 
-    private void tractor(Canvas c, float x, float y, float t) {
+    /** Figura presa da un dipinto dei Macchiaioli, ridotta a poche macchie; prende la luce dell'ora. */
+    private void person(Canvas c, String who, float x, float y, float tall, float t) {
+        Bitmap b = Sagoma.person(who);
+        if (b == null) return;
+        float w = tall * b.getWidth() / b.getHeight(), lean = 0.012f * CatArt.glance(t, 6.5f, 90);
+        Path sh = new Path();                                               // ombra lunga, dalla parte opposta al sole
+        float d = sunX < x ? 1 : -1, len = 3f + 9f * (1f - Math.min(1f, el));
+        sh.moveTo(x - w * 0.32f, y - 0.2f);
+        sh.lineTo(x + w * 0.32f, y - 0.2f);
+        sh.lineTo(x + d * len + w * 0.12f, y - 1.5f);
+        sh.lineTo(x + d * len - w * 0.12f, y - 1.7f);
+        sh.close();
+        c.drawPath(sh, raw(Theme.alpha(cNear, 0.30f)));
+        bmp.setColorFilter(new LightingColorFilter(Theme.blend(0xFFFFFFFF, cLow, 0.42f) & 0xFFFFFF, 0x0A0806));
         c.save();
-        c.translate(x, y + 0.12f * (float) Math.sin(t * 19));
-        c.scale(1.25f, 1.25f);
-        for (int i = 0; i < 4; i++) {
-            float k = (t * 0.6f + i / 4f) % 1f;
-            c.drawCircle(3.6f - 4 * k, -9.6f - 4 * k, 0.4f + 0.9f * k, raw(Theme.alpha(cNear, 0.35f * (1 - k))));
+        c.translate(x, y);
+        c.skew(lean, 0);
+        r.set(-w / 2, -tall, w / 2, 0);
+        c.drawBitmap(b, null, r, bmp);
+        c.restore();
+        bmp.setColorFilter(null);
+    }
+
+    /** Covoni davanti al mietitore. */
+    private void sheaves(Canvas c, float x, float y) {
+        int hay = Theme.blend(cClay, 0xFFE2B866, 0.62f), dark = Theme.blend(hay, cNear, 0.38f);
+        for (int i = 0; i < 3; i++) {
+            float sx = x - 4.6f + i * 4.2f, h = 4.6f + 0.9f * (i % 2);
+            for (int k = 0; k < 11; k++) {
+                float a = (k - 5) / 5f;
+                Path s = new Path();
+                s.moveTo(sx + a * 1.5f - 0.3f, y + 0.4f);
+                s.quadTo(sx + a * 0.5f, y - h * 0.45f, sx + a * 2.3f, y - h + Math.abs(a) * 1.1f);
+                s.quadTo(sx + a * 0.8f + 0.3f, y - h * 0.4f, sx + a * 1.5f + 0.35f, y + 0.4f);
+                s.close();
+                c.drawPath(s, raw(k % 3 == 0 ? dark : hay));
+            }
+            c.drawLine(sx - 0.8f, y - h * 0.42f, sx + 0.8f, y - h * 0.42f, stroke(dark, 0.45f));
         }
-        raw(cNear);
-        c.drawRect(3.3f, -9.4f, 3.9f, -5, p);
-        box(c, 0, -6, 7, -2, 0.8f, p);
-        box(c, -4.4f, -5.2f, 0.6f, -2, 0.6f, p);
-        c.drawRect(-3.6f, -9.4f, -3.1f, -5, p);
-        c.drawRect(-0.2f, -9.4f, 0.3f, -5, p);
-        box(c, -4.5f, -10.1f, 1.1f, -9.2f, 0.4f, p);
-        c.drawCircle(-1.8f, -7.2f, 0.95f, p);
-        for (float[] q : new float[][]{{-2.6f, -2.1f, 2.8f}, {5.2f, -1.4f, 1.9f}}) {
-            c.drawCircle(q[0], q[1], q[2], raw(cNear));
-            c.drawCircle(q[0], q[1], q[2] * 0.45f, raw(cClay));
+    }
+
+    /** Carro di fieno: il cavallo va al passo, le ruote girano quanto la strada percorsa. */
+    private void cart(Canvas c, float x, float y, float t) {
+        Sagoma g = Sagoma.get("carro");
+        if (g == null) return;
+        g.rest();
+        float q = t * 3.4f;
+        for (int i = 0; i < 4; i++) g.turn("l" + i, 13f * (float) Math.sin(q + new float[]{0f, 3.1f, 3.9f, 0.8f}[i]));
+        g.pose(1f, 1f);
+        Path p = g.path('o');
+        float z = 0.86f, v = 2.1f / z;
+        c.save();
+        c.translate(x, y + 0.10f * (float) Math.sin(q * 2));
+        c.scale(z, z);
+        c.drawPath(p, raw(cNear));
+        c.save();                                                           // fieno: solo il carico, con la luce in alto
+        c.clipPath(p);
+        c.clipRect(-1.6f, -20f, 20f, -3.6f);
+        int hay = Theme.blend(cClay, 0xFFE2B866, 0.62f);
+        c.drawPath(p, raw(Theme.blend(hay, cNear, 0.34f)));
+        c.translate(sunX < x ? -0.6f : 0.6f, -2.6f);
+        c.drawPath(p, raw(hay));
+        c.restore();
+        for (float[] w : new float[][]{{-0.83f, -1.58f, 1.35f}, {12.1f, -2.34f, 2.0f}}) {
+            c.drawCircle(w[0], w[1], w[2], raw(Theme.blend(cNear, cClay, 0.55f)));
+            for (int i = 0; i < 4; i++) {
+                double a = -t * v / w[2] + i * Math.PI / 4;
+                float ax = w[2] * (float) Math.cos(a), ay = w[2] * (float) Math.sin(a);
+                c.drawLine(w[0] - ax, w[1] - ay, w[0] + ax, w[1] + ay, stroke(cNear, 0.26f));
+            }
         }
         c.restore();
     }
