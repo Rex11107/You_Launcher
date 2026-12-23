@@ -26,7 +26,7 @@ public class CatWallpaper extends WallpaperService {
     private static final int FPS = 15;
     private static final float SCALE = 0.8f;
     /** Colori dichiarati ad Android per momento della giornata (notte, alba, giorno, tramonto). */
-    private static final int[][] SEEDS = {{0xFF6478C4, 0xFFD98272, 0xFF6E9E50, 0xFFD9853F}, {0xFF5B74D0, 0xFFCF7F92, 0xFF4B8FC4, 0xFFD98A55}};
+    private static final int[][] SEEDS = {{0xFF6A68B4, 0xFFC27A6B, 0xFF6F8F72, 0xFFCF8A62}, {0xFF6A68B4, 0xFFC27A6B, 0xFF6C909A, 0xFFCF8A62}};
 
     static int scene(SharedPreferences p) {
         return Math.max(0, Math.min(FILES.length - 1, p.getInt(PREF, 0)));
@@ -118,7 +118,7 @@ public class CatWallpaper extends WallpaperService {
         public android.app.WallpaperColors onComputeColors() {
             if (android.os.Build.VERSION.SDK_INT < 27) return null;
             android.graphics.Color a = android.graphics.Color.valueOf(seed(scene)),
-                    b = android.graphics.Color.valueOf(scene == 0 ? 0xFF8A6450 : 0xFF46606C), d = android.graphics.Color.valueOf(0xFFE39A52);
+                    b = android.graphics.Color.valueOf(0xFF5A4448), d = android.graphics.Color.valueOf(0xFFC27A6B);
             return android.os.Build.VERSION.SDK_INT >= 31
                     ? new android.app.WallpaperColors(a, b, d, android.app.WallpaperColors.HINT_SUPPORTS_DARK_THEME)
                     : new android.app.WallpaperColors(a, b, d);

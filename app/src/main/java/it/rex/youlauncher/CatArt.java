@@ -28,19 +28,17 @@ final class CatArt {
         return SLEEP;
     }
 
-    /** Colori del pelo: base, scuro (strisce), chiaro (muso e petto), occhi. */
-    private final int base, dark, light, iris;
+    /** Gatto nero: il contorno appena più chiaro stacca zampe, testa e coda dal corpo e dallo sfondo scuro. */
+    private static final int base = 0xFF09080B, light = 0xFF141317, RIM = 0xFF302D36;
+    private static final float EDGE = 0.55f, HEAD = 0.86f;
+    private final int iris;
     private final Paint f = new Paint(Paint.ANTI_ALIAS_FLAG), s = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
-    /** Colore della luce nella stanza, da moltiplicare; e quanto è buio (pupille larghe). */
-    int tint = 0xFFFFFFFF;
+    /** Quanto è buio, da 0 a 1 (pupille larghe). */
     float night;
 
-    CatArt(boolean ginger) {
-        base = ginger ? 0xFFE39A52 : 0xFF8C93A0;
-        dark = ginger ? 0xFFB9672C : 0xFF555C6B;
-        light = ginger ? 0xFFFBE9D2 : 0xFFEDEFF3;
-        iris = ginger ? 0xFF8CBF5A : 0xFFF0C04A;
+    CatArt(int iris) {
+        this.iris = iris;
         s.setStyle(Paint.Style.STROKE);
         s.setStrokeCap(Paint.Cap.ROUND);
         s.setStrokeJoin(Paint.Join.ROUND);
@@ -48,17 +46,13 @@ final class CatArt {
 
     // ---------- strumenti ----------
 
-    static int mul(int c, int t) {
-        return (c & 0xFF000000) | (((c >> 16 & 255) * (t >> 16 & 255) / 255) << 16) | (((c >> 8 & 255) * (t >> 8 & 255) / 255) << 8) | ((c & 255) * (t & 255) / 255);
-    }
-
     private Paint fill(int c) {
-        f.setColor(mul(c, tint));
+        f.setColor(c);
         return f;
     }
 
     private Paint line(int c, float w) {
-        s.setColor(mul(c, tint));
+        s.setColor(c);
         s.setStrokeWidth(w);
         return s;
     }
@@ -86,27 +80,22 @@ final class CatArt {
         Path p = new Path();
         p.moveTo(x1, y1);
         p.quadTo(cx, cy, x2, y2);
+        if (col == base) c.drawPath(p, line(RIM, w + EDGE));
         c.drawPath(p, line(col, w));
     }
 
-    /** Coda: base, due punti di controllo e punta; l'estremità è scura. */
+    private void body(Canvas c, Path p) {
+        c.drawPath(p, line(RIM, EDGE));
+        c.drawPath(p, fill(base));
+    }
+
+    /** Coda: base, due punti di controllo e punta. */
     private void tail(Canvas c, float x, float y, float ax, float ay, float bx, float by, float ex, float ey, float w) {
         Path p = new Path();
         p.moveTo(x, y);
         p.cubicTo(ax, ay, bx, by, ex, ey);
+        c.drawPath(p, line(RIM, w + EDGE));
         c.drawPath(p, line(base, w));
-        android.graphics.PathMeasure m = new android.graphics.PathMeasure(p, false);
-        float len = m.getLength();
-        for (float k : new float[]{0.42f, 0.58f, 0.73f}) {      // anelli
-            Path q = new Path();
-            m.getSegment(len * k, len * (k + 0.045f), q, true);
-            s.setStrokeCap(Paint.Cap.BUTT);
-            c.drawPath(q, line(dark, w * 0.98f));
-            s.setStrokeCap(Paint.Cap.ROUND);
-        }
-        Path tip = new Path();
-        m.getSegment(len * 0.88f, len, tip, true);
-        c.drawPath(tip, line(dark, w * 0.98f));
     }
 
     private void shadow(Canvas c, float x, float w) {
@@ -125,33 +114,26 @@ final class CatArt {
         c.save();
         c.translate(x, y);
         c.rotate(deg);
-        ears(c, ear, 0xFFE9A6A0);
-        c.drawPath(blob(0, -7.6f, 5.4f, -6.3f, 8.8f, -1f, 7.9f, 3.6f, 4.2f, 6.6f, 0, 7.2f, -4.2f, 6.6f, -7.9f, 3.6f, -8.8f, -1f, -5.4f, -6.3f), fill(base));
-        // strisce sulla fronte e sulle guance
-        c.drawLine(0, -6.9f, 0, -3.9f, line(dark, 1f));
-        c.drawLine(2.5f, -6.4f, 2.1f, -4.2f, line(dark, 0.9f));
-        c.drawLine(-2.5f, -6.4f, -2.1f, -4.2f, line(dark, 0.9f));
-        for (int k = -1; k <= 1; k += 2) {
-            c.drawLine(k * 8.4f, 0.3f, k * 6.3f, 0.7f, line(dark, 0.8f));
-            c.drawLine(k * 7.9f, 2.6f, k * 6.0f, 2.4f, line(dark, 0.8f));
-        }
+        c.scale(HEAD, HEAD);
+        ears(c, ear, 0xFF242127);
+        body(c, blob(0, -7.6f, 5.4f, -6.3f, 8.8f, -1f, 7.9f, 3.6f, 4.2f, 6.6f, 0, 7.2f, -4.2f, 6.6f, -7.9f, 3.6f, -8.8f, -1f, -5.4f, -6.3f));
         oval(c, 0, 5.1f, 2.5f, 1.9f, light);
         oval(c, -1.9f, 3.5f, 2.7f, 2.1f, light);
         oval(c, 1.9f, 3.5f, 2.7f, 2.1f, light);
         if (yawn > 0.05f) {
-            oval(c, 0, 4.7f + yawn * 0.7f, 1.5f + 0.7f * yawn, 0.5f + 2.3f * yawn, 0xFF7A2F35);
-            oval(c, 0, 5.4f + yawn * 1.5f, 1.2f, 0.4f + 0.9f * yawn, 0xFFEE8F8F);
+            oval(c, 0, 4.7f + yawn * 0.7f, 1.5f + 0.7f * yawn, 0.5f + 2.3f * yawn, 0xFF7E4A4E);
+            oval(c, 0, 5.4f + yawn * 1.5f, 1.2f, 0.4f + 0.9f * yawn, 0xFFC27A6B);
         } else {
-            limb(c, 0, 2.7f, 0, 4.3f, -1.7f, 4.2f, 0.32f, 0xFF6B4238);
-            limb(c, 0, 2.7f, 0, 4.3f, 1.7f, 4.2f, 0.32f, 0xFF6B4238);
-            if (tongue) oval(c, 0.2f, 5.0f, 0.95f, 1.15f, 0xFFEE8F8F);
+            limb(c, 0, 2.7f, 0, 4.3f, -1.7f, 4.2f, 0.32f, 0xFF4C4853);
+            limb(c, 0, 2.7f, 0, 4.3f, 1.7f, 4.2f, 0.32f, 0xFF4C4853);
+            if (tongue) oval(c, 0.2f, 5.0f, 0.95f, 1.15f, 0xFFC27A6B);
         }
-        c.drawPath(blob(-1.05f, 1.5f, 0, 1.25f, 1.05f, 1.5f, 0, 2.75f), fill(0xFFD9807F));
+        c.drawPath(blob(-1.05f, 1.5f, 0, 1.25f, 1.05f, 1.5f, 0, 2.75f), fill(0xFF4A3E45));
         float e = Math.max(0f, open - yawn);
         for (int k = -1; k <= 1; k += 2) {
             float ex = k * 3.75f;
             if (e < 0.14f) {
-                limb(c, ex - 1.6f, -0.3f, ex, 0.95f, ex + 1.6f, -0.3f, 0.55f, 0xFF4A3029);
+                limb(c, ex - 1.6f, -0.3f, ex, 0.95f, ex + 1.6f, -0.3f, 0.55f, 0xFF77717E);
                 continue;
             }
             float ry = 2.05f * e;
@@ -165,10 +147,10 @@ final class CatArt {
             oval(c, ex + look * 0.55f + 0.55f, -1.15f, 0.42f, 0.42f, 0xFFFFFFFF);
             c.restore();
             r.set(ex - 1.85f, -0.4f - ry, ex + 1.85f, -0.4f + ry);
-            c.drawArc(r, 195, 150, false, line(0xFF4A3029, 0.42f));
+            c.drawArc(r, 195, 150, false, line(0xFF77717E, 0.42f));
         }
         for (int k = -1; k <= 1; k += 2) for (int i = 0; i < 3; i++) {
-            limb(c, k * 4.1f, 3.2f + i * 0.55f, k * 7.5f, 2.3f + i * 1.0f, k * 10.6f, 2.0f + i * 1.7f, 0.2f, 0xCCFFFFFF);
+            limb(c, k * 4.1f, 3.2f + i * 0.55f, k * 7.5f, 2.3f + i * 1.0f, k * 10.6f, 2.0f + i * 1.7f, 0.2f, 0xFF4A4652);
         }
         c.restore();
     }
@@ -184,7 +166,7 @@ final class CatArt {
             e.quadTo(7.1f, -13.0f, 7.5f, -11.8f);
             e.quadTo(8.9f, -6.6f, 8.5f, -1.6f);
             e.close();
-            c.drawPath(e, fill(base));
+            body(c, e);
             Path in = new Path();
             in.moveTo(3.4f, -6.9f);
             in.quadTo(5.2f, -9.6f, 6.5f, -10.9f);
@@ -200,14 +182,9 @@ final class CatArt {
         c.save();
         c.translate(x + turn * 1.3f, y);
         c.rotate(turn * 7f);
-        ears(c, ear, Theme.blend(base, dark, 0.45f));
-        c.drawPath(blob(0, -7.6f, 5.4f, -6.3f, 8.8f, -1f, 7.9f, 3.6f, 4.2f, 6.6f, 0, 7.2f, -4.2f, 6.6f, -7.9f, 3.6f, -8.8f, -1f, -5.4f, -6.3f), fill(base));
-        c.translate(turn * 1.4f, 0);
-        c.drawLine(0, -6.6f, 0, 3.4f, line(dark, 1.3f));
-        for (int k = -1; k <= 1; k += 2) {
-            limb(c, k * 2.6f, -6.0f, k * 3.4f, -2.5f, k * 2.5f, 1.4f, 1.0f, dark);
-            limb(c, k * 5.4f, -3.6f, k * 6.0f, -1f, k * 5.0f, 1.6f, 0.9f, dark);
-        }
+        c.scale(HEAD, HEAD);
+        ears(c, ear, base);
+        body(c, blob(0, -7.6f, 5.4f, -6.3f, 8.8f, -1f, 7.9f, 3.6f, 4.2f, 6.6f, 0, 7.2f, -4.2f, 6.6f, -7.9f, 3.6f, -8.8f, -1f, -5.4f, -6.3f));
         c.restore();
     }
 
@@ -255,15 +232,8 @@ final class CatArt {
         shadow(c, 0, 19);
         float b = 0.35f * breath;
         Path body = blob(-16.5f, -3.2f, -13.5f, -9.4f - b, -5.5f, -13.6f - b, 4.5f, -14f - b, 13.2f, -10.6f - b, 17.2f, -4.6f, 15.2f, -0.4f, 5f, 0.4f, -8f, 0.4f, -15f, -0.2f);
-        c.drawPath(body, fill(base));
-        c.save();
-        c.clipPath(body);
-        for (int i = 0; i < 5; i++) {
-            float x = -5.5f + i * 5f;
-            limb(c, x, -15f, x + 2.6f, -11.5f, x + 1.6f, -8.2f + i * 0.5f, 1.5f, dark);
-        }
-        c.restore();
-        limb(c, 9f, -8f, 15.5f, -5.4f, 11.5f, -1.2f, 0.45f, Theme.blend(base, dark, 0.6f)); // coscia
+        body(c, body);
+        limb(c, 9f, -8f, 15.5f, -5.4f, 11.5f, -1.2f, 0.45f, RIM); // coscia
         float hy = -5.6f - 8.2f * up, hx = -9.5f + 1.2f * up;
         if (up > 0.2f) limb(c, -5f, -7f, -8f, -9f, hx + 0.6f, hy + 3f, 9.5f, base);
         float yawn = up > 0.35f ? bump(t % 11f, 4f, 2.6f) : 0f;
@@ -293,19 +263,12 @@ final class CatArt {
     private void stretch(Canvas c, float t, float ear) {
         shadow(c, -2, 20);
         float k = 0.5f + 0.5f * (float) Math.sin(t * 0.7f), dip = 1.6f * k;
-        int back = Theme.blend(base, dark, 0.22f);
+        int back = base;
         limb(c, 10.5f, -11f, 9f, -6f, 11f, -1.1f, 4.2f, back);
         limb(c, -8f, -6f, -15f, -3.6f, -20.5f, -1.2f, 3.6f, back);
         tail(c, 14.5f, -17.5f, 21f, -21f, 14f, -29f, 19f + 2.4f * (float) Math.sin(t * 1.6f), -35f, 3.4f);
         Path body = blob(16.6f, -13f, 14.6f, -19.4f, 9f, -21.6f, 2f, -18.2f + dip * 0.6f, -5f, -11.4f + dip, -11.4f, -8.6f + dip, -13.8f, -4.6f, -9.4f, -2.6f, -1f, -5f, 7f, -7.4f, 12.6f, -8f);
-        c.drawPath(body, fill(base));
-        c.save();
-        c.clipPath(body);
-        for (int i = 0; i < 6; i++) {
-            float x = -5f + i * 3.7f, y = -10f - i * 2.4f;
-            limb(c, x, y - 6f, x + 1.8f, y, x + 1.4f, y + 3.4f, 1.4f, dark);
-        }
-        c.restore();
+        body(c, body);
         limb(c, 13.8f, -11.5f, 15.2f, -6f, 14.6f, -1.2f, 4.8f, base);
         oval(c, 13.8f, -0.9f, 3.2f, 1.5f, light);
         limb(c, -9.4f, -5f, -16f, -2.4f, -22.5f, -1.2f, 3.9f, base);
@@ -324,11 +287,7 @@ final class CatArt {
         float cyc = t % 9f, lick = (float) Math.sin(t * 5.2f);
         boolean wash = cyc > 5.6f;
         Path body = sitting(b);
-        c.drawPath(body, fill(base));
-        c.save();
-        c.clipPath(body);
-        for (int k = -1; k <= 1; k += 2) for (int i = 0; i < 3; i++) limb(c, k * 11f, -13f + i * 4.2f, k * 8f, -12f + i * 4.2f, k * 6.4f, -13.4f + i * 4.2f, 1.3f, dark);
-        c.restore();
+        body(c, body);
         c.drawPath(blob(0, -22f, 3.6f, -18f, 3.4f, -11f, 0, -6.4f, -3.4f, -11f, -3.6f, -18f), fill(light));
         limb(c, -2.8f, -13f, -3.4f, -6f, -3f, -1.6f, 4.2f, base);
         oval(c, -3f, -0.9f, 2.7f, 1.6f, light);
@@ -345,14 +304,7 @@ final class CatArt {
         shadow(c, 0, 12);
         float b = 0.3f * breath, sway = (float) Math.sin(t * 0.9f);
         Path body = sitting(b);
-        c.drawPath(body, fill(base));
-        c.save();
-        c.clipPath(body);
-        c.drawLine(0, -24f, 0, -4f, line(dark, 1.6f));
-        for (int k = -1; k <= 1; k += 2) for (int i = 0; i < 4; i++) {
-            limb(c, k * 2.4f, -19.6f + i * 4.5f, k * 6f, -19.4f + i * 4.5f, k * (8.6f + i * 0.8f), -16.8f + i * 4.5f, 1.35f, dark);
-        }
-        c.restore();
+        body(c, body);
         nape(c, 0, -28.2f - b, gx + 0.18f * (float) Math.sin(t * 0.37f), ear);
         tail(c, 2.4f, -1.6f, 6f, 1.5f, 8.6f + 2.2f * sway, 7f, 4.6f + 5.4f * sway, 14.5f, 3.4f);
     }
@@ -364,12 +316,7 @@ final class CatArt {
         float bob = up > 0 ? 0f : (float) Math.abs(Math.sin(t * 3.1f));
         tail(c, 10.5f, -4f, 19f, -4f, 20f, -11f, 17f + 1.8f * (float) Math.sin(t * 1.3f), -16.5f, 3.4f);
         Path body = blob(0, -19.6f, 8.6f, -17.8f, 13.4f, -10.4f, 13f, -2.2f, 7f, 0.3f, -7f, 0.3f, -13f, -2.2f, -13.4f, -10.4f, -8.6f, -17.8f);
-        c.drawPath(body, fill(base));
-        c.save();
-        c.clipPath(body);
-        for (int k = -1; k <= 1; k += 2) for (int i = 0; i < 3; i++) limb(c, k * 14f, -13f + i * 4.4f, k * 11f, -12f + i * 4.4f, k * 9f, -13.6f + i * 4.4f, 1.4f, dark);
-        for (int i = -1; i <= 1; i++) c.drawLine(i * 3f, -20f, i * 3.2f, -16f, line(dark, 1.3f));
-        c.restore();
+        body(c, body);
         oval(c, -8.6f, -0.9f, 2.9f, 1.7f, light);
         oval(c, 8.6f, -0.9f, 2.9f, 1.7f, light);
         float hy = -10.8f - 5.8f * up + 1.5f * bob;
@@ -379,7 +326,7 @@ final class CatArt {
         face(c, 0, 0, 0, up > 0.3f ? blink : 0.32f, 0, up > 0.3f ? 0 : 0.8f, 0, ear, up > 0.3f && (t * 2f % 1f) > 0.5f);
         c.restore();
         // ciotola davanti, con le crocchette
-        for (int i = 0; i < 7; i++) oval(c, -4.8f + i * 1.6f, -4.3f - 0.5f * (i % 2), 1.15f, 0.9f, i % 3 == 0 ? 0xFF9A5B36 : 0xFFB87444);
+        for (int i = 0; i < 7; i++) oval(c, -4.8f + i * 1.6f, -4.3f - 0.5f * (i % 2), 1.15f, 0.9f, i % 3 == 0 ? 0xFF7E5A48 : 0xFF98705A);
         Path bowl = new Path();
         bowl.moveTo(-7.8f, -4.2f);
         bowl.lineTo(7.8f, -4.2f);
@@ -387,11 +334,11 @@ final class CatArt {
         bowl.lineTo(-5.4f, 0.9f);
         bowl.quadTo(-7f, 0.2f, -7.8f, -4.2f);
         bowl.close();
-        c.drawPath(bowl, fill(0xFF4F8FA8));
+        c.drawPath(bowl, fill(0xFFC27A6B));
         r.set(-8.2f, -4.9f, 8.2f, -3.7f);
-        c.drawRoundRect(r, 0.6f, 0.6f, fill(0xFF6FB2C9));
-        oval(c, 0, -1.6f, 1.2f, 1.0f, 0xFFF3F7F8);                           // un'impronta sul fianco
-        for (int i = -1; i <= 1; i++) oval(c, i * 1.25f, -2.75f + 0.25f * Math.abs(i), 0.45f, 0.45f, 0xFFF3F7F8);
+        c.drawRoundRect(r, 0.6f, 0.6f, fill(0xFFD39A8B));
+        oval(c, 0, -1.6f, 1.2f, 1.0f, 0xFFF3EDE0);                           // un'impronta sul fianco
+        for (int i = -1; i <= 1; i++) oval(c, i * 1.25f, -2.75f + 0.25f * Math.abs(i), 0.45f, 0.45f, 0xFFF3EDE0);
     }
 
     /** A "pagnotta": zampe sotto il corpo. */
@@ -400,11 +347,7 @@ final class CatArt {
         float b = 0.35f * breath;
         tail(c, 12.5f, -3f, 20.5f, -1f, 15f, 3.6f, 3.4f + 0.8f * (float) Math.sin(t * 0.9f), 0.9f, 3.7f);
         Path body = blob(0, -16.4f - b, 9.4f, -15.4f - b, 15f, -9.4f, 15.4f, -2.4f, 10f, 0.3f, 0, 0.4f, -10f, 0.3f, -15.4f, -2.4f, -15f, -9.4f, -9.4f, -15.4f - b);
-        c.drawPath(body, fill(base));
-        c.save();
-        c.clipPath(body);
-        for (int k = -1; k <= 1; k += 2) for (int i = 0; i < 3; i++) limb(c, k * (16f - i), -13f + i * 4f, k * 12.6f, -11.6f + i * 4f, k * 10f, -13f + i * 4f, 1.5f, dark);
-        c.restore();
+        body(c, body);
         c.drawPath(blob(0, -11f, 4.6f, -7f, 3.6f, -2.4f, -3.6f, -2.4f, -4.6f, -7f), fill(light));
         oval(c, -3.6f, -1.1f, 3.2f, 1.7f, light);
         oval(c, 3.6f, -1.1f, 3.2f, 1.7f, light);
@@ -418,12 +361,8 @@ final class CatArt {
         float k = (float) Math.sin(t * 1.25f), bx = -13.5f - 5.2f * k, look = -0.75f - 0.25f * k;
         tail(c, 11f, -6f, 19f, -7f, 15f, -17f, 19.5f + 3.4f * (float) Math.sin(t * 3.4f), -21f, 3.5f);
         Path body = blob(0, -16f, 7f, -17.4f, 13.4f, -13.4f, 14.8f, -5f, 10.4f, 0.2f, 0, 0.4f, -8f, 0.2f, -11f, -3.6f, -8.8f, -10.6f, -5f, -14.8f);
-        c.drawPath(body, fill(base));
-        c.save();
-        c.clipPath(body);
-        for (int i = 0; i < 4; i++) limb(c, 3.4f + i * 3.4f, -18f + i * 1.2f, 5.6f + i * 3.4f, -13f + i, 4.2f + i * 3.4f, -9f + i, 1.5f, dark);
-        c.restore();
-        limb(c, 7.8f, -8.6f, 14f, -5.4f, 10f, -1.3f, 0.45f, Theme.blend(base, dark, 0.6f));
+        body(c, body);
+        limb(c, 7.8f, -8.6f, 14f, -5.4f, 10f, -1.3f, 0.45f, RIM);
         oval(c, 7.4f, -0.9f, 3.4f, 1.6f, light);
         oval(c, -4.8f, -0.9f, 2.8f, 1.6f, light);
         // gomitolo, con il filo che resta indietro
@@ -431,13 +370,13 @@ final class CatArt {
         Path thread = new Path();
         thread.moveTo(bx + 1f, -0.3f);
         thread.cubicTo(bx - 6f, 1.6f, bx - 9f, -1.6f, -29f, 0.9f);
-        c.drawPath(thread, line(0xFFD25A6E, 0.55f));
+        c.drawPath(thread, line(0xFFC27A6B, 0.55f));
         c.save();
         c.rotate(-bx * 14f, bx, cy);
-        oval(c, bx, cy, rr, rr, 0xFFD25A6E);
+        oval(c, bx, cy, rr, rr, 0xFFC27A6B);
         for (int i = -1; i <= 1; i++) {
-            limb(c, bx - 3.4f, cy + i * 1.7f - 0.6f, bx, cy + i * 2.4f - 1.7f, bx + 3.4f, cy + i * 1.7f - 0.6f, 0.42f, 0xFFF08C9B);
-            limb(c, bx + i * 1.7f - 0.6f, cy - 3.4f, bx + i * 2.4f + 1.2f, cy, bx + i * 1.7f - 0.6f, cy + 3.4f, 0.42f, 0xFFB04158);
+            limb(c, bx - 3.4f, cy + i * 1.7f - 0.6f, bx, cy + i * 2.4f - 1.7f, bx + 3.4f, cy + i * 1.7f - 0.6f, 0.42f, 0xFFDDA595);
+            limb(c, bx + i * 1.7f - 0.6f, cy - 3.4f, bx + i * 2.4f + 1.2f, cy, bx + i * 1.7f - 0.6f, cy + 3.4f, 0.42f, 0xFF9A5A52);
         }
         c.restore();
         float px = Math.min(-7.5f, bx + 4.6f), py = -7.6f - 1.8f * (float) Math.cos(t * 1.25f);
@@ -457,7 +396,7 @@ final class CatArt {
             h.moveTo(x, y + 1.5f * z);
             h.cubicTo(x - 3f * z, y - 0.6f * z, x - 1.2f * z, y - 2.4f * z, x, y - 0.8f * z);
             h.cubicTo(x + 1.2f * z, y - 2.4f * z, x + 3f * z, y - 0.6f * z, x, y + 1.5f * z);
-            f.setColor(Theme.alpha(0xFFFF6F8B, 0.95f * (1f - q)));
+            f.setColor(Theme.alpha(0xFFD98C7E, 0.95f * (1f - q)));
             c.drawPath(h, f);
         }
     }

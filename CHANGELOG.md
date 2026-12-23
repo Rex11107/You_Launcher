@@ -2,6 +2,15 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.35
+**Gatto alla finestra, ridisegnato**
+- Stile nuovo, in linea con gli altri sfondi: silhouette piatte, pochi colori spenti e grana leggera, come in "Foglie".
+- La finestra occupa quasi tutto lo schermo; della parete resta solo la parte sotto il davanzale, dietro il dock.
+- Il gatto è nero: di spalle è una sagoma, quando si gira si vedono gli occhi.
+- Città: palazzi in controluce con piccole finestre accese, come in "Città di notte", e una sopraelevata con auto e tram.
+- Campagna: colline a tinte piatte, casolare, contadini, pecore e trattore in silhouette. Sul davanzale un vaso con le foglie.
+- I colori automatici del launcher seguono i nuovi toni.
+
 ## 1.0.34
 **Due nuovi sfondi animati: un gatto alla finestra**
 - **Gatto in campagna**: casa colonica, colline, pecore al pascolo, contadini al lavoro nei campi, trattore nel pomeriggio, lucciole di notte.

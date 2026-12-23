@@ -450,7 +450,8 @@ final class WallpaperArt {
         grain(c, w, h, 0.05f);
     }
 
-    private static void branch(Canvas c, float x, float y, float deg, float len, float m, int col, Random r) {
+    /** Ramo con foglie: usato anche dal gatto alla finestra. */
+    static void branch(Canvas c, float x, float y, float deg, float len, float m, int col, Random r) {
         Paint stem = new Paint(Paint.ANTI_ALIAS_FLAG);
         stem.setStyle(Paint.Style.STROKE);
         stem.setStrokeCap(Paint.Cap.ROUND);
