@@ -22,22 +22,23 @@ final class WallpaperGen {
     static final String[] NAMES = {
             T.t("Forme morbide"), T.t("Colline"), T.t("Onde pastello"), T.t("Gradiente"),
             T.t("Biscotto"), T.t("Ciottoli"), T.t("Archi"), T.t("Petali"),
-            T.t("Tramonto"), T.t("Notte"), T.t("Carta"), T.t("Cerchi"),
+            T.t("Tramonto"), T.t("Notte"), T.t("Carta"), T.t("Ritagli"),
             T.t("Nastri"), T.t("Mare"), T.t("Trifogli"), T.t("Aurora"),
             T.t("Vette"), T.t("Curve di livello"), T.t("Pianeta"), T.t("Città di notte"),
             T.t("Sole rétro"), T.t("Dune"), T.t("Vetro soffiato"), T.t("Bosco"),
-            T.t("Archi di luce"), T.t("Foglie")
+            T.t("Archi di luce"), T.t("Foglie"),
+            T.t("Ultima luce"), T.t("Radura"), T.t("Temporale")
     };
 
-    /** Palette di quattro toni, dal più chiaro al più scuro (l'ultima è notturna: fondo scuro). */
+    /** Palette di quattro toni, dal più chiaro al più scuro; il più scuro vira verso il blu (vedi STILE.md). L'ultima è notturna. */
     private static final int[][] PAL = {
-            {0xFFEADDFF, 0xFFCDB8F5, 0xFF9A82DB, 0xFF4F378B}, // lavanda
-            {0xFFDCE8D4, 0xFFB5D0A9, 0xFF7FA374, 0xFF3D5A3A}, // salvia
-            {0xFFFFE2D4, 0xFFFFBFA4, 0xFFE58A6B, 0xFF8C3B2E}, // pesca
-            {0xFFD9E5FF, 0xFFA9C4F7, 0xFF6688CF, 0xFF27457F}, // cielo
-            {0xFFF5E8CC, 0xFFE6CB92, 0xFFBC9550, 0xFF6B5428}, // sabbia
-            {0xFFFFDCE4, 0xFFF6AFC2, 0xFFCC6B88, 0xFF7A2E48}, // rosa
-            {0xFFD0EEE9, 0xFF9AD6CC, 0xFF4E9F93, 0xFF1D5C55}, // verde acqua
+            {0xFFEADDFF, 0xFFCDB8F5, 0xFF8E86D6, 0xFF33366F}, // lavanda
+            {0xFFDCE8D4, 0xFFB5D0A9, 0xFF7A9C80, 0xFF264B52}, // salvia
+            {0xFFFFE2D4, 0xFFFFBFA4, 0xFFE58A6B, 0xFF6A304A}, // pesca
+            {0xFFD9E5FF, 0xFFA9C4F7, 0xFF6A92C4, 0xFF263A6B}, // cielo
+            {0xFFF5E8CC, 0xFFE6CB92, 0xFFBF8F55, 0xFF5B4038}, // sabbia
+            {0xFFFFDCE4, 0xFFF6AFC2, 0xFFCB6C84, 0xFF4E2B58}, // rosa
+            {0xFFD0EEE9, 0xFF9AD6CC, 0xFF4F9C9A, 0xFF1B4560}, // verde acqua
             {0xFF1C1B2B, 0xFF2F2D4A, 0xFF6A63A8, 0xFFE8DEF8}, // notte
     };
 
@@ -52,8 +53,6 @@ final class WallpaperGen {
         Random r = new Random(seed);
         switch (style) {
             case 0: shapes(c, w, h, r, tones(r, 0)); break;
-            case 1: hills(c, w, h, r, tones(r, 1)); break;
-            case 2: waves(c, w, h, r, tones(r, 5)); break;
             case 3: gradient(c, w, h, r, PAL[3], PAL[5]); break;
             case 4: cookie(c, w, h, r, tones(r, 2)); break;
             case 5: pebbles(c, w, h, r, PAL[4]); break;
@@ -61,12 +60,9 @@ final class WallpaperGen {
             case 7: petals(c, w, h, r, tones(r, 0)); break;
             case 8: sunset(c, w, h, r, PAL[2]); break;
             case 9: night(c, w, h, r, PAL[7]); break;
-            case 10: paper(c, w, h, r, tones(r, 3)); break;
-            case 11: circles(c, w, h, r, tones(r, 6)); break;
-            case 12: ribbons(c, w, h, r, tones(r, 0)); break;
-            case 13: sea(c, w, h, r, tones(r, 3)); break;
             case 14: clovers(c, w, h, r, tones(r, 1)); break;
             case 15: aurora(c, w, h, r, PAL[7]); break;
+            case 1: case 2: case 10: case 11: case 12: case 13: case 26: case 27: case 28: WallpaperPaint.draw(style, c, w, h, r); break;
             default: WallpaperArt.draw(style, c, w, h, r); break;
         }
         return b;
@@ -147,45 +143,7 @@ final class WallpaperGen {
         Path d = lobed(w * rnd(r, 0.25f, 0.4f), h * rnd(r, 0.78f, 0.86f), m * 0.34f, 4, 0.2f, r.nextFloat());
         shadow(c, d, m, p[3]);
         c.drawPath(d, fill(p[3]));
-        c.drawCircle(w * 0.82f, h * 0.16f, m * 0.12f, fill(p[2]));
-    }
-
-    /** Colline a strati sotto un cielo sfumato. */
-    private static void hills(Canvas c, int w, int h, Random r, int[] p) {
-        verticalGradient(c, w, h, p[0], Theme.blend(p[0], 0xFFFFFFFF, 0.5f));
-        c.drawCircle(w * rnd(r, 0.6f, 0.8f), h * 0.22f, Math.min(w, h) * 0.11f, fill(0xFFFFF4D6));
-        for (int i = 0; i < 4; i++) {
-            float base = h * (0.5f + i * 0.13f);
-            Path path = new Path();
-            path.moveTo(0, h);
-            path.lineTo(0, base);
-            float ph = r.nextFloat() * 6.28f, amp = h * (0.05f - i * 0.006f), k = rnd(r, 1.2f, 2.2f);
-            for (int x = 0; x <= w; x += Math.max(4, w / 120)) {
-                path.lineTo(x, base + amp * (float) Math.sin(x / (float) w * Math.PI * k + ph));
-            }
-            path.lineTo(w, h);
-            path.close();
-            c.drawPath(path, fill(Theme.blend(p[1], p[3], i / 3f)));
-        }
-    }
-
-    /** Bande ondulate, dalle più chiare in alto alle più scure in basso. */
-    private static void waves(Canvas c, int w, int h, Random r, int[] p) {
-        c.drawColor(p[0]);
-        int n = 6;
-        for (int i = 0; i < n; i++) {
-            float base = h * (0.25f + i * 0.14f);
-            float amp = h * 0.035f, ph = r.nextFloat() * 6.28f;
-            Path path = new Path();
-            path.moveTo(0, h);
-            path.lineTo(0, base);
-            for (int x = 0; x <= w; x += Math.max(4, w / 120)) {
-                path.lineTo(x, base + amp * (float) Math.sin(x / (float) w * Math.PI * 2.2 + ph));
-            }
-            path.lineTo(w, h);
-            path.close();
-            c.drawPath(path, fill(Theme.blend(p[1], p[3], i / (float) (n - 1))));
-        }
+        c.drawCircle(w * 0.82f, h * 0.16f, m * 0.12f, fill(0xFFF3B48F));      // un solo accento caldo
     }
 
     /** Gradiente a più colori: macchie larghe e morbide, disposte sui bordi, con una grana finissima. */
@@ -323,71 +281,6 @@ final class WallpaperGen {
         hill.lineTo(w, h);
         hill.close();
         c.drawPath(hill, fill(p[2]));
-    }
-
-    /** Fogli di carta sovrapposti con bordi curvi e ombre. */
-    private static void paper(Canvas c, int w, int h, Random r, int[] p) {
-        c.drawColor(p[0]);
-        float m = Math.min(w, h);
-        for (int i = 0; i < 4; i++) {
-            float y0 = h * (0.2f + i * 0.2f);
-            Path path = new Path();
-            path.moveTo(0, h);
-            path.lineTo(0, y0);
-            path.cubicTo(w * 0.3f, y0 - h * rnd(r, 0.05f, 0.15f), w * 0.7f, y0 + h * rnd(r, 0.05f, 0.15f), w, y0 - h * 0.05f);
-            path.lineTo(w, h);
-            path.close();
-            shadow(c, path, m, p[3]);
-            c.drawPath(path, fill(Theme.blend(p[1], p[3], i / 3f)));
-        }
-    }
-
-    /** Cerchi grandi e semitrasparenti che si sovrappongono. */
-    private static void circles(Canvas c, int w, int h, Random r, int[] p) {
-        c.drawColor(p[0]);
-        float m = Math.min(w, h);
-        for (int i = 0; i < 6; i++) {
-            c.drawCircle(w * r.nextFloat(), h * r.nextFloat(), m * rnd(r, 0.2f, 0.45f),
-                    fill(Theme.alpha(p[1 + r.nextInt(3)], 0.55f)));
-        }
-    }
-
-    /** Nastri larghi e arrotondati che attraversano lo schermo. */
-    private static void ribbons(Canvas c, int w, int h, Random r, int[] p) {
-        c.drawColor(p[0]);
-        Paint s = new Paint(Paint.ANTI_ALIAS_FLAG);
-        s.setStyle(Paint.Style.STROKE);
-        s.setStrokeCap(Paint.Cap.ROUND);
-        float m = Math.min(w, h);
-        for (int i = 0; i < 3; i++) {
-            s.setStrokeWidth(m * rnd(r, 0.14f, 0.22f));
-            s.setColor(p[1 + i]);
-            Path path = new Path();
-            float y = h * (0.25f + i * 0.25f);
-            path.moveTo(-w * 0.1f, y);
-            path.cubicTo(w * 0.3f, y - h * 0.2f, w * 0.7f, y + h * 0.2f, w * 1.1f, y - h * 0.05f);
-            c.drawPath(path, s);
-        }
-    }
-
-    /** Mare: onde morbide dal chiaro allo scuro, con un sole pallido. */
-    private static void sea(Canvas c, int w, int h, Random r, int[] p) {
-        verticalGradient(c, w, h, Theme.blend(p[0], 0xFFFFFFFF, 0.4f), p[0]);
-        float m = Math.min(w, h);
-        c.drawCircle(w * 0.3f, h * 0.3f, m * 0.1f, fill(0xFFFFF6E5));
-        for (int i = 0; i < 5; i++) {
-            float base = h * (0.48f + i * 0.11f);
-            Path path = new Path();
-            path.moveTo(0, h);
-            path.lineTo(0, base);
-            float ph = r.nextFloat() * 6.28f;
-            for (int x = 0; x <= w; x += Math.max(4, w / 120)) {
-                path.lineTo(x, base + h * 0.015f * (float) Math.sin(x / (float) w * Math.PI * 5 + ph));
-            }
-            path.lineTo(w, h);
-            path.close();
-            c.drawPath(path, fill(Theme.blend(p[1], p[3], i / 4f)));
-        }
     }
 
     /** Trifogli di misure diverse su un fondo tenue. */

@@ -30,11 +30,13 @@ final class CatScene {
     float stepMin = 1f, fade = 3f;
 
     private Bitmap sky, land, room;
-    private int key = -1;
+    private int key = -1, drawn = -1;
     private float u = 1, H = 220, top, sill, hor;
     // luce del momento
     private float el, night, sunX, sunY, moonX, moonY;
     private boolean day;
+    /** Tempo vero, se il meteo è attivo: 0 asciutto, 1 pioggia, 2 neve. */
+    int wet;
     private int cTop, cLow, cFar, cMid, cClay, cNear, cWood;
     private int pose = -1, prev = -1;
     private float changed, poked = -100f;
@@ -129,6 +131,12 @@ final class CatScene {
         cTop = at(TOP);
         cLow = at(LOW);
         cFar = at(FAR[kind]);
+        if (wet > 0) {                                      // cielo coperto: i colori si spengono e si avvicinano
+            int gray = Theme.blend(wet == 2 ? 0xFFB9C2CC : 0xFF7F909A, 0xFF23293A, night * 0.85f);
+            cTop = Theme.blend(cTop, gray, 0.62f);
+            cLow = Theme.blend(cLow, Theme.blend(gray, 0xFFFFFFFF, 0.12f), 0.62f);
+            cFar = Theme.blend(cFar, gray, 0.35f);
+        }
         cMid = at(MID[kind]);
         cClay = at(CLAY);
         cNear = at(NEAR);
@@ -143,6 +151,7 @@ final class CatScene {
 
     /** hour: ora del giorno; t: secondi di animazione; shift: pagina della home, da -1 a 1. */
     void draw(Canvas c, int w, int h, float hour, float t, float shift) {
+        wet = falling();
         int k = (int) (hour * 60f / stepMin);
         boolean size = sky == null || room.getWidth() != w || room.getHeight() != h;
         u = w / 100f;
@@ -151,8 +160,9 @@ final class CatScene {
         sill = H * 0.79f;
         hor = H * 0.52f;
         light(hour);
-        if (size || k != key) {
+        if (size || k != key || wet != drawn) {
             key = k;
+            drawn = wet;
             if (size) {
                 release();
                 int ew = Math.round(w * (100 + 2 * PAD) / 100f), eh = Math.max(1, Math.round(sill * u) + 1);
@@ -176,6 +186,7 @@ final class CatScene {
         picture(c, land);
         if (kind == COUNTRY) countryLife(c, t, hour);
         else cityLife(c, t, hour);
+        if (wet > 0) falls(c, t);
         c.restore();
         c.save();
         c.scale(1 / u, 1 / u);
@@ -222,6 +233,8 @@ final class CatScene {
         float k = prev < 0 || t < changed ? 1f : (t - changed) / fade;
         if (k >= 1f) prev = -1;
         cat.night = Math.max(0.05f, night);
+        cat.edge = Theme.blend(0xFF302D36, Theme.blend(cLow, 0xFFFFE9C8, 0.35f), wet > 0 ? 0.35f : 0.75f - 0.2f * night);
+        cat.side = (day ? sunX : moonX) < CAT_X ? -1f : 1f;
         float target = day ? sunX : moonX, gx = Math.max(-1f, Math.min(1f, (target - CAT_X) / 34f));
         float poke = t >= poked && t - poked < 2.6f ? 1f - (t - poked) / 2.6f : 0f;
         c.save();
@@ -278,21 +291,21 @@ final class CatScene {
         c.drawRect(-PAD, 0, 100 + PAD, sill + 1, p);
         p.setShader(null);
         Random rnd = new Random(7);
-        float stars = ramp(0.55f, 1f, night) * (kind == CITY ? 0.55f : 0.9f);
+        float stars = (wet > 0 ? 0f : 1f) * ramp(0.55f, 1f, night) * (kind == CITY ? 0.55f : 0.9f);
         for (int i = 0; i < 70; i++) {
             float x = -PAD + rnd.nextFloat() * (100 + 2 * PAD), y = top + rnd.nextFloat() * (hor - top) * 0.9f, z = rnd.nextFloat();
             float a = stars * (0.25f + 0.75f * z) * (1f - 0.8f * (y - top) / (hor - top));
             if (a > 0.02f) c.drawCircle(x, y, 0.16f + 0.24f * z * z, raw(Theme.alpha(0xFFF3EDE0, a)));
         }
         // sole: un disco piatto con un alone pieno, come il cerchio dietro le foglie
-        float s = ramp(-0.22f, -0.04f, el), low = 1f - ramp(0.05f, 0.45f, el);
+        float s = (wet > 0 ? 0.22f : 1f) * ramp(-0.22f, -0.04f, el), low = 1f - ramp(0.05f, 0.45f, el);
         if (s > 0) {
             int col = Theme.blend(0xFFF6E8C6, 0xFFE58F6C, low);
             c.drawCircle(sunX, sunY, 19, raw(Theme.alpha(col, 0.20f * s)));
             c.drawCircle(sunX, sunY, 11.5f, raw(Theme.alpha(col, 0.95f * s)));
         }
         // luna, con la fase vera (almeno uno spicchio)
-        float m = ramp(0.35f, 0.9f, night);
+        float m = (wet > 0 ? 0.25f : 1f) * ramp(0.35f, 0.9f, night);
         if (m > 0 && !day) {
             float ph = Math.max(0.16f, Math.min(0.84f, moonPhase())), rad = 7.6f, lit = (float) Math.cos(2 * Math.PI * ph);
             c.drawCircle(moonX, moonY, 14, raw(Theme.alpha(0xFFE9E4F2, 0.07f * m)));
@@ -319,6 +332,25 @@ final class CatScene {
             q.addRoundRect(x - 15 * z, y, x + 13 * z, y + 2.6f * z, 1.3f * z, 1.3f * z, Path.Direction.CW);
             q.addRoundRect(x - 7 * z, y - 2.4f * z, x + 18 * z, y + 0.2f, 1.3f * z, 1.3f * z, Path.Direction.CW);
             c.drawPath(q, p);
+        }
+    }
+
+    /** Codici meteo WMO: pioggia, rovesci e temporali; neve. */
+    private static int falling() {
+        int w = State.wCode;
+        return w >= 71 && w <= 77 || w == 85 || w == 86 ? 2 : w >= 51 && w <= 67 || w >= 80 && w <= 82 || w >= 95 ? 1 : 0;
+    }
+
+    private void falls(Canvas c, float t) {
+        for (int i = 0; i < 46; i++) {
+            float z = 0.45f + 0.55f * (i * 0.618f % 1f), x = (i * 37.7f) % 118 - 6;
+            if (wet == 1) {
+                float y = (i * 61.3f + t * 95 * z) % (sill + 20) - 10, l = 7 * z;
+                c.drawLine(x - y * 0.10f, y, x - (y + l) * 0.10f, y + l, stroke(Theme.alpha(Theme.blend(cLow, 0xFFFFFFFF, 0.45f), 0.42f * z), 0.32f * z));
+            } else {
+                float y = (i * 61.3f + t * 9 * z) % (sill + 10) - 5;
+                c.drawCircle(x + 3 * (float) Math.sin(t * 0.5f + i), y, 0.85f * z, raw(Theme.alpha(0xFFF6F4EE, 0.85f * z)));
+            }
         }
     }
 
@@ -419,7 +451,7 @@ final class CatScene {
             float k = (t * 0.07f + i / 6f) % 1f, x = 35.2f + 8 * k * k + 1.2f * (float) Math.sin(k * 7 + t * 0.35f);
             c.drawCircle(x, hor + 10.5f - 17 * k, 0.8f + 2.4f * k, raw(Theme.alpha(Theme.blend(cLow, 0xFFFFFFFF, 0.25f), smoke * 0.42f * (1 - k) * Math.min(1f, k * 6))));
         }
-        boolean bright = el > 0.10f;
+        boolean bright = el > 0.10f && wet == 0;
         if (bright) {
             birds(c, t);
             for (int i = 0; i < 4; i++) {
@@ -570,7 +602,7 @@ final class CatScene {
     }
 
     private void cityLife(Canvas c, float t, float hour) {
-        if (el > 0.10f) birds(c, t);
+        if (el > 0.10f && wet == 0) birds(c, t);
         // il traffico segue l'orario: punta la mattina e la sera, quasi vuoto di notte
         int n = Math.round(table(hour, 0, 2, 2, 1, 5, 1, 7, 4, 8, 7, 10, 4, 13, 5, 16, 4, 18, 7, 20, 5, 24, 2));
         float d = deck(), on = ramp(0.25f, 0.6f, night);

@@ -32,6 +32,9 @@ final class CatArt {
     private static final int base = 0xFF09080B, light = 0xFF141317, RIM = 0xFF302D36;
     private static final float EDGE = 0.55f, HEAD = 0.86f;
     private final int iris;
+    /** Luce che arriva dal sole o dalla luna: colore del bordo e lato (-1 sinistra, 1 destra). */
+    int edge = RIM;
+    float side = 1f;
     private final Paint f = new Paint(Paint.ANTI_ALIAS_FLAG), s = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
     /** Quanto è buio, da 0 a 1 (pupille larghe). */
@@ -80,12 +83,21 @@ final class CatArt {
         Path p = new Path();
         p.moveTo(x1, y1);
         p.quadTo(cx, cy, x2, y2);
-        if (col == base) c.drawPath(p, line(RIM, w + EDGE));
+        if (col == base) lit(c, p, w);
         c.drawPath(p, line(col, w));
     }
 
+    /** Contorno: sottile ovunque, più largo e chiaro dalla parte della luce. */
+    private void lit(Canvas c, Path p, float w) {
+        c.save();
+        c.translate(side * 0.42f, -0.30f);
+        c.drawPath(p, line(edge, w + EDGE * 0.8f));
+        c.restore();
+        c.drawPath(p, line(RIM, w + EDGE));
+    }
+
     private void body(Canvas c, Path p) {
-        c.drawPath(p, line(RIM, EDGE));
+        lit(c, p, 0);
         c.drawPath(p, fill(base));
     }
 
@@ -94,7 +106,7 @@ final class CatArt {
         Path p = new Path();
         p.moveTo(x, y);
         p.cubicTo(ax, ay, bx, by, ex, ey);
-        c.drawPath(p, line(RIM, w + EDGE));
+        lit(c, p, w);
         c.drawPath(p, line(base, w));
     }
 

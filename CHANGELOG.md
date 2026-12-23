@@ -2,6 +2,17 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.36
+**Sfondi più curati, con una guida di stile**
+- Nuova guida `STILE.md`: colori, forme e luci ricavati da immagini scelte a mano. D'ora in poi vale per tutti gli sfondi.
+- **Tre sfondi fissi nuovi**, dipinti: Ultima luce, Radura, Temporale.
+- **Rifatti da zero**: Colline, Onde pastello, Carta, Nastri, Mare (ora come una xilografia). "Cerchi" diventa **Ritagli**.
+- Forme morbide, Biscotto, Archi, Petali, Trifogli e Ciottoli: le tinte scure virano al blu invece di essere lo stesso colore più scuro.
+
+**Gatto alla finestra**
+- Un filo di luce sul gatto dalla parte del sole o della luna.
+- Se il meteo è attivo e fuori piove o nevica, piove o nevica anche dietro il vetro: il cielo si copre e i contadini restano a casa.
+
 ## 1.0.35
 **Gatto alla finestra, ridisegnato**
 - Stile nuovo, in linea con gli altri sfondi: silhouette piatte, pochi colori spenti e grana leggera, come in "Foglie".
