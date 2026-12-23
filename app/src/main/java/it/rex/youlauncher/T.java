@@ -19,6 +19,10 @@ final class T {
     static {
         String[] a = {
             // ---------- You Launcher: Material You ----------
+            "Gatto in campagna", "Cat in the country",
+            "Gatto in città", "Cat in the city",
+            "Qui la giornata scorre veloce: sulla home segue l'ora vera", "Here the day runs fast: on the home it follows the real time",
+            "Scegli \"You: gatto alla finestra\" dall'elenco", "Pick \"You: cat at the window\" from the list",
             "Vette nella nebbia", "Misty peaks",
             "Luci della città", "City lights",
             "Curve di livello", "Contour lines",

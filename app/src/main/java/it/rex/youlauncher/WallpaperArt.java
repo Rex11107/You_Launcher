@@ -283,7 +283,24 @@ final class WallpaperArt {
         c.clipRect(0, 0, w, hz);
         c.drawPath(sun, down(y - rad, y + rad, 0xFFFFE27A, 0xFFFF8A5C, 0xFFFF3D8B));
         c.restore();
-        c.drawPath(ground(profile(r, 160, 1.6f, 5, 0.55f), w, Math.round(hz), hz - h * 0.022f, h * 0.022f), fill(0xFF1A0B33));
+        // due catene ai lati del sole: alte ai bordi, basse al centro, con un filo di luce sulla cresta
+        for (int l = 0; l < 2; l++) {
+            float[] prof = profile(r, 160, 1.5f + l, 6, 0.62f);
+            for (int i = 0; i <= 160; i++) {
+                float side = Math.abs(i / 160f - 0.5f) * 2f;
+                prof[i] = (0.20f + 0.95f * side * side) * (0.75f + 0.55f * prof[i]);
+            }
+            Path ridge = ground(prof, w, Math.round(hz), hz, h * (0.118f - 0.040f * l));
+            c.drawPath(ridge, down(hz - h * 0.11f, hz, l == 0 ? 0xFF4A1A5E : 0xFF2A0F45, l == 0 ? 0xFF2C1048 : 0xFF140826));
+            Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
+            edge.setStyle(Paint.Style.STROKE);
+            edge.setStrokeWidth(Math.max(1f, m * 0.0030f));
+            edge.setColor(Theme.alpha(l == 0 ? 0xFFFF6FB0 : 0xFFFF5CC8, l == 0 ? 0.55f : 0.85f));
+            c.save();
+            c.clipRect(0, 0, w, hz);
+            c.drawPath(ridge, edge);
+            c.restore();
+        }
         c.drawRect(0, hz, w, h, down(hz, h, 0xFF2B0F48, 0xFF0C0620));
         Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
         line.setStrokeWidth(Math.max(1f, m * 0.0032f));

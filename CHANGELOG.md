@@ -2,6 +2,20 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.34
+**Due nuovi sfondi animati: un gatto alla finestra**
+- **Gatto in campagna**: casa colonica, colline, pecore al pascolo, contadini al lavoro nei campi, trattore nel pomeriggio, lucciole di notte.
+- **Gatto in città**: palazzi, traffico che segue gli orari, passanti. Le finestre si accendono sempre di più fino a mezzanotte, poi ne restano poche.
+- Sole, luna (con la fase vera) e colori del cielo seguono l'ora, con alba e tramonto del meteo quando ci sono. In casa la sera si accende una lampada.
+- Il gatto cambia attività: dorme, si sveglia, si stira, si pulisce, guarda fuori, mangia, sonnecchia, gioca, guarda il tramonto e la luna. Toccando lo sfondo riceve una carezza.
+- I colori automatici del launcher cambiano con il cielo: notte, alba, giorno e tramonto.
+
+**Ritocchi**
+- Aurora: le tende si piegano e scorrono in curve, i raggi non sono più paralleli.
+- Pianeta: bordo liscio, rotazione visibile, una tempesta e una piccola luna in orbita.
+- Vette nella nebbia: la nebbia scorre in modo visibile e ogni tanto passa uno stormo.
+- Sole rétro: montagne più alte, con la cresta illuminata.
+
 ## 1.0.33
 **Sfondi animati: sette nuovi (ora undici)**
 - Vette nella nebbia, Luci della città, Curve di livello, Mare e luna, Pianeta, Seta, Nevicata.

@@ -173,6 +173,20 @@
             </intent-filter>
         </activity>
 
+        <!-- Gatto alla finestra, in campagna o in città: segue l'ora vera -->
+        <service
+            android:name=".CatWallpaper"
+            android:exported="true"
+            android:label="@string/live_cat_label"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/live_wallpaper_cat" />
+        </service>
+
         <!-- Sfondi animati realistici, disegnati dalla scheda grafica (buco nero, aurora, nebulosa, gradiente) -->
         <service
             android:name=".ShaderWallpaper"

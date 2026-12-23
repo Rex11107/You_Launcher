@@ -16,7 +16,7 @@ You Launcher nasce da [Dot Launcher](https://github.com/Rex11107/dot-launcher): 
 - **Ricerca universale**: app, anche quelle nascoste se lo scegli, e scorciatoie. Poi impostazioni del telefono, contatti ed eventi. Calcolatrice e convertitore di unità. Sveglie e timer nell'app Orologio ("sveglia 7:30", "timer 10 min"). Motori web rispettosi della privacy (DuckDuckGo predefinito).
 - **Pagina a sinistra**: chat con un'IA (Claude, ChatGPT, Gemini, OpenRouter o un servizio compatibile), notizie da feed RSS, calendario, attività e note.
 - **Impostazioni** come quelle di Android: categorie con ricerca, interruttori e pulsanti di Material 3, trascinamento laterale per tornare indietro.
-- **Sfondi**: tinte unite, sfondi generati, undici sfondi animati disegnati dalla scheda grafica (buco nero, aurora, nebulosa, gradiente, vette, città, curve di livello, mare, pianeta, seta, neve) e le tue foto, da sistemare sullo schermo.
+- **Sfondi**: tinte unite, sfondi generati, due finestre con un gatto che seguono l'ora vera (campagna e città), undici sfondi animati disegnati dalla scheda grafica (buco nero, aurora, nebulosa, gradiente, vette, città, curve di livello, mare, pianeta, seta, neve) e le tue foto, da sistemare sullo schermo.
 - **Gesti configurabili**, pallini di notifica personalizzabili e anteprima delle notifiche.
 - **Benessere digitale**: tempo di utilizzo, limiti giornalieri, pausa prima di aprire, modalità focus.
 - **Privacy**: app nascoste e app bloccate con impronta, volto o PIN. Le chiavi API restano solo sul telefono, cifrate con una chiave del Keystore di Android, ed escluse dai backup. Nessun server, nessuna statistica.

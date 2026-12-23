@@ -55,6 +55,7 @@ public class ShaderWallpaper extends WallpaperService {
             android.app.WallpaperInfo i = android.app.WallpaperManager.getInstance(c).getWallpaperInfo();
             if (i == null || !c.getPackageName().equals(i.getPackageName())) return 0;
             SharedPreferences p = c.getSharedPreferences("dot", MODE_PRIVATE);
+            if (CatWallpaper.class.getName().equals(i.getServiceName())) return CatWallpaper.seed(CatWallpaper.scene(p));
             return seed(p, Math.max(0, Math.min(FILES.length - 1, p.getInt(PREF, 0))));
         } catch (Throwable e) {
             return 0;
@@ -63,9 +64,9 @@ public class ShaderWallpaper extends WallpaperService {
     static final String[] NAMES = {"Buco nero realistico", "Aurora", "Nebulosa", "Gradiente fluido",
             "Vette nella nebbia", "Luci della città", "Curve di livello", "Mare e luna", "Pianeta", "Seta", "Nevicata"};
     /** Risoluzione di lavoro rispetto allo schermo, per scena (le scene sono morbide: non si nota). */
-    private static final float[] SCALE = {0.42f, 0.40f, 0.33f, 0.25f, 0.42f, 0.33f, 0.72f, 0.45f, 0.45f, 0.30f, 0.50f};
+    private static final float[] SCALE = {0.42f, 0.40f, 0.33f, 0.25f, 0.55f, 0.33f, 0.72f, 0.45f, 0.80f, 0.30f, 0.50f};
     /** Fotogrammi al secondo che si cercano, per scena: il buco nero gira, le altre si muovono piano. */
-    private static final int[] FPS = {25, 20, 15, 15, 12, 15, 12, 20, 12, 15, 25};
+    private static final int[] FPS = {25, 20, 15, 15, 15, 15, 12, 20, 20, 15, 25};
 
     /**
      * Ogni quanti aggiornamenti dello schermo si disegna un fotogramma. Si va a tempo con lo schermo

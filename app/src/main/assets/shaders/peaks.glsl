@@ -18,9 +18,20 @@ void mainImage(out vec4 fragColor, vec2 fragCoord) {
         vec3 rock = mix(vec3(0.50, 0.31, 0.40), vec3(0.025, 0.035, 0.085), pow(k, 0.65));
         // la foschia ristagna nelle valli: dipende dalla quota, non dalla forma della cresta
         float valley = smoothstep(0.50 - k * 0.38, 0.36 - k * 0.38, uv.y);
-        float mist = fbm3(vec2(x * 3.4 + uTime * (0.012 + 0.012 * k) + k * 5.0, uv.y * 15.0 + k * 3.0));
+        float mist = fbm3(vec2(x * 3.4 + uTime * (0.030 + 0.035 * k) + k * 5.0, uv.y * 15.0 + k * 3.0 + 0.5 * sin(x * 4.0 + uTime * 0.05)));
         rock = mix(rock, mix(haze, vec3(0.40, 0.34, 0.50), k), valley * (0.25 + 0.75 * mist) * (0.92 - 0.60 * k));
         col = mix(col, rock, smoothstep(-0.0015, 0.0015, under));
+    }
+    // uno stormo che attraversa il cielo ogni tanto, battendo le ali
+    float fly = mod(uTime * 0.016, 1.6) - 0.5;
+    for (int i = 0; i < 5; i++) {
+        float n = float(i);
+        vec2 b = vec2(x - fly - 0.030 * abs(n - 2.0) * -1.0 - 0.012 * n, uv.y - 0.665 - 0.012 * n - 0.006 * sin(uTime * 0.4 + n));
+        float wing = abs(b.x) / 0.0085;
+        if (wing > 1.0) continue;
+        float flap = 0.0045 * sin(uTime * 5.0 + n * 1.7);
+        float line = abs(b.y - flap * wing + 0.004 * wing * wing);
+        col = mix(col, vec3(0.12, 0.08, 0.16), smoothstep(0.0016, 0.0005, line) * 0.75);
     }
     fragColor = vec4(col + (hash(fragCoord) - 0.5) / 200.0, 1.0);
 }
