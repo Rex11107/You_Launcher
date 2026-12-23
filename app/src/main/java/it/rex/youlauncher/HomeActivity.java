@@ -6733,6 +6733,82 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 });
     }
 
+    /** Tempo di utilizzo di oggi: ogni app con la sua barra, in proporzione alla più usata. Tocco = limiti e pause. */
+    private void usageSheet(List<Usage.App> l) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(px(4), 0, px(4), px(8));
+        final Dialog[] dlg = new Dialog[1];
+        long max = 1;
+        for (Usage.App u : l) max = Math.max(max, u.ms);
+        int shown = 0;
+        for (Usage.App u : l) {
+            AppEntry a = entryForPkg(u.pkg);
+            if (a == null) continue;
+            int lim = Usage.limit(prefs, u.pkg);
+            boolean over = lim > 0 && u.ms >= lim * 60000L;
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(px(10), px(10), px(10), px(10));
+            ImageView iv = new ImageView(this);
+            iv.setImageBitmap(iconFor(a.key, px(40)));
+            row.addView(iv, new LinearLayout.LayoutParams(px(40), px(40)));
+            LinearLayout tx = new LinearLayout(this);
+            tx.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout top = new LinearLayout(this);
+            top.setOrientation(LinearLayout.HORIZONTAL);
+            top.addView(usageText(a.label, 16, th.onTile), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            top.addView(usageText(Usage.fmt(u.ms), 14, over ? th.accentText : th.sub));
+            tx.addView(top);
+            // barra: parte piena e parte vuota in proporzione, dentro un binario arrotondato
+            LinearLayout track = new LinearLayout(this);
+            GradientDrawable tb = new GradientDrawable();
+            tb.setCornerRadius(px(3));
+            tb.setColor(Theme.alpha(th.accent, 0.18f));
+            track.setBackground(tb);
+            View fill = new View(this);
+            GradientDrawable fb = new GradientDrawable();
+            fb.setCornerRadius(px(3));
+            fb.setColor(shown == 0 ? th.accent : Theme.alpha(th.accent, 0.65f));
+            fill.setBackground(fb);
+            float part = Math.max(0.02f, u.ms / (float) max);
+            track.addView(fill, new LinearLayout.LayoutParams(0, px(6), part));
+            track.addView(new View(this), new LinearLayout.LayoutParams(0, px(6), 1f - part));
+            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(6));
+            bl.topMargin = px(5);
+            bl.bottomMargin = px(4);
+            tx.addView(track, bl);
+            tx.addView(usageText(u.opens + T.n(u.opens, " apertura", " aperture")
+                    + (lim > 0 ? T.t(" · limite ") + Usage.fmt(lim * 60000L) : ""), 12, th.sub));
+            LinearLayout.LayoutParams xl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            xl.leftMargin = px(14);
+            row.addView(tx, xl);
+            row.setOnClickListener(v -> {
+                if (dlg[0] != null) dlg[0].dismiss();
+                appWellbeing(a);
+            });
+            box.addView(row);
+            shown++;
+        }
+        if (shown == 0) {
+            toast(T.t("Oggi non hai ancora usato nessuna app"));
+            return;
+        }
+        dlg[0] = Sheet.custom(this, th, T.t("Oggi · ") + Usage.fmt(Usage.total), box);
+    }
+
+    private TextView usageText(String s, int sp, int color) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTypeface(th.bodyFace);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextColor(color);
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        return t;
+    }
+
     private void showUsage() {
         if (!Usage.granted(this)) {
             askUsageAccess();
@@ -6743,25 +6819,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             ui.post(() -> {
                 if (destroyed) return;
                 refreshTiles("usage");
-                List<Usage.App> l = Usage.today;
-                List<AppEntry> entries = new ArrayList<>();
-                List<String> labels = new ArrayList<>();
-                List<Bitmap> icons = new ArrayList<>();
-                for (Usage.App u : l) {
-                    AppEntry a = entryForPkg(u.pkg);
-                    if (a == null) continue;
-                    entries.add(a);
-                    int lim = Usage.limit(prefs, u.pkg);
-                    labels.add(a.label + "\n" + Usage.fmt(u.ms) + " · " + u.opens + T.n(u.opens, " apertura", " aperture")
-                            + (lim > 0 ? T.t(" · limite ") + Usage.fmt(lim * 60000L) : ""));
-                    icons.add(iconFor(a.key, px(36)));
-                }
-                if (entries.isEmpty()) {
-                    toast(T.t("Oggi non hai ancora usato nessuna app"));
-                    return;
-                }
-                Sheet.list(this, th, T.t("Oggi · ") + Usage.fmt(Usage.total), labels.toArray(new String[0]),
-                        icons.toArray(new Bitmap[0]), -1, w -> appWellbeing(entries.get(w)), null);
+                usageSheet(Usage.today);
             });
         });
     }
@@ -9240,10 +9298,10 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     private void settingsHome(SettingsScreen st) {
         st.section(T.t("Home"));
-        st.row(SectionIcons.HOME, T.t("Home come un Pixel"), T.t("Una pagina con At a Glance in alto, il resto libero per le app"),
-                () -> Sheet.confirm(this, th, T.t("Home come un Pixel"),
+        st.row(SectionIcons.HOME, T.t("Home essenziale"), T.t("Una pagina con In breve in alto, il resto libero per le app"),
+                () -> Sheet.confirm(this, th, T.t("Home essenziale"),
                         T.t("I widget e le app della home vengono tolti (le app restano nel cassetto e il dock non cambia). "
-                                + "Rimane una pagina con At a Glance in alto."),
+                                + "Rimane una pagina con In breve in alto."),
                         T.t("Ripristina"), () -> {
                             prefs.edit().putString("layout", Item.listToJson(defaultLayout())).putInt("pages", 1).apply();
                             RestartActivity.restart(this);
@@ -9372,8 +9430,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 });
         final String ds = drawerStyle();
         final String[] dsV = {"pixel", "pages", "library", "sections"};
-        final String[] dsL = {T.t("Come un Pixel"), T.t("A pagine"), T.t("Libreria"), T.t("A sezioni")};
-        final String[] dsD = {T.t("Come un Pixel: tutte le app in ordine alfabetico"),
+        final String[] dsL = {T.t("Alfabetico"), T.t("A pagine"), T.t("Libreria"), T.t("A sezioni")};
+        final String[] dsD = {T.t("Alfabetico: tutte le app in un elenco solo"),
                 T.t("A pagine: in ordine alfabetico, scorrendo di lato"),
                 T.t("Libreria: ogni sezione è un riquadro con quattro app"),
                 T.t("A sezioni: app divise per tipo, con la barra in basso")};
@@ -9550,7 +9608,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         st.row(SectionIcons.CODE, T.t("Codice sorgente"), "github.com/Rex11107/You_Launcher · GPL-3.0",
                 () -> safeStart(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Rex11107/You_Launcher"))));
         st.note(T.t("Caratteri con licenza SIL Open Font License, simboli Material Symbols (Apache 2.0). Meteo: Open-Meteo. ")
-                + T.t("Il launcher non ha server: nessun dato viene raccolto."));
+                + T.t("Il launcher non ha server: nessun dato viene raccolto.") + "\n\n"
+                + T.t("Progetto indipendente, non collegato a Google né ad altre aziende. Nomi e marchi citati sono dei rispettivi proprietari."));
     }
 
     /** Cosa parte verso l'IA, a quale indirizzo e cosa non parte mai. Solo da leggere. */

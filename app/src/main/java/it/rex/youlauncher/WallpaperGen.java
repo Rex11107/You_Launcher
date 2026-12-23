@@ -269,12 +269,17 @@ final class WallpaperGen {
         verticalGradient(c, w, h, p[0], p[1]);
         float m = Math.min(w, h);
         Paint star = fill(Theme.alpha(p[3], 0.8f));
-        for (int i = 0; i < 40; i++) {
-            c.drawCircle(w * r.nextFloat(), h * r.nextFloat() * 0.7f, m * rnd(r, 0.003f, 0.008f), star);
-        }
         float mx = w * 0.7f, my = h * 0.25f, mr = m * 0.13f;
-        c.drawCircle(mx, my, mr, fill(0xFFF3ECD8));
-        c.drawCircle(mx + mr * 0.45f, my - mr * 0.2f, mr * 0.9f, fill(Theme.blend(p[0], p[1], 0.3f)));
+        for (int i = 0; i < 40; i++) {
+            float x = w * r.nextFloat(), y = h * r.nextFloat() * 0.7f, sr = m * rnd(r, 0.003f, 0.008f);
+            if (Math.hypot(x - mx, y - my) > mr * 1.6f) c.drawCircle(x, y, sr, star); // niente stelle davanti alla luna
+        }
+        // la falce è ritagliata davvero: nessun cerchio di copertura che si intravede sul gradiente
+        Path moon = new Path(), cut = new Path();
+        moon.addCircle(mx, my, mr, Path.Direction.CW);
+        cut.addCircle(mx + mr * 0.45f, my - mr * 0.2f, mr * 0.9f, Path.Direction.CW);
+        moon.op(cut, Path.Op.DIFFERENCE);
+        c.drawPath(moon, fill(0xFFF3ECD8));
         Path hill = new Path();
         hill.moveTo(0, h);
         hill.lineTo(0, h * 0.82f);

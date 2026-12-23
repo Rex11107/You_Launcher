@@ -525,7 +525,6 @@ final class Sheet {
         return s;
     }
 
-    /** Pannello con contenuto libero (anteprime dei widget, ecc.), scorrevole. */
     /** Pannello con una parte fissa in alto (es. la ricerca) e il contenuto che scorre sotto. */
     static Dialog customWithHeader(Activity a, Theme th, String title, View header, View content) {
         float dp = a.getResources().getDisplayMetrics().density;
@@ -541,15 +540,22 @@ final class Sheet {
         return d;
     }
 
+    /** Pannello con contenuto libero, scorrevole: alto quanto serve, al massimo il 72% dello schermo. */
     static Dialog custom(Activity a, Theme th, String title, View content) {
         float dp = a.getResources().getDisplayMetrics().density;
         Dialog d = base(a);
         LinearLayout box = panel(a, th, title);
-        ScrollView sv = new ScrollView(a);
+        final int max = (int) (a.getResources().getDisplayMetrics().heightPixels * 0.72f);
+        ScrollView sv = new ScrollView(a) {
+            @Override
+            protected void onMeasure(int w, int h) {
+                int room = MeasureSpec.getMode(h) == MeasureSpec.UNSPECIFIED ? max : Math.min(max, MeasureSpec.getSize(h));
+                super.onMeasure(w, MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST));
+            }
+        };
         sv.setVerticalScrollBarEnabled(false);
         sv.addView(content);
-        int screenH = a.getResources().getDisplayMetrics().heightPixels;
-        box.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (screenH * 0.72f)));
+        box.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         show(d, box, dp);
         return d;
     }

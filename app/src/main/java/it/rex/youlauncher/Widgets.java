@@ -91,7 +91,7 @@ final class Widgets {
             case "battery_vertical": return T.t("Batteria verticale");
             case "event_vertical": return T.t("Prossimo evento verticale");
             case "date_poster": return T.t("Data manifesto");
-            case "smartspace": return "At a Glance";
+            case "smartspace": return T.t("In breve");
             case "stack": return T.t("Pila di widget");
             case "app": return "App";
             case "folder": return T.t("Cartella");

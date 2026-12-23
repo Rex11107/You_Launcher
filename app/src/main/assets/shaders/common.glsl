@@ -4,10 +4,11 @@ uniform float uTime;    // secondi (riparte da zero ogni ora: niente perdita di 
 uniform float uShift;   // parallasse tra le pagine della home, da -1 a 1
 uniform vec3 uAccent;   // colore d'accento del launcher
 
+// numero casuale tra 0 e 1 per ogni cella: tre frazioni irrazionali della posizione, mescolate tra loro
 float hash(vec2 p) {
-    p = fract(p * vec2(123.34, 456.21));
-    p += dot(p, p + 45.32);
-    return fract(p.x * p.y);
+    vec3 q = fract(vec3(p.x * 0.31830989, p.y * 0.36787944, (p.x - p.y) * 0.27182818));
+    float s = q.x * q.y * 71.7 + q.y * q.z * 53.3 + q.z * q.x * 97.1 + q.x + q.z;
+    return fract(s * (q.y + 1.37) * 13.9);
 }
 
 float noise(vec2 p) {
@@ -21,7 +22,7 @@ float fbm(vec2 p) {
     float v = 0.0, a = 0.5;
     for (int i = 0; i < 5; i++) {
         v += a * noise(p);
-        p = p * 2.03 + vec2(1.7, 9.2);
+        p = p * 2.07 + vec2(6.4, 2.9);
         a *= 0.5;
     }
     return v;
@@ -30,9 +31,9 @@ float fbm(vec2 p) {
 // versione più leggera (3 ottave) per le deformazioni morbide, dove i dettagli fini non si vedono
 float fbm3(vec2 p) {
     float v = 0.5 * noise(p);
-    p = p * 2.03 + vec2(1.7, 9.2);
+    p = p * 2.07 + vec2(6.4, 2.9);
     v += 0.25 * noise(p);
-    p = p * 2.03 + vec2(1.7, 9.2);
+    p = p * 2.07 + vec2(6.4, 2.9);
     return v + 0.125 * noise(p) + 0.0625;
 }
 

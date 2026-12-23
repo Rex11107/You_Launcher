@@ -168,7 +168,7 @@ final class Looks {
 
     static JSONObject[] ready() {
         return new JSONObject[]{
-                make("p_pixel", "Pixel", 0),
+                make("p_pixel", T.t("Di base"), 0),
                 make("p_glass", T.t("Vetro notturno"), 4, "mode", "dark", "material", "glass", "drawerBgL", 60, "panelBgL", 60,
                         "dockBg", true, "dockAlpha", 40, "indicator", 1),
                 make("p_paper", T.t("Editoriale"), 3, "font", "@elegant", "panelCard", 2, "panelRadius", 12, "indicator", 2,

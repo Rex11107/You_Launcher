@@ -2,6 +2,18 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.31
+**Licenze e marchi**
+- Controllati caratteri, simboli, immagini, sfondi, codice e testi: tutto è originale di questo progetto o ha una licenza libera indicata nell'app e nel README.
+- Gli sfondi animati usano ora un generatore di rumore scritto da zero; anteprime rifatte. La nebulosa ha nubi nuove.
+- Il widget "At a Glance" si chiama **In breve**, "Home come un Pixel" è **Home essenziale** e il tema "Pixel" è **Di base**. Aspetto e funzioni non cambiano.
+- Nota in Informazioni e nel README: progetto indipendente, marchi dei rispettivi proprietari.
+
+**Aspetto**
+- Tempo di utilizzo: ogni app ha la sua barra, in proporzione alla più usata.
+- I pannelli con poco contenuto (selettore colore, tempo di utilizzo, temi) sono alti quanto serve.
+- Sfondo "Notte": luna e stelle più pulite.
+
 ## 1.0.30
 **Schermate riviste una per una, in tema chiaro e scuro**
 - Selettore dei colori: le barre di tinta, intensità e luminosità si vedono su tutti gli schermi (su quelli ad alta densità sparivano).

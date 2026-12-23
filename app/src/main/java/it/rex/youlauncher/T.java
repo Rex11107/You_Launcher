@@ -19,6 +19,9 @@ final class T {
     static {
         String[] a = {
             // ---------- You Launcher: Material You ----------
+            "In breve", "In brief",
+            "Di base", "Default",
+            "Progetto indipendente, non collegato a Google né ad altre aziende. Nomi e marchi citati sono dei rispettivi proprietari.", "Independent project, not affiliated with Google or any other company. Names and trademarks belong to their respective owners.",
             "Tieni premuto uno spazio vuoto della home → Widget. Puoi cercarli per nome o per parola.", "Hold an empty spot on the home → Widgets. You can search them by name or word.",
             "Nello stesso pannello, scegli Delle app in alto.", "In the same panel, pick From apps at the top.",
             "Tieni premuto il widget → Personalizza: stile, fondo, colore, carattere, forma e misura del contenuto.", "Hold the widget → Customize: style, background, color, font, shape and content size.",
@@ -332,13 +335,12 @@ final class T {
             "Impostazioni della home", "Home settings",
             "Altro", "More",
             "Stile del cassetto", "App drawer style",
-            "Come un Pixel: tutte le app in ordine alfabetico", "Like a Pixel: all apps in alphabetical order",
+            "Alfabetico: tutte le app in un elenco solo", "Alphabetical: all apps in a single list",
             "A sezioni: app divise per tipo, con la barra in basso", "Sections: apps grouped by type, with the bar at the bottom",
-            "Come un Pixel", "Like a Pixel",
             "A sezioni", "Sections",
-            "Home come un Pixel", "Pixel-style home",
-            "Una pagina con At a Glance in alto, il resto libero per le app", "One page with At a Glance on top, the rest free for apps",
-            "I widget e le app della home vengono tolti (le app restano nel cassetto e il dock non cambia). Rimane una pagina con At a Glance in alto.", "Home screen widgets and apps are removed (apps stay in the drawer and the dock doesn't change). One page with At a Glance on top remains.",
+            "Home essenziale", "Minimal home",
+            "Una pagina con In breve in alto, il resto libero per le app", "One page with In brief on top, the rest free for apps",
+            "I widget e le app della home vengono tolti (le app restano nel cassetto e il dock non cambia). Rimane una pagina con In breve in alto.", "Home screen widgets and apps are removed (apps stay in the drawer and the dock doesn't change). One page with In brief on top remains.",
             "Ripristina", "Reset",
             "Barra di ricerca", "Search bar",
             "In basso, su tutte le pagine", "At the bottom, on every page",
