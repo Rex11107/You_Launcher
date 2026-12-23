@@ -19,6 +19,21 @@ final class T {
     static {
         String[] a = {
             // ---------- You Launcher: Material You ----------
+            "Vette nella nebbia", "Misty peaks",
+            "Luci della città", "City lights",
+            "Curve di livello", "Contour lines",
+            "Mare e luna", "Sea and moon",
+            "Pianeta", "Planet",
+            "Seta", "Silk",
+            "Nevicata", "Snowfall",
+            "Vette", "Peaks",
+            "Città di notte", "City at night",
+            "Sole rétro", "Retro sun",
+            "Dune", "Dunes",
+            "Vetro soffiato", "Blown glass",
+            "Bosco", "Forest",
+            "Archi di luce", "Light arcs",
+            "Foglie", "Leaves",
             "In breve", "In brief",
             "Di base", "Default",
             "Progetto indipendente, non collegato a Google né ad altre aziende. Nomi e marchi citati sono dei rispettivi proprietari.", "Independent project, not affiliated with Google or any other company. Names and trademarks belong to their respective owners.",

@@ -23,22 +23,30 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Sfondi animati realistici (buco nero, aurora, nebulosa, gradiente fluido), disegnati dalla scheda grafica
+ * Sfondi animati (spazio, paesaggi, città, astratti), disegnati dalla scheda grafica
  * con piccoli programmi (shader) in assets/shaders. Per la batteria: si ferma quando non è visibile,
  * da 15 a 25 fotogrammi al secondo secondo la scena, lavora a risoluzione ridotta e si mette in pausa mentre
  * si tocca o si scorre la home (vedi LiveQuiet), così le animazioni del launcher restano fluide.
  */
 public class ShaderWallpaper extends WallpaperService {
     static final String PREF = "glStyle";
-    static final String[] FILES = {"blackhole", "aurora", "nebula", "fluid"};
+    static final String[] FILES = {"blackhole", "aurora", "nebula", "fluid", "peaks", "city", "contour", "sea", "planet", "silk", "snow"};
     /** Colori che ogni scena dichiara ad Android (principale, secondario, terzo): da qui nasce la palette Material You. */
     private static final int[][] COLORS = {{0xFFD9803A, 0xFF7A4522, 0xFFF2D3A0}, {0xFF2BB57C, 0xFF6A4FB0, 0xFF14525A},
-            {0xFF9A45AE, 0xFF2F6E95, 0xFF5A1F66}, {0xFF735CD9, 0xFF3F6FB5, 0xFFA04FA8}};
+            {0xFF9A45AE, 0xFF2F6E95, 0xFF5A1F66}, {0xFF735CD9, 0xFF3F6FB5, 0xFFA04FA8},
+            {0xFFE08466, 0xFF6A4F86, 0xFF1B2347}, {0xFFE0904A, 0xFFB8483F, 0xFF3C93A8}, {0xFF4FA9DC, 0xFF24506B, 0xFF9CD0EC},
+            {0xFF4E86B8, 0xFFE8D9B0, 0xFF14304A}, {0xFF7C86D8, 0xFFC08A94, 0xFF2A3566}, {0xFFB84E6C, 0xFF5E2434, 0xFFE79AB0},
+            {0xFF6FA0D8, 0xFF2C4468, 0xFFC4DAF2}};
 
-    /** Colore principale di una scena. Il gradiente fluido segue il colore scelto nelle impostazioni, se c'è. */
+    /** Scene disegnate con il colore scelto nelle impostazioni, se c'è: gradiente fluido, curve di livello e seta. */
+    private static boolean tinted(int scene) {
+        return scene == 3 || scene == 6 || scene == 9;
+    }
+
+    /** Colore principale di una scena (vedi tinted). */
     static int seed(SharedPreferences p, int scene) {
         int own = p.getInt("accentC", 0);
-        return scene == 3 && own != 0 ? 0xFF000000 | own : COLORS[scene][0];
+        return tinted(scene) && own != 0 ? 0xFF000000 | own : COLORS[scene][0];
     }
 
     /** Colore della scena attiva, se lo sfondo della home è uno di questi; 0 altrimenti. */
@@ -52,11 +60,12 @@ public class ShaderWallpaper extends WallpaperService {
             return 0;
         }
     }
-    static final String[] NAMES = {"Buco nero realistico", "Aurora", "Nebulosa", "Gradiente fluido"};
+    static final String[] NAMES = {"Buco nero realistico", "Aurora", "Nebulosa", "Gradiente fluido",
+            "Vette nella nebbia", "Luci della città", "Curve di livello", "Mare e luna", "Pianeta", "Seta", "Nevicata"};
     /** Risoluzione di lavoro rispetto allo schermo, per scena (le scene sono morbide: non si nota). */
-    private static final float[] SCALE = {0.42f, 0.36f, 0.33f, 0.25f};
+    private static final float[] SCALE = {0.42f, 0.40f, 0.33f, 0.25f, 0.42f, 0.33f, 0.72f, 0.45f, 0.45f, 0.30f, 0.50f};
     /** Fotogrammi al secondo che si cercano, per scena: il buco nero gira, le altre si muovono piano. */
-    private static final int[] FPS = {25, 20, 15, 15};
+    private static final int[] FPS = {25, 20, 15, 15, 12, 15, 12, 20, 12, 15, 25};
 
     /**
      * Ogni quanti aggiornamenti dello schermo si disegna un fotogramma. Si va a tempo con lo schermo
@@ -216,7 +225,7 @@ public class ShaderWallpaper extends WallpaperService {
                 int old = scene;
                 readPrefs();
                 if (old != scene) applySize(getSurfaceHolder());
-                if ((old != scene || scene == 3) && android.os.Build.VERSION.SDK_INT >= 27) notifyColorsChanged();
+                if ((old != scene || tinted(scene)) && android.os.Build.VERSION.SDK_INT >= 27) notifyColorsChanged();
             }
         }
 

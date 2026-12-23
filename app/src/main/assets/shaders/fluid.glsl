@@ -9,6 +9,7 @@ void mainImage(out vec4 fragColor, vec2 fragCoord) {
     vec2 p = (fragCoord - 0.5 * uRes) / uRes.y;
     p.x += uShift * 0.08;
     float t = uTime * 0.07;
+    p += 0.05 * vec2(sin(p.y * 5.0 + t * 1.3), cos(p.x * 4.0 - t));       // bordi delle macchie meno rotondi
     vec3 base = max(uAccent, vec3(0.05));
     vec3 c1 = base, c2 = hue(base, 0.9), c3 = hue(base, -0.8), c4 = base * 0.25;
     vec2 b1 = vec2(0.25 * sin(t * 1.1), 0.3 * cos(t * 0.8) + 0.15);

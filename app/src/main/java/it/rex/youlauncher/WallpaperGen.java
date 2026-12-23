@@ -23,7 +23,10 @@ final class WallpaperGen {
             T.t("Forme morbide"), T.t("Colline"), T.t("Onde pastello"), T.t("Gradiente"),
             T.t("Biscotto"), T.t("Ciottoli"), T.t("Archi"), T.t("Petali"),
             T.t("Tramonto"), T.t("Notte"), T.t("Carta"), T.t("Cerchi"),
-            T.t("Nastri"), T.t("Mare"), T.t("Trifogli"), T.t("Aurora")
+            T.t("Nastri"), T.t("Mare"), T.t("Trifogli"), T.t("Aurora"),
+            T.t("Vette"), T.t("Curve di livello"), T.t("Pianeta"), T.t("Città di notte"),
+            T.t("Sole rétro"), T.t("Dune"), T.t("Vetro soffiato"), T.t("Bosco"),
+            T.t("Archi di luce"), T.t("Foglie")
     };
 
     /** Palette di quattro toni, dal più chiaro al più scuro (l'ultima è notturna: fondo scuro). */
@@ -38,28 +41,33 @@ final class WallpaperGen {
             {0xFF1C1B2B, 0xFF2F2D4A, 0xFF6A63A8, 0xFFE8DEF8}, // notte
     };
 
+    /** Palette dello sfondo: spesso la sua, a volte un'altra, così ogni nuova variante può cambiare anche colore. */
+    private static int[] tones(Random r, int own) {
+        return PAL[r.nextInt(5) < 3 ? own : r.nextInt(PAL.length - 1)];
+    }
+
     static Bitmap make(int style, int w, int h, long seed) {
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         Random r = new Random(seed);
-        int[] p = PAL[style % (PAL.length - 1)]; // la palette notturna solo dove serve
         switch (style) {
-            case 0: shapes(c, w, h, r, p); break;
-            case 1: hills(c, w, h, r, PAL[1]); break;
-            case 2: waves(c, w, h, r, PAL[5]); break;
+            case 0: shapes(c, w, h, r, tones(r, 0)); break;
+            case 1: hills(c, w, h, r, tones(r, 1)); break;
+            case 2: waves(c, w, h, r, tones(r, 5)); break;
             case 3: gradient(c, w, h, r, PAL[3], PAL[5]); break;
-            case 4: cookie(c, w, h, r, PAL[2]); break;
+            case 4: cookie(c, w, h, r, tones(r, 2)); break;
             case 5: pebbles(c, w, h, r, PAL[4]); break;
-            case 6: arches(c, w, h, r, PAL[6]); break;
-            case 7: petals(c, w, h, r, PAL[0]); break;
+            case 6: arches(c, w, h, r, tones(r, 6)); break;
+            case 7: petals(c, w, h, r, tones(r, 0)); break;
             case 8: sunset(c, w, h, r, PAL[2]); break;
             case 9: night(c, w, h, r, PAL[7]); break;
-            case 10: paper(c, w, h, r, PAL[3]); break;
-            case 11: circles(c, w, h, r, PAL[6]); break;
-            case 12: ribbons(c, w, h, r, PAL[0]); break;
-            case 13: sea(c, w, h, r, PAL[3]); break;
-            case 14: clovers(c, w, h, r, PAL[1]); break;
-            default: aurora(c, w, h, r, PAL[7]); break;
+            case 10: paper(c, w, h, r, tones(r, 3)); break;
+            case 11: circles(c, w, h, r, tones(r, 6)); break;
+            case 12: ribbons(c, w, h, r, tones(r, 0)); break;
+            case 13: sea(c, w, h, r, tones(r, 3)); break;
+            case 14: clovers(c, w, h, r, tones(r, 1)); break;
+            case 15: aurora(c, w, h, r, PAL[7]); break;
+            default: WallpaperArt.draw(style, c, w, h, r); break;
         }
         return b;
     }
@@ -180,17 +188,20 @@ final class WallpaperGen {
         }
     }
 
-    /** Gradiente sfumato con tre o quattro macchie di colore morbide. */
+    /** Gradiente a più colori: macchie larghe e morbide, disposte sui bordi, con una grana finissima. */
     private static void gradient(Canvas c, int w, int h, Random r, int[] p, int[] q) {
-        c.drawColor(p[0]);
-        int[] cols = {p[1], q[1], p[2], q[2]};
-        float m = Math.max(w, h);
+        c.drawColor(Theme.blend(p[1], q[1], 0.5f));
+        int[] cols = {p[2], q[1], 0xFFFFD9B0, q[2], p[1]};
+        float m = Math.max(w, h), turn = r.nextFloat() * 6.28f;
         for (int i = 0; i < cols.length; i++) {
-            float x = w * rnd(r, 0f, 1f), y = h * rnd(r, 0f, 1f), rad = m * rnd(r, 0.4f, 0.7f);
+            double a = turn + i * Math.PI * 2 / cols.length + rnd(r, -0.3f, 0.3f);
+            float x = w * (0.5f + 0.55f * (float) Math.cos(a)), y = h * (0.5f + 0.5f * (float) Math.sin(a)), rad = m * rnd(r, 0.42f, 0.62f);
             Paint g = new Paint(Paint.ANTI_ALIAS_FLAG);
-            g.setShader(new RadialGradient(x, y, rad, new int[]{cols[i], Theme.alpha(cols[i], 0f)}, null, Shader.TileMode.CLAMP));
-            c.drawCircle(x, y, rad, g);
+            g.setShader(new RadialGradient(x, y, rad, new int[]{cols[i], Theme.alpha(cols[i], 0.55f), Theme.alpha(cols[i], 0f)},
+                    new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
+            c.drawRect(0, 0, w, h, g);
         }
+        WallpaperArt.grain(c, w, h, 0.05f);
     }
 
     /** Un solo grande biscotto a 9 lobi, spostato verso un angolo, con un cerchio. */
@@ -203,20 +214,37 @@ final class WallpaperGen {
         c.drawCircle(w * 0.24f, h * 0.78f, m * 0.16f, fill(p[3]));
     }
 
-    /** Ciottoli arrotondati sparsi, con ombra morbida. */
+    /** Sassi levigati in equilibrio uno sull'altro, come in un giardino zen, sulla sabbia rastrellata. */
     private static void pebbles(Canvas c, int w, int h, Random r, int[] p) {
-        c.drawColor(p[0]);
-        float m = Math.min(w, h);
+        verticalGradient(c, w, h, Theme.blend(p[0], 0xFFFFFFFF, 0.35f), p[0]);
+        float m = Math.min(w, h), cx = w * rnd(r, 0.4f, 0.6f), y = h * 0.80f;
+        // solchi nella sabbia, attorno alla base
+        Paint rake = new Paint(Paint.ANTI_ALIAS_FLAG);
+        rake.setStyle(Paint.Style.STROKE);
+        rake.setStrokeWidth(m * 0.006f);
         for (int i = 0; i < 9; i++) {
-            float x = w * rnd(r, 0.05f, 0.95f), y = h * rnd(r, 0.05f, 0.95f);
-            float rad = m * rnd(r, 0.1f, 0.24f);
-            Path path = lobed(x, y, rad, 3 + r.nextInt(3), rnd(r, 0.04f, 0.12f), r.nextFloat() * 6f);
-            Matrix sq = new Matrix();
-            sq.setScale(1f, rnd(r, 0.7f, 0.95f), x, y);
-            path.transform(sq);
-            shadow(c, path, rad * 3f, p[3]);
-            c.drawPath(path, fill(p[1 + r.nextInt(3)]));
+            float rx = m * (0.46f + i * 0.085f), ry = rx * 0.30f;
+            rake.setColor(Theme.alpha(p[2], 0.42f * (1f - i / 10f)));
+            c.drawOval(new RectF(cx - rx, y - ry, cx + rx, y + ry), rake);
         }
+        float sw = m * 0.33f;
+        for (int i = 0; i < 5; i++) {
+            float sh = sw * rnd(r, 0.42f, 0.55f), sx = cx + m * rnd(r, -0.03f, 0.03f), top = y - sh * 1.72f;
+            Path st = new Path();
+            st.addOval(new RectF(sx - sw, top, sx + sw, y + sh * 0.12f), Path.Direction.CW);
+            Matrix t = new Matrix();
+            t.setRotate(rnd(r, -4f, 4f), sx, (top + y) / 2f);
+            st.transform(t);
+            shadow(c, st, m * 0.8f, p[3]);
+            int col = Theme.blend(p[2], p[3], ((i * 2) % 5) / 5f + 0.1f);
+            Paint f = fill(col);
+            f.setShader(new RadialGradient(sx - sw * 0.35f, top + sh * 0.35f, sw * 1.7f,
+                    new int[]{Theme.blend(col, 0xFFFFFFFF, 0.38f), col, Theme.blend(col, 0xFF000000, 0.28f)}, null, Shader.TileMode.CLAMP));
+            c.drawPath(st, f);
+            y = top + sh * 0.20f;
+            sw *= rnd(r, 0.70f, 0.82f);
+        }
+        WallpaperArt.grain(c, w, h, 0.05f);
     }
 
     /** Archi concentrici che salgono dal basso. */
@@ -246,22 +274,30 @@ final class WallpaperGen {
             double a = Math.toRadians(deg);
             float x = cx + (float) Math.cos(a) * m * 0.24f, y = cy + (float) Math.sin(a) * m * 0.24f;
             Path pt = pill(x, y, m * 0.42f, m * 0.18f, deg);
-            shadow(c, pt, m, p[3]);
-            c.drawPath(pt, fill(i % 2 == 0 ? p[2] : p[1]));
+            c.drawPath(pt, fill(Theme.alpha(i % 2 == 0 ? p[2] : p[3], 0.62f)));
         }
         c.drawCircle(cx, cy, m * 0.12f, fill(p[3]));
     }
 
-    /** Sole basso sull'orizzonte, con bande di colore. */
+    /** Sole basso sul mare: cielo sfumato, alone caldo e riflesso spezzato sull'acqua. */
     private static void sunset(Canvas c, int w, int h, Random r, int[] p) {
-        verticalGradient(c, w, h, 0xFFFFE9C7, p[1]);
-        float m = Math.min(w, h);
-        c.drawCircle(w * rnd(r, 0.4f, 0.6f), h * 0.58f, m * 0.26f, fill(0xFFFFF1D8));
-        float y = h * 0.62f;
-        for (int i = 0; i < 4; i++) {
-            Paint band = fill(Theme.blend(p[2], p[3], i / 3f));
-            c.drawRect(0, y + i * h * 0.1f, w, h, band);
+        float m = Math.min(w, h), hz = h * 0.62f, sx = w * rnd(r, 0.35f, 0.65f), sy = hz - m * 0.10f, sr = m * 0.20f;
+        Paint sky = new Paint();
+        sky.setShader(new LinearGradient(0, 0, 0, hz, new int[]{0xFF6E5B8E, 0xFFD9828A, 0xFFFFC08A, 0xFFFFE3B8}, new float[]{0f, 0.45f, 0.8f, 1f}, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, hz, sky);
+        Paint halo = new Paint();
+        halo.setShader(new RadialGradient(sx, sy, m * 0.75f, new int[]{0xB3FFF3D6, 0x00FFF3D6}, null, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, hz, halo);
+        c.drawCircle(sx, sy, sr, fill(0xFFFFF4DC));
+        Paint water = new Paint();
+        water.setShader(new LinearGradient(0, hz, 0, h, new int[]{0xFFE79A80, 0xFF9A5F78, 0xFF3F3559}, null, Shader.TileMode.CLAMP));
+        c.drawRect(0, hz, w, h, water);
+        for (int i = 0; i < 34; i++) {
+            float k = i / 33f, y = hz + (h - hz) * (0.015f + 0.80f * k * k), half = sr * (0.95f - 0.25f * k) * rnd(r, 0.35f, 1.1f);
+            float x = sx + sr * rnd(r, -0.35f, 0.35f) * (0.4f + k), t = m * (0.004f + 0.012f * k);
+            c.drawRoundRect(new RectF(x - half, y - t, x + half, y + t), t, t, fill(Theme.alpha(0xFFFFE9C4, 0.62f * (1f - k * 0.85f))));
         }
+        WallpaperArt.grain(c, w, h, 0.04f);
     }
 
     /** Notte: fondo scuro, luna a falce e piccole stelle tonde. */
@@ -358,8 +394,9 @@ final class WallpaperGen {
     private static void clovers(Canvas c, int w, int h, Random r, int[] p) {
         c.drawColor(p[0]);
         float m = Math.min(w, h);
-        for (int i = 0; i < 5; i++) {
-            float x = w * rnd(r, 0.1f, 0.9f), y = h * rnd(r, 0.1f, 0.9f), rad = m * rnd(r, 0.14f, 0.3f);
+        for (int i = 0; i < 6; i++) {
+            // uno per fascia, alternando i lati: niente mucchi e niente vuoti
+            float x = w * (i % 2 == 0 ? rnd(r, 0.12f, 0.42f) : rnd(r, 0.58f, 0.88f)), y = h * (0.10f + 0.16f * i + rnd(r, -0.02f, 0.02f)), rad = m * rnd(r, 0.15f, 0.25f);
             Path path = lobed(x, y, rad, 4, 0.2f, r.nextFloat() * 2f);
             shadow(c, path, rad * 3f, p[3]);
             c.drawPath(path, fill(p[1 + (i % 3)]));

@@ -2,6 +2,19 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.33
+**Sfondi animati: sette nuovi (ora undici)**
+- Vette nella nebbia, Luci della città, Curve di livello, Mare e luna, Pianeta, Seta, Nevicata.
+- Curve di livello, Seta e Gradiente seguono il colore scelto nelle impostazioni, se c'è.
+- Aurora: ora si riflette su un lago. Gradiente: macchie meno rotonde.
+
+**Sfondi fissi: dieci nuovi (ora ventisei)**
+- Vette, Curve di livello, Pianeta, Città di notte, Sole rétro, Dune, Vetro soffiato, Bosco, Archi di luce (nero pieno per AMOLED), Foglie.
+- Rifatti Ciottoli, Tramonto, Gradiente, Petali e Trifogli.
+- Tenendo premuto per una nuova variante possono cambiare anche i colori, non solo le forme.
+
+Tutti disegnati dal codice di questo progetto: nessuna immagine di altri.
+
 ## 1.0.32
 - **I colori seguono gli sfondi animati.** Buco nero, aurora, nebulosa e gradiente dichiarano i loro colori ad Android: prima restavano quelli dello sfondo precedente. Se il telefono non li adotta, la palette la calcola il launcher.
 - La home si ricolora da sola quando cambia lo sfondo, anche se lo cambi da un'altra app.

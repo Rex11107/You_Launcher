@@ -72,8 +72,9 @@ public class WallpaperActivity extends Activity {
         int pad = Math.round(16 * dp), gap = Math.round(12 * dp);
         cardW = (sw - pad * 2 - gap) / 2;
         cardH = Math.round(cardW * 1.9f);
-        pw = cardW;
-        ph = cardH;
+        // anteprime a due terzi: con tanti sfondi la memoria conta, e a questa misura non si nota
+        pw = Math.round(cardW * 0.66f);
+        ph = Math.round(cardH * 0.66f);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
