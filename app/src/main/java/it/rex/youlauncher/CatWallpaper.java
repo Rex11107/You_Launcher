@@ -255,7 +255,7 @@ public class CatWallpaper extends WallpaperService {
             super(c);
             art = new CatScene(scene);
             art.stepMin = 3f;
-            art.fade = 0.7f;
+            art.cat.hurry = 0.6f;
         }
 
         @Override

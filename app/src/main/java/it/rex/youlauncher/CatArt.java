@@ -1,13 +1,16 @@
 package it.rex.youlauncher;
 
 import android.graphics.Canvas;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 
 /**
- * Il gatto degli sfondi "Finestra": tutto in vettoriale, in unità in cui la larghezza dello schermo vale 100.
- * L'origine è il punto del davanzale su cui sta il gatto; y negativa = verso l'alto.
+ * Il gatto nero degli sfondi alla finestra. Non è un insieme di figure pronte ma un solo corpo snodato: ogni posa è un
+ * elenco di punti (schiena, petto, zampe, coda, testa) nello stesso ordine, quindi per cambiare posa il gatto si muove
+ * davvero. Sopra la posa si sommano i gesti: respiro, orecchie, coda, sguardi, con pause e scatti irregolari.
+ * Unità: larghezza schermo = 100; origine sul davanzale; y negativa = verso l'alto; guarda a sinistra.
  */
 final class CatArt {
     static final int SLEEP = 0, WAKE = 1, STRETCH = 2, GROOM = 3, WATCH = 4, EAT = 5, NAP = 6, PLAY = 7, REST = 8;
@@ -28,17 +31,108 @@ final class CatArt {
         return SLEEP;
     }
 
-    /** Gatto nero: il contorno appena più chiaro stacca zampe, testa e coda dal corpo e dallo sfondo scuro. */
-    private static final int base = 0xFF09080B, light = 0xFF141317, RIM = 0xFF302D36;
-    private static final float EDGE = 0.55f, HEAD = 0.86f;
+    // ---------- pose: stessi punti, nello stesso ordine ----------
+
+    // inizio di ogni gruppo nell'elenco
+    private static final int HEAD = 32, NEAR = 37, FAR = 43, HIND = 49, HIND2 = 55, TAIL = 61, HAUNCH = 71, N = 77;
+    /*
+     * corpo: 16 punti in senso orario dalla nuca; testa: x, y, gradi, quanto è di fronte, quanto è di spalle;
+     * zampe: spalla, gomito, piede (vicina e lontana, davanti e dietro); coda: 5 punti; coscia: arco.
+     */
+    private static final float[] SIT = {
+            -3.4f, -26.6f, 0.9f, -23.0f, 4.6f, -16.6f, 8.2f, -9.6f, 9.8f, -4.4f, 9.0f, -0.5f, 6f, 0f, -1.5f, 0f,
+            -3.4f, -1.4f, -3.6f, -5.4f, -4.4f, -8.6f, -6.0f, -9.6f, -7.6f, -12.4f, -8.7f, -17.4f, -8.3f, -22.2f, -7.4f, -25.4f,
+            -7.6f, -28.8f, 0, 0, 0,
+            -5.6f, -15.5f, -4.9f, -8.6f, -6.2f, -0.5f, -7f, -15.5f, -6.6f, -8.8f, -8.4f, -0.4f,
+            5f, -5f, 2f, -2f, -3.4f, -0.5f, 5f, -5f, 1f, -2f, -4.4f, -0.5f,
+            8.6f, -1.4f, 13.4f, -0.2f, 15.6f, -0.9f, 18.6f, -1.6f, 20.4f, -4.0f,
+            -2.6f, -7.6f, 2.6f, -11.4f, 6.2f, -5.4f};
+    private static final float[] BACK = {
+            3.4f, -25.2f, 5.7f, -21.6f, 7.1f, -15.6f, 9.2f, -8.8f, 9.9f, -4.0f, 8.4f, -0.4f, 4.5f, 0f, -4.2f, 0f,
+            -8.2f, -0.4f, -9.8f, -4.2f, -9.1f, -9.0f, -8.0f, -12.8f, -6.9f, -16.4f, -5.8f, -21.2f, -4.4f, -24.2f, -3.4f, -25.4f,
+            -0.2f, -28.8f, 0, 0, 1,
+            0f, -14f, 0f, -9f, 0f, -3f, 0f, -14f, 0f, -9f, 0f, -3f,
+            4f, -5f, 4f, -3f, 6.4f, -0.6f, -4f, -5f, -4f, -3f, -6.4f, -0.6f,
+            2.6f, -1.4f, 6.2f, 1.6f, 7.2f, 6.4f, 5.2f, 11.4f, 1.6f, 14.4f,
+            5.4f, -9.6f, 8.0f, -6.6f, 7.0f, -2.2f};
+    private static final float[] CURL = {
+            -8.2f, -8.4f, -4.2f, -11.0f, 3.2f, -12.4f, 10.2f, -10.6f, 14.4f, -6.0f, 13.8f, -1.6f, 10f, 0f, -1.5f, 0f,
+            -5f, 0f, -7f, -0.4f, -9f, -0.2f, -11f, 0f, -12.6f, -0.6f, -12.8f, -2.6f, -12f, -5.4f, -10.6f, -7.4f,
+            -11.8f, -4.6f, -16, 0.18f, 0,
+            -6f, -4f, -7f, -1.8f, -13.4f, -0.5f, -6f, -4f, -7f, -1.8f, -11.4f, -0.5f,
+            8f, -5f, 3f, -2.4f, -2.4f, -0.7f, 8f, -5f, 3f, -2.4f, -1f, -0.7f,
+            13.2f, -2.4f, 11.6f, 0.4f, 4.6f, 0.8f, -3.0f, 0.5f, -9.0f, -0.2f,
+            1.6f, -3.4f, 5.2f, -10.2f, 11.6f, -5.6f};
+    private static final float[] LOAF = {
+            -7.2f, -15.2f, -3.6f, -13.6f, 3.4f, -12.9f, 9.8f, -11.0f, 13.6f, -6.2f, 13.2f, -1.4f, 10.4f, 0f, 0.8f, 0f,
+            -1.6f, -0.6f, -2.8f, -2.4f, -5.4f, -2.2f, -8.4f, -2.0f, -10.8f, -3.6f, -12.2f, -7.6f, -12.0f, -12.0f, -11.0f, -14.6f,
+            -11.4f, -18.0f, 0, 0, 0,
+            -8.4f, -7f, -6f, -2.2f, -15f, -0.6f, -9f, -7f, -7f, -2.4f, -16.8f, -0.5f,
+            8f, -5f, 5f, -2.4f, -0.6f, -0.6f, 8f, -5f, 4f, -2f, 0.6f, -0.6f,
+            12.6f, -1.8f, 16.2f, -0.4f, 13f, 0.5f, 7.6f, 0.5f, 3f, 0f,
+            1.4f, -4.0f, 5.4f, -11.0f, 11.0f, -5.2f};
+    private static final float[] DOZE = {
+            -8.4f, -9.4f, -4.4f, -11.8f, 3f, -12.4f, 9.8f, -10.8f, 13.8f, -6.2f, 13.4f, -1.4f, 10.4f, 0f, 0.8f, 0f,
+            -1.6f, -0.6f, -2.8f, -2.2f, -5.4f, -1.4f, -8.4f, -1.0f, -11.2f, -1.4f, -12.8f, -3.6f, -12.6f, -6.4f, -11.0f, -8.4f,
+            -14.2f, -5.4f, 4, 0, 0,
+            -8.4f, -5.6f, -7f, -1.8f, -17.4f, -0.6f, -9f, -5.6f, -8f, -2f, -19.4f, -0.5f,
+            8f, -5f, 5f, -2.4f, -0.6f, -0.6f, 8f, -5f, 4f, -2f, 0.6f, -0.6f,
+            13f, -1.6f, 17.6f, 0f, 19.4f, 3.0f, 18.8f, 7.2f, 20.4f, 10.4f,
+            1.4f, -4.0f, 5.4f, -10.6f, 11.0f, -5.2f};
+    private static final float[] STAND = {
+            -9.8f, -20.4f, -6.2f, -19.2f, 1f, -17.8f, 7f, -18.4f, 11.6f, -16.8f, 13.2f, -13.6f, 12.4f, -10.2f, 9f, -8.6f,
+            5.6f, -10.2f, 1.4f, -9.6f, -2.4f, -8.8f, -6f, -8.4f, -9.4f, -9.6f, -11.6f, -13.2f, -12.2f, -17f, -11.4f, -19.6f,
+            -14.8f, -21.8f, 4, 0, 0,
+            -8f, -12.4f, -6.8f, -6.4f, -7.8f, -0.5f, -9f, -12.4f, -9.8f, -6.4f, -10.8f, -0.5f,
+            9.6f, -12.4f, 12.8f, -5.6f, 10.8f, -0.5f, 8.6f, -12.4f, 9.2f, -5.8f, 6.6f, -0.5f,
+            12.8f, -15.4f, 17.2f, -17.4f, 19.6f, -22f, 19.0f, -27f, 21.0f, -30.4f,
+            6.0f, -10.6f, 7.4f, -16.0f, 12.0f, -14.4f};
+    private static final float[] BOW = {
+            -12.4f, -9.2f, -8.4f, -9.0f, -0.6f, -10.6f, 6.4f, -17.0f, 11.6f, -19.4f, 14.2f, -16.6f, 13.6f, -11.8f, 9.8f, -9.4f,
+            6.2f, -10.6f, 2.6f, -7.6f, -2f, -4.8f, -6.4f, -3.4f, -10.4f, -3.0f, -13.2f, -4.0f, -14.4f, -6.2f, -13.8f, -8.4f,
+            -17.0f, -8.8f, 10, 0, 0,
+            -9.4f, -5.6f, -12.4f, -2.2f, -22.4f, -0.5f, -10f, -5.6f, -13.6f, -2.4f, -24.8f, -0.5f,
+            10.4f, -13f, 13.6f, -6f, 11.4f, -0.5f, 9.4f, -13f, 10.4f, -6.2f, 7.6f, -0.5f,
+            13.4f, -17.6f, 17.4f, -20.6f, 18.0f, -26.0f, 15.4f, -30.4f, 16.6f, -34.4f,
+            6.8f, -11.6f, 8.4f, -17.2f, 12.8f, -15.6f};
+    private static final float[] FEED = {
+            -9.0f, -11.2f, -5.0f, -13.6f, 2.2f, -14.6f, 8.8f, -12.2f, 12.6f, -7.0f, 12.2f, -1.4f, 9.6f, 0f, -0.6f, 0f,
+            -2.4f, -1.2f, -2.6f, -4.4f, -5f, -4.2f, -7.4f, -4.4f, -9.8f, -5.0f, -11.8f, -6.4f, -12.2f, -8.6f, -11.0f, -10.6f,
+            -14.8f, -8.0f, -34, 0, 0,
+            -7f, -8f, -5f, -4f, -8.2f, -0.5f, -8f, -8f, -6.6f, -4.2f, -10.4f, -0.5f,
+            6f, -5f, 3f, -2.4f, -2.6f, -0.6f, 6f, -5f, 2f, -2f, -1f, -0.6f,
+            12f, -1.6f, 16.4f, -0.2f, 20f, -0.6f, 23.2f, 0.2f, 26.4f, -1.0f,
+            -0.6f, -5.4f, 4.0f, -12.0f, 9.6f, -5.6f};
+    private static final float[] CROUCH = {
+            -8.8f, -14.6f, -4.8f, -14.4f, 2.2f, -14.4f, 8.8f, -13.0f, 12.8f, -7.6f, 12.4f, -1.6f, 9.8f, 0f, -0.4f, 0f,
+            -2.2f, -1.2f, -2.6f, -4.4f, -5f, -4.6f, -7.6f, -4.8f, -10.4f, -6.2f, -12.4f, -9.0f, -12.6f, -12.0f, -11.4f, -14.2f,
+            -14.4f, -15.4f, -12, 0, 0,
+            -8f, -9f, -7f, -4.4f, -10.6f, -0.5f, -8.6f, -8.6f, -6.4f, -4.2f, -9.0f, -0.5f,
+            6f, -5f, 3f, -2.4f, -2.6f, -0.6f, 6f, -5f, 2f, -2f, -1f, -0.6f,
+            12.2f, -2f, 16.6f, -1f, 20.2f, -2.4f, 23.2f, -5.6f, 24.0f, -9.6f,
+            -0.6f, -5.4f, 4.0f, -12.4f, 9.8f, -6.0f};
+
+    /** Testa: 14 punti dalla base dell'orecchio sinistro; di profilo, di fronte, di spalle. */
+    private static final float[] SIDE = {-2.3f, -3.7f, -1.7f, -6.6f, 0.0f, -4.6f, 0.3f, -4.6f, 2.9f, -7.0f, 4.5f, -2.9f, 5.0f, -0.1f, 4.0f, 3.1f, 0.7f, 4.2f, -3.0f, 3.7f, -4.9f, 2.6f, -5.5f, 1.1f, -4.5f, -0.6f, -3.5f, -2.4f};
+    private static final float[] FRONT = {-4.7f, -1.9f, -4.5f, -6.8f, -1.3f, -4.3f, 1.3f, -4.3f, 4.5f, -6.8f, 4.7f, -1.9f, 5.3f, 0.6f, 4.4f, 2.8f, 2.0f, 4.1f, 0f, 4.4f, -2.0f, 4.1f, -4.4f, 2.8f, -5.3f, 0.6f, -5.1f, -0.7f};
+    private static final float[] NAPE = {-4.6f, -1.8f, -4.6f, -6.5f, -1.4f, -4.4f, 1.4f, -4.4f, 4.6f, -6.5f, 4.6f, -1.8f, 5.0f, 0.6f, 4.3f, 3.1f, 2.1f, 4.4f, 0f, 4.7f, -2.1f, 4.4f, -4.3f, 3.1f, -5.0f, 0.6f, -4.9f, -0.7f};
+
+    // ---------- stato ----------
+
+    private static final int INK = 0xFF0B0A0E, FOLD = 0xFF25232B;
     private final int iris;
-    /** Luce che arriva dal sole o dalla luna: colore del bordo e lato (-1 sinistra, 1 destra). */
-    int edge = RIM;
-    float side = 1f;
     private final Paint f = new Paint(Paint.ANTI_ALIAS_FLAG), s = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
+    private final float[] k = new float[N], from = new float[N], skull = new float[28];
+    private float[] key;
+    private float start = -100f, pace = 1f;
     /** Quanto è buio, da 0 a 1 (pupille larghe). */
     float night;
+    /** Luce che arriva dal sole o dalla luna: colore del bordo e lato (-1 sinistra, 1 destra). */
+    int edge = FOLD;
+    float side = 1f;
+    /** Accelera i passaggi tra le pose (anteprima). */
+    float hurry = 1f;
 
     CatArt(int iris) {
         this.iris = iris;
@@ -47,369 +141,509 @@ final class CatArt {
         s.setStrokeJoin(Paint.Join.ROUND);
     }
 
-    // ---------- strumenti ----------
+    // ---------- tempo: pause e scatti, mai onde regolari ----------
 
-    private Paint fill(int c) {
-        f.setColor(c);
+    private static float ease(float x) {
+        x = Math.max(0f, Math.min(1f, x));
+        return x * x * (3f - 2f * x);
+    }
+
+    /** Numero fisso ma imprevedibile tra 0 e 1. */
+    private static float hash(int n) {
+        n = (n << 13) ^ n;
+        return ((n * (n * n * 15731 + 789221) + 1376312589) & 0x7FFFFFFF) / 2147483648f;
+    }
+
+    /** Un gesto breve ogni tanto: vale da 0 a 1 mentre accade (dura len secondi), 0 per il resto. */
+    private static float gesture(float t, float every, float len, int seed) {
+        int n = (int) (t / every);
+        float at = hash(n * 7 + seed) * (every - len), x = (t - n * every - at) / len;
+        return x <= 0f || x >= 1f ? 0f : x;
+    }
+
+    /** Sguardo che resta fermo, poi si sposta di scatto con una punta di rimbalzo: valori tra -1 e 1. */
+    private static float glance(float t, float hold, int seed) {
+        int n = (int) (t / hold);
+        float a = hash(n * 3 + seed) * 2f - 1f, b = hash(n * 3 + 3 + seed) * 2f - 1f, x = (t - n * hold - hold * 0.8f) / 0.38f;
+        float over = x > 0f && x < 1.6f ? 0.10f * (float) Math.sin(Math.min(1.6f, x) * Math.PI) * (x > 0.8f ? 1f : 0f) : 0f;
+        return a + (b - a) * (ease(x) - over);
+    }
+
+    /** Respiro: si riempie in fretta, si svuota piano, poi una pausa. */
+    private static float breath(float t, float period) {
+        float x = t % period / period;
+        return x < 0.36f ? ease(x / 0.36f) : x < 0.86f ? 1f - ease((x - 0.36f) / 0.5f) : 0f;
+    }
+
+    private static float bump(float x) {
+        return x <= 0f || x >= 1f ? 0f : (float) Math.sin(Math.PI * x);
+    }
+
+    // ---------- regia ----------
+
+    /** gx: dove sta la luce (-1 sinistra, 1 destra); poke: 1 appena toccato, poi scende a 0. */
+    void draw(Canvas c, int pose, float t, float hour, float gx, float poke) {
+        float[] want = SIT;
+        float open = 1f, yawn = 0f, face = 0f, period = 3.4f, tailLife = 1f;
+        float cyc;
+        switch (pose) {
+            case SLEEP:
+                want = CURL;
+                open = 0f;
+                period = 4.6f;
+                tailLife = 0.12f;
+                break;
+            case WAKE: {
+                // all'inizio dorme quasi sempre, poi alza la testa sempre più a lungo
+                float awake = Math.max(0.15f, Math.min(0.95f, (hour - 5f) / 1.7f));
+                cyc = t % 34f / 34f;
+                boolean up = cyc > 1f - awake;
+                want = up ? LOAF : CURL;
+                yawn = up ? bump((t % 34f - 34f * (1f - awake) - 2.4f) / 2.4f) : 0f;
+                open = up ? 0.35f + 0.5f * awake * ease(glance(t, 5f, 3) + 0.6f) : 0f;
+                tailLife = 0.3f;
+                period = 4.2f;
+                break;
+            }
+            case STRETCH:
+                cyc = t % 30f;
+                want = cyc < 3f ? STAND : cyc < 9.5f ? BOW : cyc < 13f ? STAND : SIT;
+                yawn = bump((cyc - 5f) / 3f);
+                open = want == BOW ? 0.15f : 1f;
+                break;
+            case GROOM: want = SIT; break;
+            case EAT:
+                cyc = t % 42f;
+                want = cyc < 31f ? FEED : SIT;
+                open = want == FEED ? 0.3f : 1f;
+                tailLife = 0.45f;
+                break;
+            case NAP:
+                want = DOZE;
+                open = gesture(t, 17f, 3.2f, 5) > 0 ? 0.4f : 0f;
+                period = 4.4f;
+                tailLife = 0.4f;
+                break;
+            case PLAY: want = CROUCH; tailLife = 1.7f; break;
+            case REST:
+                want = LOAF;
+                face = ease(glance(t, 9f, 11) * 3f);
+                open = 0.72f + 0.28f * glance(t, 6f, 2);
+                tailLife = 0.6f;
+                break;
+            default:
+                want = BACK;
+                // ogni tanto si volta a controllare chi c'è nella stanza
+                face = window(gesture(t, 38f, 6f, 9));
+                break;
+        }
+        shape(want, t);
+        if (poke > 0) {                                                     // toccato: si gira verso di te e chiude piano gli occhi
+            float e = ease(Math.min(1f, (1f - poke) * 6f)) * ease(poke * 5f);
+            face = Math.max(face, pose == SLEEP || pose == NAP || pose == EAT ? 0.18f * e : e);
+            open = Math.max(open, e * 0.9f) * (1f - 0.92f * bump((1f - poke - 0.42f) / 0.26f));
+        }
+        if (gesture(t, 5.2f, 0.17f, 21) > 0) open = 0f;                      // battito
+        float air = breath(t, period);
+        for (int i = 1; i <= 4; i++) k[i * 2 + 1] -= air * (i == 2 || i == 3 ? 0.42f : 0.2f);
+        k[HEAD + 1] -= air * 0.14f;
+
+        float look = glance(t, 4.7f, 31);
+        if (pose == WATCH) {
+            // la testa segue la luce, con piccoli scatti dietro a uccelli e auto
+            float turn = Math.max(-1f, Math.min(1f, gx * 0.75f + 0.34f * look)) * (1f - face);
+            k[HEAD] += turn * 1.1f;
+            k[HEAD + 2] += turn * 7f;
+            k[HEAD + 4] = (1f - face) * (1f - 0.34f * Math.max(0f, -turn));
+        } else if (pose == REST || pose == WAKE || pose == STRETCH || pose == EAT && key == SIT) {
+            k[HEAD + 2] += look * 6f * open;
+            k[HEAD] += look * 0.3f;
+        }
+        k[HEAD + 3] = Math.max(k[HEAD + 3], face);
+        k[HEAD + 4] = Math.min(k[HEAD + 4], 1f - face);
+
+        float lick = 0f, ball = 0f;
+        if (pose == GROOM) lick = groom(t);
+        if (pose == EAT) feed(t);
+        if (pose == PLAY) ball = play(t);
+        if (yawn > 0) k[HEAD + 2] += 20f * yawn;
+        tail(t, tailLife);
+
+        shadow(c);
+        if (pose == EAT) bowl(c);
+        if (pose == PLAY) yarn(c, ball);
+        paint(c, t, open * (1f - yawn), yawn, lick);
+        if (pose == EAT && key == FEED) rim(c);
+    }
+
+    /** Entrata e uscita morbide per un gesto lungo. */
+    private static float window(float x) {
+        return x <= 0f ? 0f : ease(x * 8f) * ease((1f - x) * 8f);
+    }
+
+    /** Passaggio alla posa voluta: parte dai punti di adesso, con un po' di slancio e zampe leggermente in ritardo. */
+    private void shape(float[] want, float t) {
+        if (key == null || t < start) {
+            key = want;
+            start = t - 100f;
+        }
+        if (want != key) {
+            blend(t);
+            System.arraycopy(k, 0, from, 0, N);
+            // più i punti sono lontani, più tempo serve
+            float far = Math.abs(want[1] - from[1]) + Math.abs(want[HEAD] - from[HEAD]);
+            pace = (0.7f + Math.min(1f, far / 24f)) * hurry;
+            key = want;
+            start = t;
+        }
+        blend(t);
+    }
+
+    private void blend(float t) {
+        float x = (t - start) / pace;
+        if (x >= 1.4f) {
+            System.arraycopy(key, 0, k, 0, N);
+            return;
+        }
+        float head = ease(x * 1.25f), body = ease(x), legs = ease((x - 0.10f) * 1.1f), end = ease((x - 0.25f) * 0.95f);
+        for (int i = 0; i < N; i++) {
+            float w = i < HEAD || i == TAIL || i == TAIL + 1 ? body : i < NEAR ? head : i < TAIL ? legs : i < TAIL + 4 ? (body + end) / 2f : i < HAUNCH ? end : body;
+            k[i] = from[i] + (key[i] - from[i]) * w;
+        }
+        // a metà strada la schiena si alza appena: il peso passa sulle zampe
+        float lift = 1.1f * bump(x);
+        for (int i = 1; i <= 3; i++) k[i * 2 + 1] -= lift;
+    }
+
+    /** Si lecca la zampa a raffiche, se la passa due volte dietro l'orecchio, poi si ferma a guardare. */
+    private float groom(float t) {
+        float c = t % 16f;
+        float raise = ease(c / 0.8f) * ease((12.4f - c) / 0.8f), wipe = 0f, lick = 0f;
+        if (c > 7.2f && c < 11.6f) {
+            float w = (c - 7.2f) % 2.2f / 2.2f;
+            wipe = w < 0.35f ? ease(w / 0.35f) : 1f - ease((w - 0.35f) / 0.65f);
+        }
+        boolean licking = c > 0.9f && c < 3.6f || c > 4.3f && c < 6.9f;
+        if (licking) lick = bump(c * 2.7f % 1f);
+        // gomito fuori, piede davanti al muso; durante la passata sale dietro l'orecchio e scende sulla guancia
+        put(NEAR + 2, -10.6f + 1.2f * wipe, -13.6f - 3.4f * wipe, raise);
+        put(NEAR + 4, -13.6f + 7.6f * wipe, -21.4f - 0.5f * lick - 13.2f * wipe, raise);
+        float down = raise * (1f - wipe);
+        k[HEAD] += -1.2f * down + 0.2f * wipe;
+        k[HEAD + 1] += 2.0f * down - 0.55f * lick + 1.6f * wipe;
+        k[HEAD + 2] += -26f * down + 5f * lick - 20f * wipe;
+        return licking ? lick : 0f;
+    }
+
+    private void feed(float t) {
+        if (key != FEED) return;
+        // mastica a gruppi, con brevi fermate
+        float on = t % 5.4f < 4.2f ? 1f : 0f, bite = on * bump(t * 2.3f % 1f);
+        k[HEAD + 1] += 0.75f * bite;
+        k[HEAD] -= 0.3f * bite;
+        k[HEAD + 2] += -5f * bite + (on == 0 ? 7f : 0f);
+    }
+
+    /** Agguato: fermo a fissare, sculetta, colpo secco, poi richiama il gomitolo. Restituisce dove sta il gomitolo. */
+    private float play(float t) {
+        float c = t % 11f, ball = 0f, hit = 0f, pull = 0f;
+        if (c > 2.2f && c < 3.8f) {                                          // sculetta prima dello scatto
+            float w = (float) Math.sin((c - 2.2f) * 17f) * 0.5f * bump((c - 2.2f) / 1.6f);
+            for (int i = 3; i <= 6; i++) k[i * 2] += w;
+            k[HEAD + 1] += 1.3f * ease((c - 2.2f) / 0.6f);
+        }
+        if (c >= 3.8f && c < 5f) hit = c < 3.95f ? (c - 3.8f) / 0.15f : 1f - ease((c - 4.15f) / 0.6f);
+        if (c >= 3.9f) ball = -9f * (1f - (float) Math.exp(-(c - 3.9f) * 2.6f));
+        if (c >= 7f) {
+            pull = ease((c - 7f) / 0.7f) * ease((10.4f - c) / 0.6f);
+            ball += 9f * ease((c - 7.8f) / 1.8f);
+        }
+        float px = -21.6f + ball * 0.9f;
+        put(NEAR + 2, -13f, -9.6f, Math.max(hit, pull));
+        put(NEAR + 4, hit > 0 ? -22.8f : Math.max(-27f, px + 3f), hit > 0 ? -3.6f : -5.2f, Math.max(hit, pull));
+        k[HEAD] += -1.6f * hit - 1.2f * pull;
+        k[HEAD + 1] += 1.2f * hit + 1.4f * pull;
+        k[HEAD + 2] += -6f * hit - 0.5f * ball;
+        for (int i = 0; i < 2; i++) k[i * 2] -= 0.8f * hit;
+        return ball;
+    }
+
+    private void put(int i, float x, float y, float w) {
+        k[i] += (x - k[i]) * w;
+        k[i + 1] += (y - k[i + 1]) * w;
+    }
+
+    /** La coda parte dalla base e la punta arriva dopo: colpetti a gruppi, poi riposo. */
+    private void tail(float t, float life) {
+        for (int i = 1; i < 5; i++) {
+            float q = t - i * 0.13f, burst = window(gesture(q, 6.3f, 2.6f, 41)), far = i * i / 16f;
+            float slow = glance(q, 5.6f, 51) * 0.9f, flick = burst * (float) Math.sin(q * 6.2f) * (0.4f + far);
+            // si muove di traverso rispetto a come sta la coda
+            float dx = k[TAIL + i * 2] - k[TAIL + i * 2 - 2], dy = k[TAIL + i * 2 + 1] - k[TAIL + i * 2 - 1], l = Math.max(0.5f, (float) Math.hypot(dx, dy));
+            float a = life * far * (slow + 1.5f * flick);
+            k[TAIL + i * 2] += -dy / l * a;
+            float y = k[TAIL + i * 2 + 1] + dx / l * a;
+            // appoggiata sul davanzale non può entrarci
+            k[TAIL + i * 2 + 1] = key != BACK && key != DOZE && k[TAIL + i * 2 + 1] < 1.5f ? Math.min(y, 1.4f) : y;
+        }
+    }
+
+    // ---------- disegno ----------
+
+    private Paint ink(int col) {
+        f.setColor(col);
         return f;
     }
 
-    private Paint line(int c, float w) {
-        s.setColor(c);
+    private Paint pen(int col, float w) {
+        s.setColor(col);
         s.setStrokeWidth(w);
         return s;
     }
 
     /** Sagoma morbida e chiusa che passa per i punti dati (x, y alternati). */
     static Path blob(float... p) {
+        return smooth(p, 0, p.length / 2, -1, -1);
+    }
+
+    /** Come blob, con al più due punte vive (le orecchie). */
+    private static Path smooth(float[] p, int at, int n, int tipA, int tipB) {
         Path out = new Path();
-        int n = p.length / 2;
-        out.moveTo(p[0], p[1]);
+        out.moveTo(p[at], p[at + 1]);
         for (int i = 0; i < n; i++) {
-            int a = (i + n - 1) % n, b = i, c = (i + 1) % n, d = (i + 2) % n;
-            out.cubicTo(p[b * 2] + (p[c * 2] - p[a * 2]) / 6f, p[b * 2 + 1] + (p[c * 2 + 1] - p[a * 2 + 1]) / 6f,
-                    p[c * 2] - (p[d * 2] - p[b * 2]) / 6f, p[c * 2 + 1] - (p[d * 2 + 1] - p[b * 2 + 1]) / 6f, p[c * 2], p[c * 2 + 1]);
+            int a = at + (i + n - 1) % n * 2, b = at + i * 2, c = at + (i + 1) % n * 2, d = at + (i + 2) % n * 2;
+            float in = i == tipA || i == tipB ? 0f : 1 / 6f, to = (i + 1) % n == tipA || (i + 1) % n == tipB ? 0f : 1 / 6f;
+            out.cubicTo(p[b] + (p[c] - p[a]) * in, p[b + 1] + (p[c + 1] - p[a + 1]) * in, p[c] - (p[d] - p[b]) * to, p[c + 1] - (p[d + 1] - p[b + 1]) * to, p[c], p[c + 1]);
         }
         out.close();
         return out;
     }
 
-    private void oval(Canvas c, float x, float y, float rx, float ry, int col) {
-        r.set(x - rx, y - ry, x + rx, y + ry);
-        c.drawOval(r, fill(col));
+    /** Arto o coda: segue i punti con spessore che cambia da w0 a w1. */
+    private Path limb(int at, int n, float w0, float w1, boolean paw) {
+        int m = (n - 1) * 6;
+        float[] e = new float[(m + 1) * 4];
+        for (int i = 0; i <= m; i++) {
+            float u = i / 6f;
+            int j = Math.min(n - 2, (int) u);
+            float v = u - j, x = spot(at, n, j, v, 0), y = spot(at, n, j, v, 1);
+            float dx = spot(at, n, j, v + 0.02f, 0) - spot(at, n, j, v - 0.02f, 0), dy = spot(at, n, j, v + 0.02f, 1) - spot(at, n, j, v - 0.02f, 1);
+            float l = Math.max(1e-4f, (float) Math.hypot(dx, dy)), w = (w0 + (w1 - w0) * (float) Math.pow(i / (float) m, 0.7)) / 2f;
+            e[i * 2] = x - dy / l * w;
+            e[i * 2 + 1] = y + dx / l * w;
+            int o = (2 * m + 1 - i) * 2;
+            e[o] = x + dy / l * w;
+            e[o + 1] = y - dx / l * w;
+        }
+        Path out = new Path();
+        out.moveTo(e[0], e[1]);
+        for (int i = 1; i <= 2 * m + 1; i++) out.lineTo(e[i * 2], e[i * 2 + 1]);
+        out.close();
+        // tondi nello stesso verso del contorno, altrimenti dove si sovrappongono resta un buco
+        float area = 0;
+        for (int i = 0; i <= 2 * m + 1; i++) {
+            int o = (i + 1) % (2 * m + 2);
+            area += e[i * 2] * e[o * 2 + 1] - e[o * 2] * e[i * 2 + 1];
+        }
+        Path.Direction way = area > 0 ? Path.Direction.CW : Path.Direction.CCW;
+        float x = k[at + n * 2 - 2], y = k[at + n * 2 - 1];
+        out.addCircle(x, y, w1 / 2f, way);
+        out.addCircle(k[at], k[at + 1], w0 / 2f, way);
+        if (paw) {                                                          // piede: allungato in avanti
+            Path toe = new Path();
+            r.set(x - w1 * 1.05f, y - w1 * 0.50f, x + w1 * 0.55f, y + w1 * 0.36f);
+            toe.addOval(r, way);
+            float a = (float) Math.toDegrees(Math.atan2(k[at + 3] - y, k[at + 2] - x));
+            if (y < -3f) {                                                  // sollevato: segue la zampa
+                Matrix m2 = new Matrix();
+                m2.setRotate(a + 180f, x, y);
+                toe.transform(m2);
+            }
+            out.addPath(toe);
+        }
+        return out;
     }
 
-    private void limb(Canvas c, float x1, float y1, float cx, float cy, float x2, float y2, float w, int col) {
+    /** Collo: dal garrese alla nuca, largo quanto il pelo del petto. */
+    private Path neck() {
+        float x0 = (k[2] + k[26]) / 2f, y0 = (k[3] + k[27]) / 2f, x1 = k[HEAD] + 0.5f, y1 = k[HEAD + 1] + 0.6f;
+        float dx = x1 - x0, dy = y1 - y0, l = Math.max(0.01f, (float) Math.hypot(dx, dy)), nx = -dy / l, ny = dx / l;
+        float a = Math.min(4.2f, 0.35f * (float) Math.hypot(k[2] - k[26], k[3] - k[27])), b = 3.5f;
         Path p = new Path();
-        p.moveTo(x1, y1);
-        p.quadTo(cx, cy, x2, y2);
-        if (col == base) lit(c, p, w);
-        c.drawPath(p, line(col, w));
+        p.moveTo(x0 + nx * a, y0 + ny * a);
+        p.lineTo(x1 + nx * b, y1 + ny * b);
+        p.lineTo(x1 - nx * b, y1 - ny * b);
+        p.lineTo(x0 - nx * a, y0 - ny * a);
+        p.close();
+        return p;
     }
 
-    /** Contorno: sottile ovunque, più largo e chiaro dalla parte della luce. */
-    private void lit(Canvas c, Path p, float w) {
+    /** Punto sulla curva che passa per le articolazioni; axis 0 = x, 1 = y. */
+    private float spot(int at, int n, int j, float v, int axis) {
+        float a = k[at + Math.max(0, j - 1) * 2 + axis], b = k[at + j * 2 + axis], c = k[at + (j + 1) * 2 + axis], d = k[at + Math.min(n - 1, j + 2) * 2 + axis];
+        float v2 = v * v, v3 = v2 * v;
+        return 0.5f * (2 * b + (c - a) * v + (2 * a - 5 * b + 4 * c - d) * v2 + (3 * b - a - 3 * c + d) * v3);
+    }
+
+    private void paint(Canvas c, float t, float open, float yawn, float lick) {
+        float front = k[HEAD + 3], back = k[HEAD + 4], prof = Math.max(0f, 1f - front - back);
+        for (int i = 0; i < 28; i++) skull[i] = SIDE[i] * prof + FRONT[i] * front + NAPE[i] * back;
+        // orecchie: ognuna per conto suo, uno scatto ogni tanto
+        ear(1, gesture(t, 7.1f, 0.34f, 61), t);
+        ear(4, gesture(t, 4.9f, 0.30f, 71), t);
+        if (yawn > 0) for (int i = 8; i <= 10; i++) {                         // la mandibola scende
+            skull[i * 2 + 1] += 1.9f * yawn * (prof + front);
+            skull[i * 2] += 0.7f * yawn * prof;
+        }
+        Path head = smooth(skull, 0, 14, 1, 4);
+        Matrix m = new Matrix();
+        m.setRotate(k[HEAD + 2]);
+        m.postTranslate(k[HEAD], k[HEAD + 1]);
+        head.transform(m);
+
+        Path[] all = {limb(TAIL, 5, 2.7f, 1.7f, false), limb(FAR, 3, 4f, 2f, true), limb(HIND2, 3, 6f, 2f, true),
+                smooth(k, 0, 16, -1, -1), limb(HIND, 3, 7f, 2.2f, true), limb(NEAR, 3, 4.6f, 2.2f, true), neck(), head};
+        // prima la luce, spostata verso il sole, poi il nero sopra: resta un filo solo dove il pelo la prende
+        for (int pass = 0; pass < 2; pass++) {
+            c.save();
+            c.translate(pass == 0 ? -side * 0.16f : side * 0.40f, pass == 0 ? -0.10f : -0.30f);
+            for (Path q : all) c.drawPath(q, ink(pass == 0 ? FOLD : edge));
+            c.restore();
+        }
+        for (Path q : all) c.drawPath(q, ink(INK));
+
+        // poche pieghe, solo dove servono a capire la forma
+        Path arc = new Path();
+        arc.moveTo(k[HAUNCH], k[HAUNCH + 1]);
+        arc.quadTo(k[HAUNCH + 2], k[HAUNCH + 3], k[HAUNCH + 4], k[HAUNCH + 5]);
+        if (back < 0.5f) c.drawPath(arc, pen(FOLD, 0.34f));
+        if (back < 0.5f && k[NEAR + 5] > -3f) {
+            float x = k[NEAR + 2] + 1.5f, y = k[NEAR + 3];
+            c.drawLine(x, y - 1.6f, (x + k[NEAR + 4] + 1.2f) / 2f, (y + k[NEAR + 5]) / 2f, pen(FOLD, 0.30f));
+        }
+
         c.save();
-        c.translate(side * 0.42f, -0.30f);
-        c.drawPath(p, line(edge, w + EDGE * 0.8f));
+        c.concat(m);
+        face(c, prof, front, back, open, yawn, lick);
         c.restore();
-        c.drawPath(p, line(RIM, w + EDGE));
     }
 
-    private void body(Canvas c, Path p) {
-        lit(c, p, 0);
-        c.drawPath(p, fill(base));
+    private void ear(int tip, float x, float t) {
+        float a = bump(x) * (x < 0.5f ? 1f : 0.7f), turn = 0.45f * glance(t, 3.9f, 80 + tip);
+        skull[tip * 2] += 1.3f * a + turn;
+        skull[tip * 2 + 1] += 0.9f * a;
     }
 
-    /** Coda: base, due punti di controllo e punta. */
-    private void tail(Canvas c, float x, float y, float ax, float ay, float bx, float by, float ex, float ey, float w) {
-        Path p = new Path();
-        p.moveTo(x, y);
-        p.cubicTo(ax, ay, bx, by, ex, ey);
-        lit(c, p, w);
-        c.drawPath(p, line(base, w));
+    private void face(Canvas c, float prof, float front, float back, float open, float yawn, float lick) {
+        if (front > 0.55f) {
+            float a = ease((front - 0.55f) / 0.35f);
+            for (int e = -1; e <= 1; e += 2) eye(c, e * 2.35f, -0.05f, e * 12f, 1.3f, open, a, e * 0.1f);
+            Path nose = new Path();
+            nose.moveTo(-0.55f, 1.55f);
+            nose.lineTo(0.55f, 1.55f);
+            nose.lineTo(0, 2.1f);
+            nose.close();
+            c.drawPath(nose, ink(Theme.alpha(0xFF3A353D, a)));
+            for (int e = -1; e <= 1; e += 2) for (int i = 0; i < 2; i++)
+                c.drawLine(e * 1.7f, 2.2f + 0.4f * i, e * (6.4f - 0.5f * i), 1.7f + 1.5f * i, pen(Theme.alpha(edge, 0.38f * a), 0.13f));
+            if (yawn > 0.05f) mouth(c, 0, 3.4f, 1.1f, 1.8f * yawn);
+        } else if (prof > 0.55f) {
+            float a = ease((prof - 0.55f) / 0.35f);
+            eye(c, -2.6f, -0.45f, -12f, 1.1f, open, a, -0.25f);
+            for (int i = 0; i < 3; i++)
+                c.drawLine(-4.2f, 1.7f + 0.3f * i, -5.4f + 1.2f * i, 4.0f + 0.5f * i, pen(Theme.alpha(edge, 0.42f * a), 0.13f));
+            if (yawn > 0.05f) mouth(c, -3.6f, 2.9f, 0.9f, 1.7f * yawn);
+            if (lick > 0.15f) {                                              // la lingua si vede appena
+                r.set(-6.3f - 0.5f * lick, 1.9f, -4.4f, 2.8f);
+                c.drawOval(r, ink(0xFFB4685F));
+            }
+        }
     }
 
-    private void shadow(Canvas c, float x, float w) {
-        r.set(x - w, -1.1f, x + w, 1.5f);
-        f.setColor(0x33000000);
-        c.drawOval(r, f);
+    private void mouth(Canvas c, float x, float y, float w, float h) {
+        r.set(x - w, y - h * 0.55f, x + w, y + h * 0.75f);
+        c.drawOval(r, ink(0xFF5E2F35));
+        r.set(x - w * 0.6f, y + h * 0.1f, x + w * 0.6f, y + h * 0.7f);
+        c.drawOval(r, ink(0xFFA65F58));
     }
 
-    // ---------- testa ----------
-
-    /**
-     * Testa di fronte. open: occhi da 0 (chiusi) a 1; look: sguardo da -1 a 1; yawn: sbadiglio; ear: scatto di un orecchio;
-     * tongue: linguetta fuori.
-     */
-    private void face(Canvas c, float x, float y, float deg, float open, float look, float lookY, float yawn, float ear, boolean tongue) {
+    /** Occhio a mandorla, piccolo: un taglio di colore con la pupilla verticale. */
+    private void eye(Canvas c, float x, float y, float deg, float w, float open, float a, float look) {
         c.save();
         c.translate(x, y);
         c.rotate(deg);
-        c.scale(HEAD, HEAD);
-        ears(c, ear, 0xFF242127);
-        body(c, blob(0, -7.6f, 5.4f, -6.3f, 8.8f, -1f, 7.9f, 3.6f, 4.2f, 6.6f, 0, 7.2f, -4.2f, 6.6f, -7.9f, 3.6f, -8.8f, -1f, -5.4f, -6.3f));
-        oval(c, 0, 5.1f, 2.5f, 1.9f, light);
-        oval(c, -1.9f, 3.5f, 2.7f, 2.1f, light);
-        oval(c, 1.9f, 3.5f, 2.7f, 2.1f, light);
-        if (yawn > 0.05f) {
-            oval(c, 0, 4.7f + yawn * 0.7f, 1.5f + 0.7f * yawn, 0.5f + 2.3f * yawn, 0xFF7E4A4E);
-            oval(c, 0, 5.4f + yawn * 1.5f, 1.2f, 0.4f + 0.9f * yawn, 0xFFC27A6B);
-        } else {
-            limb(c, 0, 2.7f, 0, 4.3f, -1.7f, 4.2f, 0.32f, 0xFF4C4853);
-            limb(c, 0, 2.7f, 0, 4.3f, 1.7f, 4.2f, 0.32f, 0xFF4C4853);
-            if (tongue) oval(c, 0.2f, 5.0f, 0.95f, 1.15f, 0xFFC27A6B);
-        }
-        c.drawPath(blob(-1.05f, 1.5f, 0, 1.25f, 1.05f, 1.5f, 0, 2.75f), fill(0xFF4A3E45));
-        float e = Math.max(0f, open - yawn);
-        for (int k = -1; k <= 1; k += 2) {
-            float ex = k * 3.75f;
-            if (e < 0.14f) {
-                limb(c, ex - 1.6f, -0.3f, ex, 0.95f, ex + 1.6f, -0.3f, 0.55f, 0xFF77717E);
-                continue;
-            }
-            float ry = 2.05f * e;
-            c.save();
-            r.set(ex - 1.85f, -0.4f - ry, ex + 1.85f, -0.4f + ry);
+        if (open < 0.12f) {
             Path lid = new Path();
-            lid.addOval(r, Path.Direction.CW);
-            c.clipPath(lid);
-            oval(c, ex, -0.4f, 1.95f, 2.05f, iris);
-            oval(c, ex + look * 0.55f, -0.4f + lookY * 0.5f, 0.42f + 0.85f * night, 1.65f, 0xFF1B1513);
-            oval(c, ex + look * 0.55f + 0.55f, -1.15f, 0.42f, 0.42f, 0xFFFFFFFF);
-            c.restore();
-            r.set(ex - 1.85f, -0.4f - ry, ex + 1.85f, -0.4f + ry);
-            c.drawArc(r, 195, 150, false, line(0xFF77717E, 0.42f));
-        }
-        for (int k = -1; k <= 1; k += 2) for (int i = 0; i < 3; i++) {
-            limb(c, k * 4.1f, 3.2f + i * 0.55f, k * 7.5f, 2.3f + i * 1.0f, k * 10.6f, 2.0f + i * 1.7f, 0.2f, 0xFF4A4652);
-        }
-        c.restore();
-    }
-
-    private void ears(Canvas c, float twitch, int inner) {
-        for (int k = -1; k <= 1; k += 2) {
+            lid.moveTo(-w * 0.9f, 0);
+            lid.quadTo(0, 0.55f, w * 0.9f, -0.05f);
+            c.drawPath(lid, pen(Theme.alpha(0xFF4A4650, a), 0.24f));
+        } else {
+            float h = 1.45f * Math.min(1f, open);
+            Path al = new Path();
+            al.moveTo(-w, 0.12f);
+            al.quadTo(-w * 0.1f, -h, w, -0.10f);
+            al.quadTo(w * 0.1f, h * 0.95f, -w, 0.12f);
+            al.close();
+            c.drawPath(al, ink(Theme.alpha(iris, a)));
             c.save();
-            c.scale(k, 1);
-            if (k == 1) c.rotate(twitch * 16f, 5f, -5f);
-            Path e = new Path();
-            e.moveTo(1.6f, -6.4f);
-            e.quadTo(4.2f, -10.4f, 6.2f, -12.4f);
-            e.quadTo(7.1f, -13.0f, 7.5f, -11.8f);
-            e.quadTo(8.9f, -6.6f, 8.5f, -1.6f);
-            e.close();
-            body(c, e);
-            Path in = new Path();
-            in.moveTo(3.4f, -6.9f);
-            in.quadTo(5.2f, -9.6f, 6.5f, -10.9f);
-            in.quadTo(7.6f, -7.2f, 7.4f, -4.2f);
-            in.close();
-            c.drawPath(in, fill(inner));
+            c.clipPath(al);
+            float q = 0.12f + 0.36f * night;
+            r.set(look - q, -1f, look + q, 1f);
+            c.drawOval(r, ink(Theme.alpha(INK, a)));
             c.restore();
         }
-    }
-
-    /** Testa vista da dietro, girata un po' verso turn (-1..1). */
-    private void nape(Canvas c, float x, float y, float turn, float ear) {
-        c.save();
-        c.translate(x + turn * 1.3f, y);
-        c.rotate(turn * 7f);
-        c.scale(HEAD, HEAD);
-        ears(c, ear, base);
-        body(c, blob(0, -7.6f, 5.4f, -6.3f, 8.8f, -1f, 7.9f, 3.6f, 4.2f, 6.6f, 0, 7.2f, -4.2f, 6.6f, -7.9f, 3.6f, -8.8f, -1f, -5.4f, -6.3f));
         c.restore();
     }
 
-    // ---------- pose ----------
+    // ---------- intorno al gatto ----------
 
-    /** gx: dove guarda (-1 sinistra, 1 destra); poke: 1 appena toccato, poi scende a 0. */
-    void draw(Canvas c, int pose, float t, float hour, float gx, float poke) {
-        float breath = (float) Math.sin(t * 1.5f);
-        float blink = (t % 5.3f) < 0.16f || (t % 8.9f) < 0.14f ? 0.05f : 1f;
-        float ear = twitch(t, 6.7f) + (poke > 0 ? (float) Math.sin(t * 22f) * poke : 0f);
-        switch (pose) {
-            case SLEEP: curled(c, t, 0f, 0f, breath, ear, poke); break;
-            case WAKE: {
-                float k = Math.min(1f, Math.max(0f, (hour - 5f) / 1.7f));      // si sveglia poco alla volta
-                float yawn = k > 0.35f ? bump(t % 11f, 4f, 2.6f) : 0f;
-                float doze = 0.5f + 0.5f * (float) Math.sin(t * 0.45f);
-                curled(c, t, k, Math.min(blink, 0.10f + k * (0.35f + 0.55f * doze)), breath, ear, Math.max(poke, 0f) + yawn * 0f);
-                break;
-            }
-            case STRETCH: stretch(c, t, ear); break;
-            case GROOM: groom(c, t, breath, ear); break;
-            case EAT: eat(c, t, blink, ear); break;
-            case NAP: loaf(c, t, poke > 0 ? 0.7f : 0f, 0, breath, ear, true); break;
-            case PLAY: play(c, t, blink, ear); break;
-            case REST: loaf(c, t, Math.min(blink, 0.78f + 0.22f * (float) Math.sin(t * 0.3f)), (float) Math.sin(t * 0.23f) * 0.9f, breath, ear, false); break;
-            default: watch(c, t, gx, breath, ear); break;
-        }
-        if (poke > 0) hearts(c, pose, t, poke);
+    private void shadow(Canvas c) {
+        float a = Math.min(k[NEAR + 4], k[FAR + 4]) - 1f, b = k[10] + 2f;
+        r.set(a, -0.7f, b, 1.3f);
+        c.drawOval(r, ink(0x3A000000));
     }
 
-    /** Uno scatto breve ogni tanto. */
-    private static float twitch(float t, float every) {
-        float k = t % every;
-        return k < 0.5f ? (float) Math.sin(k * 25f) * (0.5f - k) * 2f : 0f;
+    /** Ciotola di coccio: il fondo sta dietro al muso, il bordo davanti. */
+    private void bowl(Canvas c) {
+        r.set(-24.4f, -4.3f, -13.6f, -2.3f);
+        c.drawOval(r, ink(0xFF6B3F38));
+        r.set(-23.4f, -4.0f, -14.6f, -2.6f);
+        c.drawOval(r, ink(0xFF8A6048));
+        if (key != FEED) rim(c);
     }
 
-    private static float bump(float x, float from, float len) {
-        float k = (x - from) / len;
-        return k <= 0 || k >= 1 ? 0f : (float) Math.sin(Math.PI * k);
+    private void rim(Canvas c) {
+        Path b = new Path();
+        b.moveTo(-24.4f, -3.3f);
+        b.quadTo(-19f, -1.2f, -13.6f, -3.3f);
+        b.quadTo(-14.2f, 0.2f, -16f, 1.0f);
+        b.lineTo(-22f, 1.0f);
+        b.quadTo(-23.8f, 0.2f, -24.4f, -3.3f);
+        b.close();
+        c.drawPath(b, ink(0xFFB0695A));
+        Path hi = new Path();
+        hi.moveTo(-24.2f, -3.2f);
+        hi.quadTo(-19f, -1.1f, -13.8f, -3.2f);
+        c.drawPath(hi, pen(0xFFCF8E7C, 0.4f));
     }
 
-    /** Acciambellato; up = 1: testa alta. */
-    private void curled(Canvas c, float t, float up, float open, float breath, float ear, float poke) {
-        if (poke > 0) open = Math.max(open, poke);
-        shadow(c, 0, 19);
-        float b = 0.35f * breath;
-        Path body = blob(-16.5f, -3.2f, -13.5f, -9.4f - b, -5.5f, -13.6f - b, 4.5f, -14f - b, 13.2f, -10.6f - b, 17.2f, -4.6f, 15.2f, -0.4f, 5f, 0.4f, -8f, 0.4f, -15f, -0.2f);
-        body(c, body);
-        limb(c, 9f, -8f, 15.5f, -5.4f, 11.5f, -1.2f, 0.45f, RIM); // coscia
-        float hy = -5.6f - 8.2f * up, hx = -9.5f + 1.2f * up;
-        if (up > 0.2f) limb(c, -5f, -7f, -8f, -9f, hx + 0.6f, hy + 3f, 9.5f, base);
-        float yawn = up > 0.35f ? bump(t % 11f, 4f, 2.6f) : 0f;
-        tail(c, 15.5f, -3f, 17f, 3f, 6f, 3.4f, -4.5f + 0.5f * (float) Math.sin(t * 0.8f), 0.1f, 4.1f);
-        face(c, hx, hy + b * 0.4f, -14f * (1f - up) - 7f * yawn, open, 0.3f * up, 0, yawn, ear, false);
-        if (up < 0.6f) {                                                     // una zampa sotto il mento
-            oval(c, -5.6f, -0.3f, 3.2f, 1.7f, light);
-        }
-        if (open < 0.05f) dream(c, t, hx);
-    }
-
-    /** Le "z" del sonno che salgono piano. */
-    private void dream(Canvas c, float t, float x) {
-        for (int i = 0; i < 3; i++) {
-            float k = ((t * 0.16f) + i / 3f) % 1f, sz = 1.2f + 1.7f * k, zx = x - 6.5f - 5f * k + (float) Math.sin(k * 7f), zy = -14f - 15f * k;
-            Path z = new Path();
-            z.moveTo(zx, zy);
-            z.lineTo(zx + sz, zy);
-            z.lineTo(zx, zy + sz);
-            z.lineTo(zx + sz, zy + sz);
-            s.setStrokeWidth(0.42f);
-            s.setColor(Theme.alpha(0xFFFFFFFF, 0.75f * (float) Math.sin(Math.PI * k)));
-            c.drawPath(z, s);
-        }
-    }
-
-    private void stretch(Canvas c, float t, float ear) {
-        shadow(c, -2, 20);
-        float k = 0.5f + 0.5f * (float) Math.sin(t * 0.7f), dip = 1.6f * k;
-        int back = base;
-        limb(c, 10.5f, -11f, 9f, -6f, 11f, -1.1f, 4.2f, back);
-        limb(c, -8f, -6f, -15f, -3.6f, -20.5f, -1.2f, 3.6f, back);
-        tail(c, 14.5f, -17.5f, 21f, -21f, 14f, -29f, 19f + 2.4f * (float) Math.sin(t * 1.6f), -35f, 3.4f);
-        Path body = blob(16.6f, -13f, 14.6f, -19.4f, 9f, -21.6f, 2f, -18.2f + dip * 0.6f, -5f, -11.4f + dip, -11.4f, -8.6f + dip, -13.8f, -4.6f, -9.4f, -2.6f, -1f, -5f, 7f, -7.4f, 12.6f, -8f);
-        body(c, body);
-        limb(c, 13.8f, -11.5f, 15.2f, -6f, 14.6f, -1.2f, 4.8f, base);
-        oval(c, 13.8f, -0.9f, 3.2f, 1.5f, light);
-        limb(c, -9.4f, -5f, -16f, -2.4f, -22.5f, -1.2f, 3.9f, base);
-        oval(c, -23f, -1.0f, 2.8f, 1.5f, light);
-        face(c, -14.2f, -11.4f + dip, -6f - 5f * k, 0f, 0, 0, bump(t % 9f, 2f, 3f), ear, false);
-    }
-
-    private Path sitting(float b) {
-        return blob(0, -24.6f - b, 5.2f, -22.8f - b, 7.4f, -16f, 10.2f, -7.6f, 9.8f, -1.4f, 5f, 0.3f, 0, 0.4f, -5f, 0.3f, -9.8f, -1.4f, -10.2f, -7.6f, -7.4f, -16f, -5.2f, -22.8f - b);
-    }
-
-    private void groom(Canvas c, float t, float breath, float ear) {
-        shadow(c, 1, 13);
-        float b = 0.3f * breath;
-        // a cicli: lecca la zampa, poi se la passa sul muso
-        float cyc = t % 9f, lick = (float) Math.sin(t * 5.2f);
-        boolean wash = cyc > 5.6f;
-        Path body = sitting(b);
-        body(c, body);
-        c.drawPath(blob(0, -22f, 3.6f, -18f, 3.4f, -11f, 0, -6.4f, -3.4f, -11f, -3.6f, -18f), fill(light));
-        limb(c, -2.8f, -13f, -3.4f, -6f, -3f, -1.6f, 4.2f, base);
-        oval(c, -3f, -0.9f, 2.7f, 1.6f, light);
-        tail(c, 8.6f, -3f, 17f, -1.6f, 12f, 3.2f, 1.5f, 0.6f, 3.5f);
-        float tilt = wash ? -13f + 3f * lick : 9f + 1.5f * lick;
-        face(c, wash ? 0.6f : 0f, -28.4f - b, tilt, wash ? 0f : 0.1f, 0, 0, 0, ear, !wash && lick > 0);
-        float px = wash ? 4.6f + 1.2f * lick : 3.0f, py = wash ? -29.5f + 2.6f * lick : -22.8f + 0.7f * lick;
-        limb(c, 4.4f, -15f, 11.4f, -16.5f, px + 0.6f, py + 1f, 4f, base);
-        oval(c, px, py, 2.4f, 2.0f, light);
-    }
-
-    /** Di spalle, guarda fuori; la coda pende dal davanzale. */
-    private void watch(Canvas c, float t, float gx, float breath, float ear) {
-        shadow(c, 0, 12);
-        float b = 0.3f * breath, sway = (float) Math.sin(t * 0.9f);
-        Path body = sitting(b);
-        body(c, body);
-        nape(c, 0, -28.2f - b, gx + 0.18f * (float) Math.sin(t * 0.37f), ear);
-        tail(c, 2.4f, -1.6f, 6f, 1.5f, 8.6f + 2.2f * sway, 7f, 4.6f + 5.4f * sway, 14.5f, 3.4f);
-    }
-
-    private void eat(Canvas c, float t, float blink, float ear) {
-        shadow(c, 0, 16);
-        float cyc = t % 10f;
-        float up = bump(cyc, 6.4f, 3.2f);                                   // ogni tanto alza la testa e si lecca
-        float bob = up > 0 ? 0f : (float) Math.abs(Math.sin(t * 3.1f));
-        tail(c, 10.5f, -4f, 19f, -4f, 20f, -11f, 17f + 1.8f * (float) Math.sin(t * 1.3f), -16.5f, 3.4f);
-        Path body = blob(0, -19.6f, 8.6f, -17.8f, 13.4f, -10.4f, 13f, -2.2f, 7f, 0.3f, -7f, 0.3f, -13f, -2.2f, -13.4f, -10.4f, -8.6f, -17.8f);
-        body(c, body);
-        oval(c, -8.6f, -0.9f, 2.9f, 1.7f, light);
-        oval(c, 8.6f, -0.9f, 2.9f, 1.7f, light);
-        float hy = -10.8f - 5.8f * up + 1.5f * bob;
-        c.save();
-        c.translate(0, hy);
-        c.scale(1f, 0.90f + 0.10f * up);
-        face(c, 0, 0, 0, up > 0.3f ? blink : 0.32f, 0, up > 0.3f ? 0 : 0.8f, 0, ear, up > 0.3f && (t * 2f % 1f) > 0.5f);
-        c.restore();
-        // ciotola davanti, con le crocchette
-        for (int i = 0; i < 7; i++) oval(c, -4.8f + i * 1.6f, -4.3f - 0.5f * (i % 2), 1.15f, 0.9f, i % 3 == 0 ? 0xFF7E5A48 : 0xFF98705A);
-        Path bowl = new Path();
-        bowl.moveTo(-7.8f, -4.2f);
-        bowl.lineTo(7.8f, -4.2f);
-        bowl.quadTo(7f, 0.2f, 5.4f, 0.9f);
-        bowl.lineTo(-5.4f, 0.9f);
-        bowl.quadTo(-7f, 0.2f, -7.8f, -4.2f);
-        bowl.close();
-        c.drawPath(bowl, fill(0xFFC27A6B));
-        r.set(-8.2f, -4.9f, 8.2f, -3.7f);
-        c.drawRoundRect(r, 0.6f, 0.6f, fill(0xFFD39A8B));
-        oval(c, 0, -1.6f, 1.2f, 1.0f, 0xFFF3EDE0);                           // un'impronta sul fianco
-        for (int i = -1; i <= 1; i++) oval(c, i * 1.25f, -2.75f + 0.25f * Math.abs(i), 0.45f, 0.45f, 0xFFF3EDE0);
-    }
-
-    /** A "pagnotta": zampe sotto il corpo. */
-    private void loaf(Canvas c, float t, float open, float look, float breath, float ear, boolean nap) {
-        shadow(c, 0, 17);
-        float b = 0.35f * breath;
-        tail(c, 12.5f, -3f, 20.5f, -1f, 15f, 3.6f, 3.4f + 0.8f * (float) Math.sin(t * 0.9f), 0.9f, 3.7f);
-        Path body = blob(0, -16.4f - b, 9.4f, -15.4f - b, 15f, -9.4f, 15.4f, -2.4f, 10f, 0.3f, 0, 0.4f, -10f, 0.3f, -15.4f, -2.4f, -15f, -9.4f, -9.4f, -15.4f - b);
-        body(c, body);
-        c.drawPath(blob(0, -11f, 4.6f, -7f, 3.6f, -2.4f, -3.6f, -2.4f, -4.6f, -7f), fill(light));
-        oval(c, -3.6f, -1.1f, 3.2f, 1.7f, light);
-        oval(c, 3.6f, -1.1f, 3.2f, 1.7f, light);
-        float nod = nap ? 1.6f + 0.8f * (float) Math.sin(t * 0.5f) : 0f;
-        face(c, look * 1.1f, -17.6f - b + nod, nap ? 5f : look * 6f, open, look, 0, 0, ear, false);
-        if (nap && open < 0.05f) dream(c, t, 2f);
-    }
-
-    private void play(Canvas c, float t, float blink, float ear) {
-        shadow(c, 0, 17);
-        float k = (float) Math.sin(t * 1.25f), bx = -13.5f - 5.2f * k, look = -0.75f - 0.25f * k;
-        tail(c, 11f, -6f, 19f, -7f, 15f, -17f, 19.5f + 3.4f * (float) Math.sin(t * 3.4f), -21f, 3.5f);
-        Path body = blob(0, -16f, 7f, -17.4f, 13.4f, -13.4f, 14.8f, -5f, 10.4f, 0.2f, 0, 0.4f, -8f, 0.2f, -11f, -3.6f, -8.8f, -10.6f, -5f, -14.8f);
-        body(c, body);
-        limb(c, 7.8f, -8.6f, 14f, -5.4f, 10f, -1.3f, 0.45f, RIM);
-        oval(c, 7.4f, -0.9f, 3.4f, 1.6f, light);
-        oval(c, -4.8f, -0.9f, 2.8f, 1.6f, light);
-        // gomitolo, con il filo che resta indietro
-        float cy = -4.0f, rr = 4.0f;
+    private void yarn(Canvas c, float ball) {
+        float x = -23.6f + ball, y = -2.9f, q = 2.9f;
         Path thread = new Path();
-        thread.moveTo(bx + 1f, -0.3f);
-        thread.cubicTo(bx - 6f, 1.6f, bx - 9f, -1.6f, -29f, 0.9f);
-        c.drawPath(thread, line(0xFFC27A6B, 0.55f));
+        thread.moveTo(x + 1f, -0.2f);
+        thread.cubicTo(x + 5f, 1.2f, -18f, -0.6f, -9f, 0.9f);
+        thread.quadTo(-3f, 1.8f, 1f, 1.0f);
+        c.drawPath(thread, pen(0xFFB0695A, 0.32f));
+        r.set(x - q, y - q, x + q, y + q);
+        c.drawOval(r, ink(0xFFB0695A));
         c.save();
-        c.rotate(-bx * 14f, bx, cy);
-        oval(c, bx, cy, rr, rr, 0xFFC27A6B);
+        c.rotate(ball * 20f, x, y);
         for (int i = -1; i <= 1; i++) {
-            limb(c, bx - 3.4f, cy + i * 1.7f - 0.6f, bx, cy + i * 2.4f - 1.7f, bx + 3.4f, cy + i * 1.7f - 0.6f, 0.42f, 0xFFDDA595);
-            limb(c, bx + i * 1.7f - 0.6f, cy - 3.4f, bx + i * 2.4f + 1.2f, cy, bx + i * 1.7f - 0.6f, cy + 3.4f, 0.42f, 0xFF9A5A52);
+            Path w = new Path();
+            w.moveTo(x - 2.4f, y + i * 1.3f - 0.8f);
+            w.quadTo(x + 0.2f, y + i * 1.7f + 0.9f, x + 2.5f, y + i * 1.2f - 0.4f);
+            c.drawPath(w, pen(i == 0 ? 0xFFCF8E7C : 0xFF8C4C44, 0.30f));
         }
         c.restore();
-        float px = Math.min(-7.5f, bx + 4.6f), py = -7.6f - 1.8f * (float) Math.cos(t * 1.25f);
-        face(c, -3.4f, -18.6f, -7f + 3f * k, blink, look, 0.7f, 0, ear, false);
-        limb(c, -5.6f, -8f, -9f, -11f, px, py, 4f, base);
-        oval(c, px - 0.6f, py + 0.3f, 2.3f, 2.0f, light);
-    }
-
-    /** Coccole: cuori che salgono quando si tocca lo sfondo. */
-    private void hearts(Canvas c, int pose, float t, float poke) {
-        float k = 1f - poke, top = pose == SLEEP || pose == WAKE ? -20f : -36f;
-        for (int i = 0; i < 4; i++) {
-            float q = Math.max(0f, Math.min(1f, k * 1.5f - i * 0.14f));
-            if (q <= 0 || q >= 1) continue;
-            float x = -7f + i * 4.8f + 1.4f * (float) Math.sin(q * 6f + i), y = top - 13f * q, z = 1.0f + 0.35f * (i % 2);
-            Path h = new Path();
-            h.moveTo(x, y + 1.5f * z);
-            h.cubicTo(x - 3f * z, y - 0.6f * z, x - 1.2f * z, y - 2.4f * z, x, y - 0.8f * z);
-            h.cubicTo(x + 1.2f * z, y - 2.4f * z, x + 3f * z, y - 0.6f * z, x, y + 1.5f * z);
-            f.setColor(Theme.alpha(0xFFD98C7E, 0.95f * (1f - q)));
-            c.drawPath(h, f);
-        }
     }
 }

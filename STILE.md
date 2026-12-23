@@ -26,6 +26,14 @@ Regole ricavate da dodici immagini scelte da chi usa You Launcher: sfondi piatti
 3. Grana leggera (2-6%) per dare materia e nascondere le bande nei gradienti.
 4. Le scene animate si muovono piano e per un motivo: vento, ora del giorno, tempo che fa.
 
+## Figure e movimento
+1. **Anatomia prima dell'espressione.** Un animale si riconosce dalla sagoma: testa piccola, schiena, spalla, coscia. Niente teste giganti, occhioni, "Z", cuori o sorrisi.
+2. **Il contorno non è uguale ovunque.** Solo un filo di luce dalla parte del sole o della luna, e poche pieghe interne.
+3. **Fermo è normale.** Un gatto sta immobile per secondi, poi fa un gesto breve. Niente oscillazioni continue e regolari.
+4. **Ogni gesto ha un ordine:** prima la testa, poi il peso del corpo, poi le zampe, per ultima la coda.
+5. **Si parte e si arriva piano, i colpi sono secchi.** Zampata in un decimo di secondo, ritorno lento.
+6. Per cambiare posa la figura si muove davvero: niente dissolvenze.
+
 ## Le quattro famiglie
 | Famiglia | Come è fatta | Esempi |
 |---|---|---|

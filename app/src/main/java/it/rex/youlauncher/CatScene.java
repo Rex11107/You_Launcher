@@ -20,14 +20,14 @@ import java.util.Random;
  */
 final class CatScene {
     static final int COUNTRY = 0, CITY = 1;
-    private static final float WL = 4.5f, WR = 95.5f, PAD = 6, CAT_X = 70, CAT_Z = 0.96f;
+    private static final float WL = 4.5f, WR = 95.5f, PAD = 6, CAT_X = 70, CAT_Z = 1.05f;
 
     private final int kind;
-    private final CatArt cat;
+    final CatArt cat;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), bmp = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final RectF r = new RectF();
-    /** Ogni quanti minuti si rifanno le parti ferme; durata del passaggio da una posa all'altra. */
-    float stepMin = 1f, fade = 3f;
+    /** Ogni quanti minuti si rifanno le parti ferme. */
+    float stepMin = 1f;
 
     private Bitmap sky, land, room;
     private int key = -1, drawn = -1;
@@ -38,8 +38,7 @@ final class CatScene {
     /** Tempo vero, se il meteo è attivo: 0 asciutto, 1 pioggia, 2 neve. */
     int wet;
     private int cTop, cLow, cFar, cMid, cClay, cNear, cWood;
-    private int pose = -1, prev = -1;
-    private float changed, poked = -100f;
+    private float poked = -100f;
 
     CatScene(int kind) {
         this.kind = kind;
@@ -223,15 +222,6 @@ final class CatScene {
     }
 
     private void cat(Canvas c, float t, float hour) {
-        int now = CatArt.pose(hour);
-        if (pose < 0) pose = now;
-        if (now != pose) {
-            prev = pose;
-            pose = now;
-            changed = t;
-        }
-        float k = prev < 0 || t < changed ? 1f : (t - changed) / fade;
-        if (k >= 1f) prev = -1;
         cat.night = Math.max(0.05f, night);
         cat.edge = Theme.blend(0xFF302D36, Theme.blend(cLow, 0xFFFFE9C8, 0.35f), wet > 0 ? 0.35f : 0.75f - 0.2f * night);
         cat.side = (day ? sunX : moonX) < CAT_X ? -1f : 1f;
@@ -240,20 +230,8 @@ final class CatScene {
         c.save();
         c.translate(CAT_X, sill + 1.4f);
         c.scale(CAT_Z, CAT_Z);
-        if (prev >= 0) {
-            faded(c, Math.min(1f, 2f * (1f - k)), prev, t, hour, gx, 0);
-            faded(c, Math.min(1f, 2f * k), pose, t, hour, gx, poke);
-        } else {
-            cat.draw(c, pose, t, hour, gx, poke);
-        }
+        cat.draw(c, CatArt.pose(hour), t, hour, gx, poke);
         c.restore();
-    }
-
-    private void faded(Canvas c, float a, int pose, float t, float hour, float gx, float poke) {
-        if (a <= 0.01f) return;
-        int s = c.saveLayerAlpha(-34, -56, 34, 20, Math.round(255 * a));
-        cat.draw(c, pose, t, hour, gx, poke);
-        c.restoreToCount(s);
     }
 
     // ---------- strumenti ----------

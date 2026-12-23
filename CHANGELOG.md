@@ -2,6 +2,14 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.37
+**Il gatto, rifatto da zero**
+- Proporzioni e sagoma da gatto vero, quasi sempre di profilo. Via testa grande, occhioni, "Z" e cuori.
+- È un solo corpo snodato: per cambiare posa si alza, si gira o si accuccia davvero, senza dissolvenze.
+- Movimenti irregolari: pause, scatti delle orecchie, colpetti di coda, sguardi. Il respiro cambia tra sonno e veglia.
+- Nuovi gesti: si alza, si stira e sbadiglia; si lecca la zampa e se la passa dietro l'orecchio; mastica a gruppi e alza la testa; fissa il gomitolo, sculetta, colpisce e lo richiama.
+- Mentre guarda fuori ogni tanto si volta verso la stanza. Se tocchi lo sfondo si gira verso di te e chiude piano gli occhi.
+
 ## 1.0.36
 **Sfondi più curati, con una guida di stile**
 - Nuova guida `STILE.md`: colori, forme e luci ricavati da immagini scelte a mano. D'ora in poi vale per tutti gli sfondi.
