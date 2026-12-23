@@ -57,7 +57,7 @@ You Launcher è software libero, distribuito con licenza [GNU GPL versione 3](LI
 
 Le icone sono [Material Symbols](https://github.com/google/material-design-icons) di Google, con licenza Apache 2.0 (vedi `app/src/main/assets/fonts/LICENSE-MaterialSymbols.txt`). Il carattere di partenza è quello di sistema del telefono; quelli da scegliere sono versioni ridotte e rinominate di Bebas Neue, Righteous, Playfair Display, Space Grotesk, Comfortaa, Caveat e Orbitron, con licenza OFL (vedi `app/src/main/assets/fonts/LICENSE-Fonts-OFL.txt`). Meteo: [Open-Meteo](https://open-meteo.com/), dati con licenza CC BY 4.0.
 
-Sfondi generati, sfondi animati (shader), disegni e icona dell'app sono di questo progetto e hanno la stessa licenza GPL-3.0. Fanno eccezione il gatto, gli animali e i contadini dei due sfondi "Gatto": partono da sagome CC0 e da dipinti di pubblico dominio, elencati in [CREDITI](CREDITI.md). L'app non contiene loghi, suoni o sfondi protetti di altri: le icone delle app vengono dal telefono e le notizie dai feed che scegli.
+Sfondi generati, sfondi animati (shader), disegni e icona dell'app sono originali di questo progetto e hanno la stessa licenza GPL-3.0. L'app non contiene foto, loghi, suoni o sfondi di altri: le icone delle app vengono dal telefono e le notizie dai feed che scegli.
 
 You Launcher è un progetto indipendente, non collegato a Google né ad altre aziende. Android, Pixel e Material You sono marchi di Google LLC; gli altri nomi citati appartengono ai rispettivi proprietari e servono solo a descrivere la compatibilità.
 

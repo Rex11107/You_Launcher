@@ -770,7 +770,7 @@ final class T {
             "Tocca per cercare aggiornamenti", "Tap to check for updates",
             "Scegli You Launcher come schermata Home", "Choose You Launcher as Home screen",
             "Codice sorgente", "Source code",
-            "Caratteri con licenza SIL Open Font License, simboli Material Symbols (Apache 2.0). Meteo: Open-Meteo. Figure degli sfondi Gatto: opere CC0 e di pubblico dominio (vedi CREDITI.md). ", "Fonts under the SIL Open Font License, Material Symbols icons (Apache 2.0). Weather: Open-Meteo. Figures in the Cat wallpapers: CC0 and public domain works (see CREDITI.md). ",
+            "Caratteri con licenza SIL Open Font License, simboli Material Symbols (Apache 2.0). Meteo: Open-Meteo. ", "Fonts under the SIL Open Font License, Material Symbols icons (Apache 2.0). Weather: Open-Meteo. ",
             "Il launcher non ha server: nessun dato viene raccolto.", "The launcher has no servers: no data is collected.",
             "Rosso", "Red",
             "Arancio", "Orange",

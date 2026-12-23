@@ -17,13 +17,13 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Sfondi animati "gatto alla finestra" (vedi CatScene): seguono l'ora vera, alba e tramonto compresi.
- * Come gli altri sfondi: fermo quando non si vede, in pausa mentre si tocca la home, circa 15 fotogrammi al secondo.
+ * Come gli altri sfondi: fermo quando non si vede, in pausa mentre si tocca la home, 15 fotogrammi al secondo, 30 mentre il gatto fa un gesto.
  */
 public class CatWallpaper extends WallpaperService {
     static final String PREF = "catStyle";
     static final String[] FILES = {"catcountry", "catcity"};
     static final String[] NAMES = {"Gatto in campagna", "Gatto in città"};
-    private static final int FPS = 15;
+    private static final int FPS = 15, FPS_BUSY = 30;
     private static final float SCALE = 0.8f;
     /** Colori dichiarati ad Android per momento della giornata (notte, alba, giorno, tramonto). */
     private static final int[][] SEEDS = {{0xFF6A68B4, 0xFFC27A6B, 0xFF6F8F72, 0xFFCF8A62}, {0xFF6A68B4, 0xFFC27A6B, 0xFF6C909A, 0xFFCF8A62}};
@@ -37,10 +37,10 @@ public class CatWallpaper extends WallpaperService {
     }
 
     /** Fotogramma fisso con la luce di adesso. */
-    static Bitmap still(Context c, int scene, int w, int h) {
+    static Bitmap still(int scene, int w, int h) {
         try {
             Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-            CatScene s = new CatScene(c, scene);
+            CatScene s = new CatScene(scene);
             s.draw(new Canvas(b), w, h, CatScene.now(), 21f, 0f);
             s.release();
             return b;
@@ -204,7 +204,7 @@ public class CatWallpaper extends WallpaperService {
             }
             if (artScene != scene) {
                 if (art != null) art.release();
-                art = new CatScene(CatWallpaper.this, scene);
+                art = new CatScene(scene);
                 artScene = scene;
             }
             long now = System.nanoTime();
@@ -237,7 +237,7 @@ public class CatWallpaper extends WallpaperService {
                 if (phase >= 0 && android.os.Build.VERSION.SDK_INT >= 27) notifyColorsChanged();
                 phase = ph;
             }
-            step = ShaderWallpaper.vsyncStep(CatWallpaper.this, FPS);
+            step = ShaderWallpaper.vsyncStep(CatWallpaper.this, art.lively() ? FPS_BUSY : FPS);
             vsyncs = 0;
             if (choreo != null && fails == 0) choreo.postFrameCallback(vsync);
             else bg.postDelayed(frame, fails > 3 ? 1000 : 1000 / FPS);
@@ -253,7 +253,7 @@ public class CatWallpaper extends WallpaperService {
 
         Preview(Context c, int scene) {
             super(c);
-            art = new CatScene(c, scene);
+            art = new CatScene(scene);
             art.stepMin = 3f;
         }
 
@@ -261,7 +261,7 @@ public class CatWallpaper extends WallpaperService {
         protected void onDraw(Canvas c) {
             float t = (android.os.SystemClock.uptimeMillis() - start) / 1000f;
             art.draw(c, getWidth(), getHeight(), (from + t * 24f / 72f) % 24f, t + 5f, 0f);
-            if (running) postInvalidateDelayed(40);
+            if (running) postInvalidateOnAnimation();
         }
 
         void setRunning(boolean on) {

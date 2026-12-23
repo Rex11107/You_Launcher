@@ -1,6 +1,6 @@
 # Guida di stile
 
-Regole ricavate da dodici immagini scelte da chi usa You Launcher: sfondi piatti e pastello, fondali dipinti, interni illustrati, stampe giapponesi e paesaggi dell'Ottocento. Si imparano le tecniche, non si copiano le opere protette. Si possono riusare solo opere CC0 o di pubblico dominio, citandole nei crediti.
+Regole ricavate da dodici immagini scelte da chi usa You Launcher: sfondi piatti e pastello, fondali dipinti, interni illustrati, stampe giapponesi e paesaggi dell'Ottocento. Si imparano le tecniche, non si copiano le opere: niente immagini, personaggi o composizioni di altri.
 
 ## Colore
 1. **L'ombra cambia tinta.** Scendendo verso il buio il colore vira al blu, al petrolio o al prugna. Non si scurisce mai lo stesso colore aggiungendo nero.
@@ -27,14 +27,13 @@ Regole ricavate da dodici immagini scelte da chi usa You Launcher: sfondi piatti
 4. Le scene animate si muovono piano e per un motivo: vento, ora del giorno, tempo che fa.
 
 ## Figure e movimento
-1. **Anatomia prima dell'espressione.** Un animale si riconosce dalla sagoma: testa piccola, schiena, spalla, coscia. Niente teste giganti, occhioni, "Z", cuori o sorrisi.
-2. **Il contorno non è uguale ovunque.** Solo un filo di luce dalla parte del sole o della luna, e poche pieghe interne.
-3. **Fermo è normale.** Un gatto sta immobile per secondi, poi fa un gesto breve. Niente oscillazioni continue e regolari.
-4. **Ogni gesto ha un ordine:** prima la testa, poi il peso del corpo, poi le zampe, per ultima la coda.
-5. **Si parte e si arriva piano, i colpi sono secchi.** Zampata in un decimo di secondo, ritorno lento.
-6. **La sagoma viene da un gatto vero.** Ogni posa parte da un contorno libero (CC0 o pubblico dominio) e si muove con poche ossa, piegando il contorno invece di incollare pezzi.
-7. Il cambio di posa avviene una volta ogni qualche ora, con una dissolvenza breve (0,7 s). Meglio questo di un corpo deformato a metà strada.
-8. Le fonti di ogni figura si scrivono in [CREDITI.md](CREDITI.md).
+1. **Prima di tutto Material.** Cerchi, rettangoli tondi, tubi e triangoli smussati, tinte piatte. Niente contorni, tratteggi, texture o ritagli di immagini.
+2. **Tre toni della stessa tinta** bastano a staccare testa, corpo e zampe. Un solo accento per scena (ciotola, gomitolo).
+3. **Dai riferimenti si prendono colori e idee, mai le forme.** Ocra, mattone e petrolio vengono dalla pittura; le figure restano le nostre.
+4. **Le pose si trasformano.** Ogni posa ha le stesse parti nello stesso ordine: una diventa l'altra in un secondo e mezzo, senza dissolvenze.
+5. **Niente scatti.** Ogni movimento passa da un filtro morbido; i colpi sono rapidi ma continui.
+6. **Fermo è normale.** Pochi gesti, brevi e riconoscibili, con pause irregolari. Occhi piccoli, niente "Z" o cuori.
+7. Persone e animali lontani sono pittogrammi: si riconoscono dal gesto e dal cappello, non dai dettagli.
 
 ## Le quattro famiglie
 | Famiglia | Come è fatta | Esempi |
@@ -42,4 +41,4 @@ Regole ricavate da dodici immagini scelte da chi usa You Launcher: sfondi piatti
 | Ritagli | tinte piatte, curve larghe, pastelli | Colline, Onde pastello, Carta, Ritagli, Nastri |
 | Dipinti | pennellate corte, tre toni, fiori in primo piano | Ultima luce, Radura, Temporale |
 | Incisioni | contorno a inchiostro, righe interne, carta | Mare |
-| Finestre | silhouette nere con pelo a tratti da xilografia, controluce, figurine dipinte in lontananza | Gatto in campagna, Gatto in città |
+| Finestre | forme piatte e arrotondate, gatto a tre toni, pittogrammi in lontananza | Gatto in campagna, Gatto in città |

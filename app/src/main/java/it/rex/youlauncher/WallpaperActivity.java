@@ -539,7 +539,7 @@ public class WallpaperActivity extends Activity {
 
     /** Fotogramma fisso della scena, a risoluzione piena (da un thread di lavoro; null se non riesce). */
     private Bitmap renderStill(Class<?> svc, int scene, int w, int h) {
-        if (svc == CatWallpaper.class) return CatWallpaper.still(this, scene, w, h);
+        if (svc == CatWallpaper.class) return CatWallpaper.still(scene, w, h);
         return ShaderWallpaper.still(this, scene, w, h, ShaderWallpaper.seed(prefs, scene));
     }
 

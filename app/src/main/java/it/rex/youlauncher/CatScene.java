@@ -1,9 +1,7 @@
 package it.rex.youlauncher;
 
-import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.LightingColorFilter;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -17,7 +15,7 @@ import java.util.Random;
 
 /**
  * Sfondi "gatto alla finestra": una stanza, una finestra e fuori la campagna o la città, che cambiano con l'ora vera.
- * Silhouette piatte e pochi colori. Tutto è disegnato qui, in unità in cui la larghezza dello schermo vale 100. Le parti ferme stanno in tre immagini
+ * Forme piatte e pochi colori. Tutto è disegnato qui, in unità in cui la larghezza dello schermo vale 100. Le parti ferme stanno in tre immagini
  * rifatte una volta al minuto (cielo, paesaggio, stanza); a ogni fotogramma si muovono solo nuvole, persone, auto e gatto.
  */
 final class CatScene {
@@ -40,11 +38,9 @@ final class CatScene {
     /** Tempo vero, se il meteo è attivo: 0 asciutto, 1 pioggia, 2 neve. */
     int wet;
     private int cTop, cLow, cFar, cMid, cClay, cNear, cWood;
-    private int pose = -1, prev = -1;
-    private float changed, poked = -100f;
+    private float poked = -100f;
 
-    CatScene(Context c, int kind) {
-        if (c != null) Sagoma.load(c);
+    CatScene(int kind) {
         this.kind = kind;
         cat = new CatArt(kind == COUNTRY ? 0xFFE0B45E : 0xFFB9C07E);
     }
@@ -148,6 +144,11 @@ final class CatScene {
 
     // ---------- fotogramma ----------
 
+    /** Il gatto sta facendo un gesto: conviene disegnare più spesso. */
+    boolean lively() {
+        return cat.lively();
+    }
+
     void poke(float t) {
         poked = t;
     }
@@ -227,31 +228,18 @@ final class CatScene {
 
     private void cat(Canvas c, float t, float hour) {
         cat.night = Math.max(0.05f, night);
-        cat.edge = Theme.blend(0xFF302D36, Theme.blend(cLow, 0xFFFFE9C8, 0.35f), wet > 0 ? 0.35f : 0.75f - 0.2f * night);
-        cat.side = (day ? sunX : moonX) < CAT_X ? -1f : 1f;
+        // quasi nero, con una punta del colore dell'ora; di notte appena più chiaro delle case dietro
+        int tint = Theme.blend(Theme.blend(cNear, cTop, 0.5f), 0xFF55527E, night * 0.8f);
+        cat.deep = Theme.blend(0xFF131218, tint, 0.10f + 0.16f * night);
+        cat.body = Theme.blend(0xFF1B1A21, tint, 0.14f + 0.27f * night);
+        cat.soft = Theme.blend(0xFF2B2933, tint, 0.18f + 0.38f * night);
+        cat.accent = Theme.blend(0xFFC27A6B, cNear, 0.45f * night);
         float target = day ? sunX : moonX, gx = Math.max(-1f, Math.min(1f, (target - CAT_X) / 34f));
         float poke = t >= poked && t - poked < 2.6f ? 1f - (t - poked) / 2.6f : 0f;
         c.save();
         c.translate(CAT_X, sill + 1.4f);
         c.scale(CAT_Z, CAT_Z);
-        // cambio di posa: una dissolvenza breve; di solito avviene a schermo spento
-        int now = CatArt.pose(hour);
-        if (pose < 0) pose = now;
-        if (now != pose) {
-            prev = pose;
-            pose = now;
-            changed = t;
-        }
-        float k = prev < 0 || t < changed ? 1f : (t - changed) / 0.7f;
-        if (k < 1f) {
-            cat.draw(c, k < 0.5f ? pose : prev, t, gx, 0f);
-            int l = c.saveLayerAlpha(-45, -60, 45, 25, Math.round(255 * (k < 0.5f ? 1f - 2f * k : 2f - 2f * k)));
-            cat.draw(c, k < 0.5f ? prev : pose, t, gx, 0f);
-            c.restoreToCount(l);
-        } else {
-            prev = -1;
-            cat.draw(c, pose, t, gx, poke);
-        }
+        cat.draw(c, CatArt.pose(hour), t, gx, poke);
         c.restore();
     }
 
@@ -454,26 +442,22 @@ final class CatScene {
         if (bright) {
             birds(c, t);
             // bestie al pascolo: brucano a lungo, poi alzano la testa
-            graze(c, "pecora", 41, hor + 27.6f, 0.42f, t, 3);
-            graze(c, "pecora", 49, hor + 28.8f, -0.45f, t + 40, 5);
-            graze(c, "mucca", 63, hor + 31.5f, 0.60f, t, 7);
-            graze(c, "mucca", 86, hor + 29.5f, -0.50f, t + 25, 11);
+            sheep(c, 41, hor + 27.6f, 0.62f, 1, t, 3);
+            sheep(c, 33.5f, hor + 31.5f, 0.74f, -1, t + 40, 5);
+            cow(c, 63, hor + 31.5f, 0.72f, 1, t, 7);
+            cow(c, 86, hor + 29.5f, 0.60f, -1, t + 25, 11);
         }
-        if (bright && hour > 8.5f && hour < 12.3f) {
-            person(c, "velo", 37, hor + 47.5f, 17.5f, t);
-            person(c, "bimba", 28.5f, hor + 50f, 14f, t + 9);
+        if (bright && hour > 12.3f) for (int i = 0; i < 3; i++) bale(c, 27.4f + i * 4.6f - (i == 2 ? 2.3f + 4.6f : 0), hor + 42.5f - (i == 2 ? 3.7f : 0), 2.1f);
+        if (bright && hour > 7.5f && hour < 12.3f) {
+            farmer(c, 37.5f, hor + 48.5f, -1.05f, t, 0);
+            farmer(c, 30.5f, hor + 51f, 1.15f, t + 1.7f, 1);
         }
-        if (bright && hour > 16 && hour < 18.5f) {
-            person(c, "scialle", 41, hor + 47.5f, 17f, t);
-            person(c, "uomo", 30, hor + 49f, 13f, t + 5);
-            sheaves(c, 30.5f, hor + 49.5f);
+        if (bright && hour > 15.5f) farmer(c, 43, hor + 50.5f, 1.15f, t, 1);
+        if (bright && (hour >= 12.3f && hour <= 15.5f || hour > 16.5f)) {
+            // una donna torna a casa lungo il campo, a passi lenti
+            float way = (t * 0.7f) % 130;
+            walker(c, 112 - way, hor + 45, 1.05f, t);
         }
-        if (bright && (hour > 7.5f && hour < 9.5f || hour >= 12.3f && hour <= 14f || hour > 18f)) {
-            // una donna torna dalla fonte lungo la strada, a passi lenti
-            float x = 52 - (t * 0.55f) % 60, step = Math.abs((float) Math.sin(t * 2.3f));
-            person(c, "rame", x, hor + 45 - 0.22f * step, 18f, t);
-        }
-        if (bright && hour >= 14 && hour <= 16) cart(c, 125 - (t * 2.1f) % 175, hor + 47.5f, t);
         if (night > 0.8f) for (int i = 0; i < 9; i++) {                                 // lucciole
             float a = Math.max(0, (float) Math.sin(t * (0.7f + 0.09f * i) + i * 2.3f));
             float x = 10 + (i * 23.7f % 80) + 3 * (float) Math.sin(t * 0.21f + i), y = hor + 30 + (i * 7.3f % 24) + 1.6f * (float) Math.sin(t * 0.33f + i * 1.4f);
@@ -482,103 +466,146 @@ final class CatScene {
         }
     }
 
-    /** Animale a tre toni: luce, corpo, ombra dalla parte opposta al sole. */
-    private void graze(Canvas c, String who, float x, float y, float z, float t, int seed) {
-        Sagoma g = Sagoma.get(who);
-        if (g == null) return;
-        boolean cow = who.equals("mucca");
-        float up = CatArt.ease(CatArt.glance(t, 11f, seed) * 3f), chew = up < 0.05f ? 2.5f * (float) Math.sin(t * 3.1f) * CatArt.window(t % 6f / 6f) : 0f;
-        g.rest();
-        g.turn("h", (cow ? -24f : -30f) * (1f - up) + chew);
-        g.turn("t0", 13f * CatArt.window(CatArt.gesture(t, 8f, 2.2f, seed)) * (float) Math.sin(t * 5f));
-        g.pose(1f, 1f);
-        Path p = g.path('o');
-        int light = Theme.blend(cLow, cow ? 0xFFF7F0E2 : 0xFFF1E6D2, 0.72f), shade = Theme.blend(light, Theme.blend(cNear, 0xFF6B6A86, 0.45f), 0.52f);
+    // Figure lontane: solo cerchi, rettangoli tondi e tubi. I colori (ocra, mattone, petrolio) prendono la luce dell'ora.
+
+    private int cloth(int col) {
+        return Theme.blend(col, cLow, 0.24f);
+    }
+
+    private void tube(Canvas c, float x, float y, float x2, float y2, float w, int col) {
+        c.drawLine(x, y, x2, y2, stroke(col, w));
+    }
+
+    /** Quanto è alzata la testa di una bestia (0 bruca, 1 guarda), con un leggero masticare. */
+    private static float grazing(float t, int seed) {
+        float up = CatArt.ease(CatArt.glance(t, 11f, seed) * 2.5f);
+        return up + (1f - up) * 0.07f * (float) Math.sin(t * 2.6f);
+    }
+
+    private void cow(Canvas c, float x, float y, float z, int dir, float t, int seed) {
+        int light = Theme.blend(0xFFF4EBDD, cLow, 0.30f), patch = cloth(0xFF8C5A48), far = Theme.blend(light, cNear, 0.34f);
         c.save();
         c.translate(x, y);
-        oval(c, 0, 0, 13f * Math.abs(z), 1.1f * Math.abs(z), raw(Theme.alpha(cNear, 0.22f)));
+        oval(c, 0, 0, 7.6f * z, 0.9f * z, raw(Theme.alpha(cNear, 0.20f)));
+        c.scale(z * dir, z);
+        tube(c, -3, -4, -3, -0.8f, 1.4f, far);
+        tube(c, 5, -4, 5, -0.8f, 1.4f, far);
+        float wag = 1.6f * CatArt.window(CatArt.gesture(t, 8f, 2.6f, seed)) * (float) Math.sin(t * 4.5f);
+        Path tail = new Path();
+        tail.moveTo(6.4f, -8.6f);
+        tail.quadTo(8, -7, 7.6f + wag, -3.4f);
+        c.drawPath(tail, stroke(light, 0.6f));
+        box(c, -6.4f, -10, 6.8f, -3.2f, 2.8f, raw(light));
+        c.save();
+        Path hide = new Path();
+        r.set(-6.4f, -10, 6.8f, -3.2f);
+        hide.addRoundRect(r, 2.8f, 2.8f, Path.Direction.CW);
+        c.clipPath(hide);
+        oval(c, 3.8f, -9.4f, 3.4f, 2.8f, raw(patch));
+        oval(c, -2.6f, -4.2f, 2.4f, 1.9f, p);
+        c.restore();
+        tube(c, -4.8f, -4, -4.8f, -0.7f, 1.5f, light);
+        tube(c, 3.4f, -4, 3.4f, -0.7f, 1.5f, light);
+        c.translate(-5.6f, -8.2f);
+        c.rotate(-58 + 62 * grazing(t, seed));
+        tube(c, 0, 0, -3.2f, -1, 2.6f, light);
+        box(c, -7.2f, -3, -2.6f, 0.4f, 1.5f, raw(patch));
+        box(c, -7.4f, -1.9f, -5.7f, 0.5f, 0.85f, raw(cloth(0xFFD9A08C)));
+        tube(c, -3, -2.9f, -2.2f, -4.2f, 0.5f, far);
+        c.restore();
+    }
+
+    private void sheep(Canvas c, float x, float y, float z, int dir, float t, int seed) {
+        int wool = Theme.blend(0xFFF1E8DA, cLow, 0.34f), dark = Theme.blend(cNear, cMid, 0.18f);
+        c.save();
+        c.translate(x, y);
+        oval(c, 0, 0, 4.4f * z, 0.7f * z, raw(Theme.alpha(cNear, 0.20f)));
+        c.scale(z * dir, z);
+        for (float lx : new float[]{-1.9f, -0.7f, 1.3f, 2.4f}) tube(c, lx, -2, lx, -0.5f, 0.8f, dark);
+        // la lana è una forma a petali, come quelle di Material
+        for (int i = 0; i < 9; i++) {
+            double a = i * 2 * Math.PI / 9;
+            c.drawCircle(0.2f + 2.7f * (float) Math.cos(a), -4 + 1.5f * (float) Math.sin(a), 1.25f, raw(wool));
+        }
+        oval(c, 0.2f, -4, 3, 1.8f, p);
+        c.translate(-2.9f, -4.8f);
+        c.rotate(-48 + 50 * grazing(t, seed));
+        box(c, -2.7f, -1.1f, 0.3f, 0.9f, 0.95f, raw(dark));
+        oval(c, 0, -1, 0.95f, 0.7f, raw(wool));
+        c.restore();
+    }
+
+    /** Balla di fieno rotonda. */
+    private void bale(Canvas c, float x, float y, float q) {
+        int hay = cloth(0xFFDDAE5C);
+        c.drawCircle(x, y - q, q, raw(hay));
+        for (int i = 1; i <= 2; i++) c.drawCircle(x, y - q, q * (0.34f * i - 0.04f), stroke(Theme.blend(hay, cNear, 0.24f), 0.35f));
+    }
+
+    /** Contadino (0 donna con il fazzoletto, 1 uomo con il cappello; z negativo = girato a destra) che zappa: alza piano, cala deciso, poi riposa. */
+    private void farmer(Canvas c, float x, float y, float z, float t, int who) {
+        int skin = cloth(0xFFC98F6E), straw = cloth(0xFFE0B768), top = cloth(who == 0 ? 0xFFE9DCC4 : 0xFFCF9A48), low = cloth(who == 0 ? 0xFF9C4F43 : 0xFF3F5D66), wood = Theme.blend(cNear, 0xFF7B5A44, 0.5f);
+        float n = t % 9f, beat = n < 6.4f ? n % 1.6f / 1.6f : 0f, up = beat < 0.6f ? CatArt.ease(beat / 0.6f) : 1f - CatArt.ease((beat - 0.6f) / 0.2f);
+        c.save();
+        c.translate(x, y);
+        oval(c, 0, 0, 3.2f * Math.abs(z), 0.6f * Math.abs(z), raw(Theme.alpha(cNear, 0.24f)));
         c.scale(z, Math.abs(z));
-        float lx = (sunX < x ? -1 : 1) * Math.signum(z);
-        c.drawPath(p, raw(shade));
+        if (who == 0) skirt(c, low, 0);
+        else {
+            tube(c, -0.7f, -4.6f, -1, -0.7f, 1.5f, low);
+            tube(c, 0.8f, -4.6f, 1.1f, -0.7f, 1.5f, Theme.blend(low, cNear, 0.22f));
+        }
+        c.rotate(-20 + 12 * up, 0, -4.6f);                                  // la schiena si raddrizza quando alza la zappa
+        box(c, -1.6f, -8.8f, 1.6f, -4, 1.4f, raw(top));
         c.save();
-        c.clipPath(p);
-        c.translate(lx * 1.1f, cow ? -3.4f : -2.2f);
-        c.drawPath(p, raw(light));
+        c.rotate(74 * up, -0.2f, -7.8f);
+        tube(c, -2.4f, -6.4f, -8.4f, -3.4f, 0.45f, wood);
+        tube(c, -8.4f, -3.4f, -8.9f, -1.9f, 0.9f, Theme.blend(cNear, cLow, 0.35f));
+        tube(c, -0.2f, -7.8f, -3.6f, -6, 1.1f, top);
+        c.drawCircle(-3.8f, -5.8f, 0.6f, raw(skin));
         c.restore();
+        c.drawCircle(-0.4f, -10.2f, 1.45f, raw(skin));
+        if (who == 0) scarf(c, -0.4f, -10.2f, cloth(0xFFE9DCC4));
+        else {
+            box(c, -3.1f, -11.4f, 2.3f, -10.6f, 0.4f, raw(straw));
+            box(c, -1.8f, -12.9f, 1, -10.9f, 0.9f, p);
+        }
         c.restore();
     }
 
-    /** Figura presa da un dipinto dei Macchiaioli, ridotta a poche macchie; prende la luce dell'ora. */
-    private void person(Canvas c, String who, float x, float y, float tall, float t) {
-        Bitmap b = Sagoma.person(who);
-        if (b == null) return;
-        float w = tall * b.getWidth() / b.getHeight(), lean = 0.012f * CatArt.glance(t, 6.5f, 90);
-        Path sh = new Path();                                               // ombra lunga, dalla parte opposta al sole
-        float d = sunX < x ? 1 : -1, len = 3f + 9f * (1f - Math.min(1f, el));
-        sh.moveTo(x - w * 0.32f, y - 0.2f);
-        sh.lineTo(x + w * 0.32f, y - 0.2f);
-        sh.lineTo(x + d * len + w * 0.12f, y - 1.5f);
-        sh.lineTo(x + d * len - w * 0.12f, y - 1.7f);
-        sh.close();
-        c.drawPath(sh, raw(Theme.alpha(cNear, 0.30f)));
-        bmp.setColorFilter(new LightingColorFilter(Theme.blend(0xFFFFFFFF, cLow, 0.42f) & 0xFFFFFF, 0x0A0806));
+    private void skirt(Canvas c, int col, float sway) {
+        Path s = new Path();
+        s.moveTo(-1.3f, -5.2f);
+        s.lineTo(1.3f, -5.2f);
+        s.quadTo(1.9f, -2.6f, 2.5f + sway, -0.7f);
+        s.quadTo(sway, 0.2f, -2.5f + sway, -0.7f);
+        s.quadTo(-1.9f, -2.6f, -1.3f, -5.2f);
+        s.close();
+        c.drawPath(s, raw(col));
+    }
+
+    /** Fazzoletto: mezzo cerchio sulla nuca. */
+    private void scarf(Canvas c, float x, float y, int col) {
+        r.set(x - 1.65f, y - 1.65f, x + 1.65f, y + 1.65f);
+        c.drawArc(r, 235, 200, true, raw(col));
+    }
+
+    /** Donna che cammina con la cesta sul fianco. */
+    private void walker(Canvas c, float x, float y, float z, float t) {
+        float s = (float) Math.sin(t * 2.4f);
         c.save();
         c.translate(x, y);
-        c.skew(lean, 0);
-        r.set(-w / 2, -tall, w / 2, 0);
-        c.drawBitmap(b, null, r, bmp);
-        c.restore();
-        bmp.setColorFilter(null);
-    }
-
-    /** Covoni davanti al mietitore. */
-    private void sheaves(Canvas c, float x, float y) {
-        int hay = Theme.blend(cClay, 0xFFE2B866, 0.62f), dark = Theme.blend(hay, cNear, 0.38f);
-        for (int i = 0; i < 3; i++) {
-            float sx = x - 4.6f + i * 4.2f, h = 4.6f + 0.9f * (i % 2);
-            for (int k = 0; k < 11; k++) {
-                float a = (k - 5) / 5f;
-                Path s = new Path();
-                s.moveTo(sx + a * 1.5f - 0.3f, y + 0.4f);
-                s.quadTo(sx + a * 0.5f, y - h * 0.45f, sx + a * 2.3f, y - h + Math.abs(a) * 1.1f);
-                s.quadTo(sx + a * 0.8f + 0.3f, y - h * 0.4f, sx + a * 1.5f + 0.35f, y + 0.4f);
-                s.close();
-                c.drawPath(s, raw(k % 3 == 0 ? dark : hay));
-            }
-            c.drawLine(sx - 0.8f, y - h * 0.42f, sx + 0.8f, y - h * 0.42f, stroke(dark, 0.45f));
-        }
-    }
-
-    /** Carro di fieno: il cavallo va al passo, le ruote girano quanto la strada percorsa. */
-    private void cart(Canvas c, float x, float y, float t) {
-        Sagoma g = Sagoma.get("carro");
-        if (g == null) return;
-        g.rest();
-        float q = t * 3.4f;
-        for (int i = 0; i < 4; i++) g.turn("l" + i, 13f * (float) Math.sin(q + new float[]{0f, 3.1f, 3.9f, 0.8f}[i]));
-        g.pose(1f, 1f);
-        Path p = g.path('o');
-        float z = 0.86f, v = 2.1f / z;
-        c.save();
-        c.translate(x, y + 0.10f * (float) Math.sin(q * 2));
+        oval(c, 0, 0, 3 * z, 0.55f * z, raw(Theme.alpha(cNear, 0.24f)));
         c.scale(z, z);
-        c.drawPath(p, raw(cNear));
-        c.save();                                                           // fieno: solo il carico, con la luce in alto
-        c.clipPath(p);
-        c.clipRect(-1.6f, -20f, 20f, -3.6f);
-        int hay = Theme.blend(cClay, 0xFFE2B866, 0.62f);
-        c.drawPath(p, raw(Theme.blend(hay, cNear, 0.34f)));
-        c.translate(sunX < x ? -0.6f : 0.6f, -2.6f);
-        c.drawPath(p, raw(hay));
-        c.restore();
-        for (float[] w : new float[][]{{-0.83f, -1.58f, 1.35f}, {12.1f, -2.34f, 2.0f}}) {
-            c.drawCircle(w[0], w[1], w[2], raw(Theme.blend(cNear, cClay, 0.55f)));
-            for (int i = 0; i < 4; i++) {
-                double a = -t * v / w[2] + i * Math.PI / 4;
-                float ax = w[2] * (float) Math.cos(a), ay = w[2] * (float) Math.sin(a);
-                c.drawLine(w[0] - ax, w[1] - ay, w[0] + ax, w[1] + ay, stroke(cNear, 0.26f));
-            }
-        }
+        c.translate(0, -0.18f * Math.abs(s));
+        tube(c, -0.6f, -1.2f, -0.6f + 0.8f * s, -0.4f, 0.8f, Theme.blend(cNear, cLow, 0.1f));
+        tube(c, 0.6f, -1.2f, 0.6f - 0.8f * s, -0.4f, 0.8f, Theme.blend(cNear, cLow, 0.1f));
+        skirt(c, cloth(0xFF3F6B66), 0.22f * s);
+        box(c, -1.5f, -9, 1.5f, -4.2f, 1.3f, raw(cloth(0xFFC27A6B)));
+        box(c, 0.2f, -6.4f, 3.8f, -4, 0.9f, raw(cloth(0xFFDDAE5C)));
+        tube(c, 0.3f, -7.8f, 1.9f, -6, 1, cloth(0xFFB66C5E));
+        c.drawCircle(-0.2f, -10.4f, 1.45f, raw(cloth(0xFFC98F6E)));
+        scarf(c, -0.2f, -10.4f, cloth(0xFFE0B768));
         c.restore();
     }
 

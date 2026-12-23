@@ -2,6 +2,14 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.39
+**Gatto alla finestra, in stile Material**
+- Gatto ridisegnato con forme piatte e arrotondate, in tre toni della stessa tinta. Tolti pelo a tratti, sagome ricalcate e figure ritagliate dai dipinti.
+- Cambio di posa senza dissolvenze: le forme si trasformano l'una nell'altra.
+- Contadini, mucche, pecore e balle di fieno rifatti nello stesso stile, con i colori della campagna.
+- Corretto: il gatto si deformava quando anteprima e sfondo attivo erano aperti insieme.
+- Corretto: scatti e gesti troncati. Mentre il gatto si muove i fotogrammi raddoppiano (30 al secondo), da fermo restano 15.
+
 ## 1.0.38
 **Gatto alla finestra: figure vere, non più costruite**
 - Il gatto parte da sagome libere di gatti veri; quello che dorme da una xilografia di inizio Novecento. È nero e piatto come il resto della scena, con il pelo a piccoli tratti sul lato in luce.
