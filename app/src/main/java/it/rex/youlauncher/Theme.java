@@ -46,6 +46,8 @@ final class Theme {
     /** Ruoli in più di Material 3. */
     final int surfaceHigh, secondaryContainer, onSecondaryContainer, tertiary, tertiaryContainer, outline;
     final Palette palette;
+    /** Un tono della palette fissato alla costruzione: quella del sistema cambia da sola, questo dice se è successo. */
+    final int paletteKey;
     /** Testo direttamente sopra lo sfondo (At a Glance, nomi delle app): scuro solo se lo sfondo è chiaro. */
     final int onWall;
     final boolean darkOnWall;
@@ -72,6 +74,7 @@ final class Theme {
 
         Palette pal = Palette.of(c, p.getInt("accentC", 0));
         palette = pal;
+        paletteKey = pal.tone(Palette.A1, 40);
         final int A1 = Palette.A1, A2 = Palette.A2, A3 = Palette.A3, N1 = Palette.N1, N2 = Palette.N2;
         // con lo sfondo visibile le schede sono appena trasparenti, così il colore dello sfondo affiora;
         // con il vetro tonale lo sono molto di più

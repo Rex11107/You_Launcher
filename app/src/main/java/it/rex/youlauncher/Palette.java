@@ -40,8 +40,20 @@ final class Palette {
      */
     static Palette of(Context c, int seed) {
         if (seed != 0) return new Palette(c, false, seed);
-        if (Build.VERSION.SDK_INT >= 31) return new Palette(c, true, BASELINE);
+        int live = ShaderWallpaper.activeSeed(c);
+        if (Build.VERSION.SDK_INT >= 31) {
+            Palette sys = new Palette(c, true, BASELINE);
+            // con uno sfondo animato del launcher alcuni telefoni tengono i colori dello sfondo di prima:
+            // se la tinta del sistema è lontana da quella della scena, la palette si calcola qui
+            if (live == 0 || hueGap(sys.tone(A1, 40), live) < 40f) return sys;
+        }
+        if (live != 0) return new Palette(c, false, live);
         return new Palette(c, false, wallpaperSeed(c));
+    }
+
+    private static float hueGap(int a, int b) {
+        float d = Math.abs(hsl(a)[0] - hsl(b)[0]) % 360f;
+        return d > 180f ? 360f - d : d;
     }
 
     /** Colore della famiglia f al tono t (0..100). */

@@ -536,7 +536,7 @@ public class WallpaperActivity extends Activity {
 
     /** Fotogramma fisso della scena, a risoluzione piena (da un thread di lavoro; null se non riesce). */
     private Bitmap renderStill(Class<?> svc, int scene, int w, int h) {
-        return ShaderWallpaper.still(this, scene, w, h, th.accent);
+        return ShaderWallpaper.still(this, scene, w, h, ShaderWallpaper.seed(prefs, scene));
     }
 
     /** Immagine fissa sulla home o sulla schermata di blocco, con un esito chiaro. */

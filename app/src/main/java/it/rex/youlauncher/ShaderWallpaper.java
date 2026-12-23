@@ -31,6 +31,27 @@ import java.util.concurrent.TimeUnit;
 public class ShaderWallpaper extends WallpaperService {
     static final String PREF = "glStyle";
     static final String[] FILES = {"blackhole", "aurora", "nebula", "fluid"};
+    /** Colori che ogni scena dichiara ad Android (principale, secondario, terzo): da qui nasce la palette Material You. */
+    private static final int[][] COLORS = {{0xFFD9803A, 0xFF7A4522, 0xFFF2D3A0}, {0xFF2BB57C, 0xFF6A4FB0, 0xFF14525A},
+            {0xFF9A45AE, 0xFF2F6E95, 0xFF5A1F66}, {0xFF735CD9, 0xFF3F6FB5, 0xFFA04FA8}};
+
+    /** Colore principale di una scena. Il gradiente fluido segue il colore scelto nelle impostazioni, se c'è. */
+    static int seed(SharedPreferences p, int scene) {
+        int own = p.getInt("accentC", 0);
+        return scene == 3 && own != 0 ? 0xFF000000 | own : COLORS[scene][0];
+    }
+
+    /** Colore della scena attiva, se lo sfondo della home è uno di questi; 0 altrimenti. */
+    static int activeSeed(android.content.Context c) {
+        try {
+            android.app.WallpaperInfo i = android.app.WallpaperManager.getInstance(c).getWallpaperInfo();
+            if (i == null || !c.getPackageName().equals(i.getPackageName())) return 0;
+            SharedPreferences p = c.getSharedPreferences("dot", MODE_PRIVATE);
+            return seed(p, Math.max(0, Math.min(FILES.length - 1, p.getInt(PREF, 0))));
+        } catch (Throwable e) {
+            return 0;
+        }
+    }
     static final String[] NAMES = {"Buco nero realistico", "Aurora", "Nebulosa", "Gradiente fluido"};
     /** Risoluzione di lavoro rispetto allo schermo, per scena (le scene sono morbide: non si nota). */
     private static final float[] SCALE = {0.42f, 0.36f, 0.33f, 0.25f};
@@ -172,11 +193,21 @@ public class ShaderWallpaper extends WallpaperService {
         private void readPrefs() {
             ripples = prefs.getBoolean("wallRipple", true);
             scene = Math.max(0, Math.min(FILES.length - 1, prefs.getInt(PREF, 0)));
-            try {
-                int a = Theme.build(ShaderWallpaper.this, prefs).accent;
-                accent = new float[]{((a >> 16) & 255) / 255f, ((a >> 8) & 255) / 255f, (a & 255) / 255f};
-            } catch (Exception ignored) {
-            }
+            // colore proprio della scena, non quello del tema: il tema lo prende da qui, altrimenti si rincorrerebbero
+            int a = seed(prefs, scene);
+            accent = new float[]{((a >> 16) & 255) / 255f, ((a >> 8) & 255) / 255f, (a & 255) / 255f};
+        }
+
+        /** Senza questa risposta Android tiene i colori dello sfondo di prima. */
+        @Override
+        public android.app.WallpaperColors onComputeColors() {
+            if (android.os.Build.VERSION.SDK_INT < 27) return null;
+            android.graphics.Color a = android.graphics.Color.valueOf(seed(prefs, scene)),
+                    b = android.graphics.Color.valueOf(COLORS[scene][1]), d = android.graphics.Color.valueOf(COLORS[scene][2]);
+            // le scene sono scure: testo chiaro e tema scuro consentito
+            return android.os.Build.VERSION.SDK_INT >= 31
+                    ? new android.app.WallpaperColors(a, b, d, android.app.WallpaperColors.HINT_SUPPORTS_DARK_THEME)
+                    : new android.app.WallpaperColors(a, b, d);
         }
 
         @Override
@@ -185,6 +216,7 @@ public class ShaderWallpaper extends WallpaperService {
                 int old = scene;
                 readPrefs();
                 if (old != scene) applySize(getSurfaceHolder());
+                if ((old != scene || scene == 3) && android.os.Build.VERSION.SDK_INT >= 27) notifyColorsChanged();
             }
         }
 

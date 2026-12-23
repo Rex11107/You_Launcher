@@ -351,6 +351,10 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         });
 
         launcherApps.registerCallback(appsCallback, ui);
+        if (Build.VERSION.SDK_INT >= 27) {
+            android.app.WallpaperManager.getInstance(this)
+                    .addOnColorsChangedListener((android.app.WallpaperManager.OnColorsChangedListener) wallListener, ui);
+        }
         loadApps();
         if (getIntent() != null && getIntent().hasExtra("blocked")) {
             final Intent bi = getIntent();
@@ -398,6 +402,10 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             return;
         }
         if (!settingsOpen && autoTheme(getResources().getConfiguration())) return;
+        if (wallColorsChanged()) {
+            recreate();
+            return;
+        }
         try {
             host.startListening();
         } catch (Exception ignored) {
@@ -437,6 +445,27 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     }
 
     private static final long WAKE_DELAY_MS = 350;
+
+    /** I colori dello sfondo sono cambiati dopo che la home è stata disegnata? (Solo con i colori automatici.) */
+    private boolean wallColorsChanged() {
+        return prefs.getInt("accentC", 0) == 0 && Palette.of(this, 0).tone(Palette.A1, 40) != th.paletteKey;
+    }
+
+    private final Runnable recolor = this::recolorNow;
+
+    private void recolorNow() {
+        // con qualcosa di aperto sopra la home si aspetta: ci pensa il prossimo ritorno
+        if (destroyed || !started || settingsOpen || drawerOpen || panelOpen || dragSrc >= 0 || resizer != null) return;
+        if (wallColorsChanged()) recreate();
+    }
+
+    /** Android avvisa subito, ma prepara la palette un attimo dopo: si guarda due volte. */
+    private final Object wallListener = Build.VERSION.SDK_INT < 27 ? null
+            : (android.app.WallpaperManager.OnColorsChangedListener) (colors, which) -> {
+        ui.removeCallbacks(recolor);
+        ui.postDelayed(recolor, 500);
+        ui.postDelayed(recolor, 2500);
+    };
 
     /** Lavoro al ritorno sulla home, rimandato a gesto finito (vedi onStart). */
     private final Runnable wakeWork = new Runnable() {
@@ -542,6 +571,10 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         TiltLight.get().setRunning(this, false);
         TiltLight.get().clearViews();
         launcherApps.unregisterCallback(appsCallback);
+        if (Build.VERSION.SDK_INT >= 27) {
+            android.app.WallpaperManager.getInstance(this)
+                    .removeOnColorsChangedListener((android.app.WallpaperManager.OnColorsChangedListener) wallListener);
+        }
         ui.removeCallbacksAndMessages(null);
         if (locCancel != null) locCancel.cancel();
         StepsPopup.release();
@@ -987,6 +1020,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             arc = new ArcDock(this, th);
             ((ArcDock.Box) homeBox).below = searchBar;
             ((ArcDock.Box) homeBox).setArc(arc);
+            arc.addOnLayoutChangeListener((v, l, t, rr, b, ol, ot, or, ob) -> indicator.invalidate()); // i punti gli fanno posto
         }
 
         root.addView(home, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -2270,6 +2304,11 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         protected void onDraw(Canvas cv) {
             int n = Math.max(1, pages), st = prefs.getInt("indicator", 0);
             if (st == 3) return;
+            // con il carosello nell'angolo i punti stanno al centro dello spazio libero, non sotto la fascia
+            if (arc != null) {
+                float taken = Math.min(arc.reach(), getWidth() - 48 * dp) / 2f;
+                cv.translate(arc.onRight() ? -taken : taken, 0);
+            }
             float r = 3.2f * dp, gap = 12 * dp;
             if (st > 0) {
                 // 1: il punto della pagina attuale si allunga; 2: trattini

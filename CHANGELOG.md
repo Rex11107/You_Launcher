@@ -2,6 +2,12 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.32
+- **I colori seguono gli sfondi animati.** Buco nero, aurora, nebulosa e gradiente dichiarano i loro colori ad Android: prima restavano quelli dello sfondo precedente. Se il telefono non li adotta, la palette la calcola il launcher.
+- La home si ricolora da sola quando cambia lo sfondo, anche se lo cambi da un'altra app.
+- Il gradiente fluido ha un colore proprio quando i colori sono automatici; con un colore scelto segue quello.
+- Con il dock a carosello l'indicatore delle pagine sta al centro dello spazio libero e non finisce più sotto la fascia.
+
 ## 1.0.31
 **Licenze e marchi**
 - Controllati caratteri, simboli, immagini, sfondi, codice e testi: tutto è originale di questo progetto o ha una licenza libera indicata nell'app e nel README.

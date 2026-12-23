@@ -113,6 +113,15 @@ class ArcDock extends ViewGroup {
         invalidate();
     }
 
+    /** Quanto la fascia sporge dall'angolo lungo il bordo in basso. */
+    float reach() {
+        return m.radius + m.thick / 2f;
+    }
+
+    boolean onRight() {
+        return m.right;
+    }
+
     /** Il rettangolo (coordinate dello schermo) finisce sotto la fascia? */
     boolean covers(float l, float t, float r, float b) {
         for (int i = 0; i <= 4; i++) for (int j = 0; j <= 4; j++) if (hit(l + (r - l) * i / 4f, t + (b - t) * j / 4f, 0)) return true;
