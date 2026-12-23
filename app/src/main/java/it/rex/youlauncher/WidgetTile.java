@@ -78,7 +78,47 @@ class WidgetTile extends View {
     @Override
     protected void onWindowVisibilityChanged(int v) {
         super.onWindowVisibilityChanged(v);
-        if (v == VISIBLE) invalidate();
+        long now = SystemClock.uptimeMillis();
+        if (v == VISIBLE) {
+            // tornando sulla home dopo un po', anelli e barre si riempiono da zero
+            if (Draw.anim && now - hiddenAt > 8000) growAt = now;
+            invalidate();
+        } else hiddenAt = now;
+    }
+
+    private long growAt, hiddenAt = -10_000;
+
+    /** Quanto è pieno un indicatore durante l'entrata (1 = al suo valore). */
+    private float grow() {
+        if (growAt == 0 || skin == PLAIN) return 1f;
+        float k = (SystemClock.uptimeMillis() - growAt) / 1000f;
+        if (k >= 1f) {
+            growAt = 0;
+            return 1f;
+        }
+        animating = true;
+        return GROW.getInterpolation(Math.max(0f, k));
+    }
+
+    private static final android.view.animation.Interpolator GROW = Motion.spring(0.8f);
+
+    /** Risposta al tocco: 0 morbida, 1 elastica, 2 spenta. */
+    static int press;
+
+    /** Il widget si rimpicciolisce sotto il dito e torna con una molla. */
+    private void squeeze(android.view.MotionEvent e) {
+        int a = e.getActionMasked();
+        if (press == 2 || !Draw.anim || !isClickable()) return;
+        if (a == android.view.MotionEvent.ACTION_DOWN) {
+            float k = press == 1 ? 0.93f : 0.965f;
+            animate().scaleX(k).scaleY(k).setStartDelay(50).setDuration(Motion.QUICK).setInterpolator(Motion.STANDARD).start();
+        } else if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) bounce();
+    }
+
+    /** Torna alla misura piena con una molla. */
+    void bounce() {
+        animate().scaleX(1f).scaleY(1f).setStartDelay(0).setDuration(Motion.POP + 80)
+                .setInterpolator(press == 1 ? Motion.spring(0.38f) : Motion.spring(0.7f)).start();
     }
 
     WidgetTile(Context c, Item item, Theme th, boolean h24) {
@@ -86,6 +126,7 @@ class WidgetTile extends View {
         this.item = item;
         this.th = th;
         this.h24 = h24;
+        role = roleOf(item.type);
     }
 
     // ---------- accessibilità: cosa legge TalkBack ----------
@@ -196,6 +237,44 @@ class WidgetTile extends View {
     /** Sfondo sfocato per i widget "Vetro" quando il materiale generale non è il vetro (null = non serve o non c'è). */
     static Bitmap ownGlass;
 
+    /** Look generale: "you" (Material You), "dots" (puntini) o "plain" (essenziale). Ogni widget può averne uno suo ("skin"). */
+    static String globalSkin = "you";
+    private static final int YOU = 0, DOTS = 1, PLAIN = 2;
+    private int skin = PLAIN;
+    /** Ruolo di colore del tipo di widget nei look nuovi: 1 primario, 2 secondario, 3 terziario, 4 neutro. */
+    private final int role;
+
+    static String[][] skins() {
+        return new String[][]{{"you", "Material You"}, {"dots", T.t("Puntini")}, {"plain", T.t("Essenziale")}};
+    }
+
+    private static int roleOf(String type) {
+        switch (type) {
+            case "weather": case "weather_week": case "weather_hours": case "sun": case "steps": case "clock_pill": return 1;
+            case "clock_dots": case "clock_analog": case "clock_stack": case "clock_ring": case "year": case "day": case "compass": case "torch": case "focus": return 2;
+            case "date_big": case "date_dot": case "countdown": case "counter": case "note": case "battery_ring": case "battery_pill": return 3;
+            default: return 4;
+        }
+    }
+
+    /** Ruolo in uso: solo sul fondo tonale e senza un colore scelto a mano. Con i puntini la scheda resta neutra. */
+    private int role() {
+        return skin == PLAIN || item.tone != 0 || pal != null ? 0 : skin == DOTS ? 4 : role;
+    }
+
+    /** Tono della tinta del ruolo; per il neutro l'accento resta il primario. */
+    private int rt(int t, boolean accent) {
+        int r = role();
+        return 0xFF000000 | th.palette.tone(r == 1 || r == 4 && accent ? Palette.A1 : r == 2 ? Palette.A2 : r == 3 ? Palette.A3 : Palette.N2, t);
+    }
+
+    private static Typeface bold;
+
+    private static Typeface boldNum() {
+        if (bold == null) bold = android.os.Build.VERSION.SDK_INT >= 28 ? Typeface.create(Fonts.light, 600, false) : Typeface.create(Fonts.light, Typeface.BOLD);
+        return bold;
+    }
+
     private String readData;
     private String look = "", colorKey = "";
     private int shapeOwn = Shapes.INHERIT;
@@ -207,11 +286,14 @@ class WidgetTile extends View {
 
     /** Rilegge le scelte del widget solo se sono cambiate. */
     private void readLook() {
-        String sig = item.data + "|" + globalFont + "|" + globalColor;
+        String sig = item.data + "|" + globalFont + "|" + globalColor + "|" + globalSkin;
         if (sig.equals(readData)) return;
         readData = sig;
         shapeOwn = Shapes.parse(WData.get(item, "shape", ""), Shapes.INHERIT);
         look = WData.get(item, "style", "");
+        String sk = WData.get(item, "skin", "");
+        if (sk.isEmpty()) sk = globalSkin;
+        skin = "plain".equals(sk) ? PLAIN : "dots".equals(sk) ? DOTS : YOU;
         String f = WData.get(item, "font", "");
         face = Fonts.face(getContext(), f.isEmpty() ? globalFont : f);
         try {
@@ -250,7 +332,7 @@ class WidgetTile extends View {
         return exact != 0 ? exact : ct(th.darkOnWall ? 35 : 80);
     }
 
-    private Typeface num() { return face != null ? face : th.numFace; }
+    private Typeface num() { return face != null ? face : skin == PLAIN || item.tone == 3 || Fonts.custom != null ? th.numFace : boldNum(); }
     private Typeface lab() { return face != null ? face : th.labelFace; }
     private Typeface body() { return face != null ? face : th.bodyFace; }
     private Typeface title() { return face != null ? face : th.titleFace; }
@@ -263,6 +345,8 @@ class WidgetTile extends View {
             int c = pal != null ? ct(th.darkOnWall ? 92 : 14) : th.palette.tone(Palette.N2, th.darkOnWall ? 95 : 12);
             return Theme.alpha(0xFF000000 | c, 0.42f);
         }
+        if (role() == 4) return th.tile;
+        if (role() > 0) return (th.tile & 0xFF000000) | (rt(th.light ? 90 : 30, false) & 0xFFFFFF);
         if (pal != null) {
             int c = ct(item.tone == 1 ? (th.light ? 80 : 32) : item.tone == 2 ? (th.light ? 40 : 80) : th.light ? 91 : 18);
             return item.tone == 2 ? c : (th.tile & 0xFF000000) | (c & 0xFFFFFF);
@@ -276,11 +360,13 @@ class WidgetTile extends View {
     }
 
     private int fg() {
+        if (role() > 0) return rt(th.light ? 10 : 93, false);
         if (pal != null) return wallish() ? wallOwn() : item.tone == 2 ? ct(th.light ? 100 : 20) : ct(th.light ? 10 : 93);
         return wallish() ? th.onWall : item.tone == 1 ? th.onTileAlt : item.tone == 2 ? th.onAccent : th.onTile;
     }
 
     private int sub() {
+        if (role() > 0) return Theme.alpha(fg(), 0.78f);
         if (pal != null) return Theme.alpha(fg(), 0.78f);
         if (wallish()) return Theme.alpha(th.onWall, 0.78f);
         if (item.tone == 2) return Theme.alpha(th.onAccent, 0.8f);
@@ -289,6 +375,7 @@ class WidgetTile extends View {
     }
 
     private int acc() {
+        if (role() > 0) return rt(th.light ? 40 : 80, true);
         if (pal != null) return wallish() || item.tone == 2 ? fg() : ct(th.light ? 38 : 80);
         if (item.tone == 4) return th.palette.tone(Palette.A1, th.darkOnWall ? 35 : 80);
         return wallish() ? th.onWall : item.tone == 2 ? th.onAccent : th.accent;
@@ -296,14 +383,14 @@ class WidgetTile extends View {
 
     /** Accento per le scritte: più chiaro del blu pieno, così si legge sulla tessera. */
     private int accT() {
-        if (pal != null) return acc();
-        if (item.tone == 4) return acc();
+        if (pal != null || item.tone == 4 || role() > 0) return acc();
         return wallish() ? th.onWall : item.tone == 2 ? th.onAccent : th.accentText;
     }
 
     /** Colore di testi e simboli sopra una parte riempita con fill. */
     private int on(int fill) {
         if (item.tone == 2) return 0xFF000000 | bgColor();
+        if (role() > 0) return rt(th.light ? 100 : 20, true);
         if (pal == null && !wallish()) return th.onAccent;
         return Theme.contrast(fill, 0xFF101014) >= Theme.contrast(fill, 0xFFFFFFFF) ? 0xFF101014 : 0xFFFFFFFF;
     }
@@ -331,6 +418,22 @@ class WidgetTile extends View {
         return s == Shapes.INHERIT ? globalShape : s;
     }
 
+    /** Nel look Material You alcuni widget hanno la forma che li fa riconoscere; gli altri seguono la misura. */
+    private int skinShape() {
+        if (item.w != item.h) return Shapes.AUTO;
+        boolean one = item.w == 1;
+        switch (item.type) {
+            case "clock_analog": return 8;
+            case "clock_ring": case "compass": return 0;
+            case "date_dot": return 5;
+            case "alarm": return one ? 8 : Shapes.AUTO;
+            case "weather": return one ? 6 : Shapes.AUTO;
+            case "torch": return State.torchOn ? 8 : Shapes.AUTO;
+            case "focus": return one && Usage.focusActive ? 8 : Shapes.AUTO;
+            default: return Shapes.AUTO;
+        }
+    }
+
     private Path shapePath(float W, float H) {
         return shapePath(W, H, 0);
     }
@@ -338,6 +441,7 @@ class WidgetTile extends View {
     /** Forma della scheda; automatica = cerchio (1×1), pillola (una sola riga o colonna) o rettangolo arrotondato. */
     private Path shapePath(float W, float H, float in) {
         int id = shapeId();
+        if (id == Shapes.AUTO && skin == YOU) id = skinShape();
         if (id >= 0) return Shapes.path(id, W, H, in);
         Path s = new Path();
         float m = Math.min(W, H);
@@ -400,6 +504,8 @@ class WidgetTile extends View {
         chargeAnim = false;
         readLook();
         Draw.face = face;
+        Draw.numFace = num();
+        Draw.dots = skin == DOTS && face == null;
         boolean space = "smartspace".equals(item.type);
         // At a Glance sta direttamente sullo sfondo, senza scheda, come sui Pixel
         if (!space) drawShape(cv, W, H);
@@ -483,7 +589,8 @@ class WidgetTile extends View {
             case "agenda": agenda(cv, W, H); break;
         }
         cv.restore();
-        Draw.face = null;
+        Draw.face = Draw.numFace = null;
+        Draw.dots = false;
         p.clearShadowLayer();
         if (animating) postInvalidateOnAnimation();
         // l'animazione di ricarica continua solo se si vede davvero (pagina corrente, home non coperta)
@@ -751,6 +858,10 @@ class WidgetTile extends View {
 
     /** Due cifre sempre della stessa grandezza (misurate su "00"), piene o solo a contorno. */
     private void digits(Canvas cv, String s, float cx, float cy, float maxW, float maxH, int color, Typeface tf, float stroke) {
+        if (Draw.dots && stroke == 0 && DotFont.can(s)) {
+            DotFont.draw(cv, s, cx, cy, maxH, maxW, color, "", 0, 0, p);
+            return;
+        }
         p.setTypeface(tf);
         p.setTextSize(100f);
         p.getTextBounds("00", 0, 2, tb);
@@ -788,6 +899,10 @@ class WidgetTile extends View {
      * sulla base della forma vera delle lettere. align: -1 da x a destra, 0 centrato su x, 1 fino a x.
      */
     private void fitText(Canvas cv, String s, float x, float cy, float maxW, float maxH, int color, Typeface tf, int align) {
+        if (Draw.dots && tf == num() && DotFont.can(s)) {
+            DotFont.draw(cv, s, x, cy, maxH, maxW, color, "", 0, align, p);
+            return;
+        }
         p.setStyle(Paint.Style.FILL);
         p.setTypeface(tf);
         p.setTextSize(100f);
@@ -1003,6 +1118,21 @@ class WidgetTile extends View {
         String wd = new SimpleDateFormat("EEEE", T.loc()).format(d);
         String day = new SimpleDateFormat("d", T.loc()).format(d);
         String mo = new SimpleDateFormat("MMMM", T.loc()).format(d);
+        if (skin != PLAIN) {
+            // giorno della settimana in una pastiglia, numero enorme, mese in basso
+            float pad = Math.min(W, H) * 0.13f, ps = H * 0.085f, ph = ps * 2f;
+            p.setTypeface(lab());
+            p.setTextSize(ps);
+            float pw = Math.min(W - pad * 2, p.measureText(cap(wd)) + ph * 0.9f);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(acc());
+            rf.set(pad, pad, pad + pw, pad + ph);
+            cv.drawRoundRect(rf, ph / 2f, ph / 2f, p);
+            Draw.label(cv, th, cap(wd), pad + pw / 2f, pad + ph / 2f + ps * 0.36f, ps, on(acc()), 0, p, pw - ph * 0.6f);
+            Draw.big(cv, th, day, pad, H * 0.565f, H * 0.32f, W - pad * 2, fg(), "", acc(), -1, p, false);
+            Draw.label(cv, th, cap(mo), pad, H - pad, H * 0.09f, sub(), -1, p, W - pad * 2);
+            return;
+        }
         Draw.label(cv, th, wd, W / 2f, H * 0.2f, H * 0.075f, fg(), 0, p, W * 0.8f);
         Draw.big(cv, th, day, W / 2f, H * 0.52f, H * 0.36f, W * 0.8f, accT(), "", acc(), 0, p, false);
         Draw.label(cv, th, mo, W / 2f, H * 0.88f, H * 0.075f, fg(), 0, p, W * 0.8f);
@@ -1026,7 +1156,7 @@ class WidgetTile extends View {
         int weeks = (offset + days + 6) / 7;
         float pad = Math.min(W, H) * 0.1f;
         float headerH = H * 0.2f;
-        String mo = new SimpleDateFormat("MMMM", T.loc()).format(c.getTime());
+        String mo = cap(new SimpleDateFormat("MMMM", T.loc()).format(c.getTime()));
         Draw.big(cv, th, mo, pad, pad + headerH * 0.35f, headerH * 0.42f, W * 0.6f, fg(), "", acc(), -1, p, true);
         float gx = pad, gw = W - pad * 2;
         float gy = pad + headerH * 0.8f, gh = H - gy - pad * 0.7f;
@@ -1047,7 +1177,7 @@ class WidgetTile extends View {
             float y = gy + ch * row + ch / 2f;
             if (dd == today) {
                 p.setColor(acc());
-                cv.drawCircle(x, y, Math.min(cw, ch) * 0.44f, p);
+                if (!badge(cv, x, y, Math.min(cw, ch) * 1.02f)) cv.drawCircle(x, y, Math.min(cw, ch) * 0.44f, p);
                 p.setColor(on(acc()));
             } else {
                 p.setColor(dd < today ? sub() : fg());
@@ -1072,6 +1202,21 @@ class WidgetTile extends View {
             return;
         }
         float pad = Math.min(W, H) * 0.14f;
+        if (skin != PLAIN) {
+            boolean row = dh == 1;
+            float d = row ? H * 0.7f : W * 0.41f, bx = row ? H * 0.15f + d / 2f : W - pad * 0.75f - d / 2f, by = row ? H / 2f : pad * 0.75f + d / 2f;
+            boolean b = badge(cv, bx, by, d);
+            Draw.icon(cv, Draw.weatherIcon(State.wCode), bx, by, d * (b ? 0.56f : 0.8f), p, b ? on(acc()) : fg(), acc());
+            if (row) {
+                Draw.big(cv, th, temp, W - H * 0.3f, H / 2f, H * 0.36f, W - d - H * 0.6f, fg(), "", acc(), 1, p, false);
+                return;
+            }
+            Draw.label(cv, th, "↑ " + State.wMax + "°", pad, pad + H * 0.07f, H * 0.075f, sub(), -1, p, W * 0.3f);
+            Draw.label(cv, th, "↓ " + State.wMin + "°", pad, pad + H * 0.18f, H * 0.075f, sub(), -1, p, W * 0.3f);
+            Draw.big(cv, th, temp, pad, H * 0.655f, H * 0.21f, W - pad * 2, fg(), "", acc(), -1, p, false);
+            Draw.label(cv, th, State.describe(State.wCode), pad, H - pad, H * 0.08f, sub(), -1, p, W - pad * 2);
+            return;
+        }
         if (dh == 1) {
             Draw.icon(cv, Draw.weatherIcon(State.wCode), pad + H * 0.25f, H / 2f, H * 0.42f, p, fg(), acc());
             Draw.big(cv, th, temp, W - pad, H / 2f, H * 0.36f, W * 0.45f, fg(), "°", acc(), 1, p, false);
@@ -1131,13 +1276,27 @@ class WidgetTile extends View {
     private void agenda(Canvas cv, float W, float H) {
         float u = Math.min(W / Math.max(1, dw), H / Math.max(1, dh));
         float pad = u * 0.2f;
-        float maxW = W - pad * 2;
         Date now = new Date();
         String day = new SimpleDateFormat("EEEE d MMMM", T.loc()).format(now);
+        boolean side = skin != PLAIN && W > u * 3f;
+        if (side) {
+            // a sinistra il giorno, grande; a destra gli eventi
+            float d = Math.min(u * (skin == DOTS ? 0.8f : 1.05f), H - pad * 2), cx = pad * 0.8f + d / 2f;
+            boolean b = badge(cv, cx, pad * 0.8f + d / 2f, d);
+            Draw.big(cv, th, new SimpleDateFormat("d", T.loc()).format(now), cx, pad * 0.8f + d / 2f, d * (b ? 0.4f : 0.55f), d * (b ? 0.7f : 1f), b ? on(acc()) : acc(), "", acc(), 0, p, false);
+            if (H > d + pad * 2.2f) {
+                Draw.label(cv, th, cap(new SimpleDateFormat("EEEE", T.loc()).format(now)), cx, pad * 0.8f + d + u * 0.26f, u * 0.15f, fg(), 0, p, d);
+                Draw.label(cv, th, cap(new SimpleDateFormat("MMMM", T.loc()).format(now)), cx, pad * 0.8f + d + u * 0.46f, u * 0.13f, sub(), 0, p, d);
+            }
+            cv.translate(d + pad * 0.8f, 0);
+            W -= d + pad * 0.8f;
+            day = T.t("Prossimi eventi");
+        }
+        float maxW = W - pad * 2;
         float hs = u * 0.17f;
         p.setTypeface(body());
         p.setTextSize(hs);
-        if (p.measureText(day) > maxW) day = new SimpleDateFormat("EEE d MMMM", T.loc()).format(now);
+        if (!side && p.measureText(day) > maxW) day = new SimpleDateFormat("EEE d MMMM", T.loc()).format(now);
         day = day.substring(0, 1).toUpperCase(T.loc()) + day.substring(1);
         Draw.label(cv, th, fit(day, hs, maxW), pad, pad + hs, hs, accT(), -1, p, maxW);
         float y = pad + hs + u * 0.16f;
@@ -1200,7 +1359,16 @@ class WidgetTile extends View {
         float textW = W - pad * 2 - weatherW - pad * 0.5f;
         if (dh == 1) {
             // una riga: data sopra, evento sotto
-            Draw.label(cv, th, wd + " " + dm, pad, H * 0.42f, H * 0.17f, fg(), -1, p, textW);
+            float lx = pad;
+            if (skin != PLAIN) {
+                // il giorno in una pastiglia a sinistra
+                float d = H * 0.7f;
+                boolean b = badge(cv, H * 0.15f + d / 2f, H / 2f, d);
+                Draw.big(cv, th, new SimpleDateFormat("d", T.loc()).format(now), H * 0.15f + d / 2f, H / 2f, H * (b ? 0.27f : 0.34f), d * (b ? 0.7f : 0.95f), b ? on(acc()) : acc(), "", acc(), 0, p, false);
+                lx = H * 0.15f + d + H * 0.16f;
+                textW -= lx - pad;
+            }
+            Draw.label(cv, th, cap(skin != PLAIN ? wd : wd + " " + dm), lx, H * 0.42f, H * 0.17f, fg(), -1, p, textW);
             NextEvent.Ev e = NextEvent.current;
             String line;
             int col;
@@ -1209,9 +1377,12 @@ class WidgetTile extends View {
                 col = accT();
             } else {
                 line = NextEvent.permitted ? T.t("Nessun evento nei prossimi 7 giorni") : T.t("Tocca per vedere i prossimi eventi");
+                p.setTypeface(lab());
+                p.setTextSize(H * 0.14f);
+                if (p.measureText(line) > textW) line = NextEvent.permitted ? T.t("Nessun evento") : T.t("Tocca qui");
                 col = NextEvent.permitted ? sub() : accT();
             }
-            Draw.label(cv, th, fit(line, H * 0.14f, textW), pad, H * 0.74f, H * 0.14f, col, -1, p, textW);
+            Draw.label(cv, th, fit(line, H * 0.14f, textW), lx, H * 0.74f, H * 0.14f, col, -1, p, textW);
             return;
         }
         // due righe: data grande a sinistra, evento in basso su tutta la larghezza
@@ -1352,6 +1523,20 @@ class WidgetTile extends View {
         for (int i = 0; i < n; i++) {
             int k = i + 1;
             float x = pad + cw * i + cw / 2f;
+            if (skin != PLAIN) {
+                // ogni giorno è una pillola; domani è piena
+                boolean hot = i == 0;
+                float pw = Math.min(cw * 0.86f, H * 0.34f);
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(hot ? acc() : Theme.alpha(fg(), 0.08f));
+                rf.set(x - pw / 2f, top - H * 0.05f, x + pw / 2f, H - pad * 0.6f);
+                cv.drawRoundRect(rf, pw / 2f, pw / 2f, p);
+                int c1 = hot ? on(acc()) : fg();
+                Draw.label(cv, th, State.dName[k], x, top + H * 0.07f, H * 0.06f, hot ? c1 : sub(), 0, p, pw * 0.8f);
+                Draw.icon(cv, Draw.weatherIcon(State.dCode[k]), x, top + H * 0.17f, H * 0.13f, p, c1, c1);
+                Draw.label(cv, th, State.dMax[k] + "°", x, top + H * 0.325f, H * 0.068f, c1, 0, p, pw * 0.8f);
+                continue;
+            }
             Draw.label(cv, th, State.dName[k], x, top + H * 0.06f, H * 0.06f, i == 0 ? accT() : sub(), 0, p, cw * 0.9f);
             Draw.icon(cv, Draw.weatherIcon(State.dCode[k]), x, top + H * 0.2f, H * 0.14f, p, fg(), acc());
             Draw.label(cv, th, State.dMax[k] + "°", x, top + H * 0.38f, H * 0.065f, fg(), 0, p, cw * 0.9f);
@@ -1368,14 +1553,20 @@ class WidgetTile extends View {
         float cx = W / 2f, cy = H / 2f;
         float R = Math.min(W, H) * (isCircle() ? 0.34f : 0.3f);
         float sw = R * 0.32f;
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeCap(Paint.Cap.ROUND);
-        p.setStrokeWidth(sw);
-        p.setColor(Theme.alpha(fg(), 0.15f));
-        cv.drawCircle(cx, cy, R, p);
-        p.setColor(acc());
-        rf.set(cx - R, cy - R, cx + R, cy + R);
-        cv.drawArc(rf, -90, 360f * pct() / 100f, false, p);
+        if (skin != PLAIN) {
+            R *= 1.16f;
+            sw = R * 0.17f;
+            progressRing(cv, cx, cy, R, sw, pct() / 100f);
+        } else {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeWidth(sw);
+            p.setColor(Theme.alpha(fg(), 0.15f));
+            cv.drawCircle(cx, cy, R, p);
+            p.setColor(acc());
+            rf.set(cx - R, cy - R, cx + R, cy + R);
+            cv.drawArc(rf, -90, 360f * pct() / 100f, false, p);
+        }
         p.setStyle(Paint.Style.FILL);
         if (State.charging && Draw.anim && pct() < 100) {
             chargeAnim = true;
@@ -1681,7 +1872,21 @@ class WidgetTile extends View {
      * e un piccolo stacco tra le due parti.
      */
     private void progressRing(Canvas cv, float cx, float cy, float R, float sw, float frac) {
-        frac = Math.max(0f, Math.min(1f, frac));
+        frac = Math.max(0f, Math.min(1f, frac)) * grow();
+        if (skin == DOTS) {
+            int n = Math.max(24, Math.round((float) (2 * Math.PI * R / (sw * 1.15f))));
+            p.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < n; i++) {
+                double a = Math.PI * 2 * i / n - Math.PI / 2;
+                p.setColor(i < frac * n ? acc() : Theme.alpha(acc(), 0.22f));
+                cv.drawCircle(cx + (float) Math.cos(a) * R, cy + (float) Math.sin(a) * R, sw * 0.42f, p);
+            }
+            return;
+        }
+        if (skin == YOU && frac > 0.02f && frac < 0.998f) {
+            wavyRing(cv, cx, cy, R, sw, frac);
+            return;
+        }
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeCap(Paint.Cap.ROUND);
         p.setStrokeWidth(sw);
@@ -1707,9 +1912,87 @@ class WidgetTile extends View {
         p.setStyle(Paint.Style.FILL);
     }
 
+    /** Indicatore ondulato di Material 3 Expressive: la parte fatta è un'onda, quella che manca una linea liscia. */
+    private void wavyRing(Canvas cv, float cx, float cy, float R, float sw, float frac) {
+        float amp = sw * 0.34f;
+        int waves = Math.max(6, Math.round((float) (2 * Math.PI * R / (sw * 3.6f))));
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setStrokeWidth(sw * 0.86f);
+        float gap = (float) Math.toDegrees(sw * 1.7f / R), sweep = Math.min(360f * frac, 360f - gap), rest = 360f - sweep - gap * 2;
+        rf.set(cx - R, cy - R, cx + R, cy + R);
+        if (rest > 0) {
+            p.setColor(Theme.alpha(acc(), 0.24f));
+            cv.drawArc(rf, -90 + sweep + gap, rest, false, p);
+        }
+        clip.reset();
+        for (float d = 0; ; d += 2f) {
+            float at = Math.min(d, sweep);
+            double a = Math.toRadians(at - 90);
+            float r = R + amp * (float) Math.sin(Math.toRadians(at) * waves);
+            float x = cx + (float) Math.cos(a) * r, y = cy + (float) Math.sin(a) * r;
+            if (d == 0) clip.moveTo(x, y);
+            else clip.lineTo(x, y);
+            if (d >= sweep) break;
+        }
+        p.setColor(acc());
+        p.setStrokeJoin(Paint.Join.ROUND);
+        cv.drawPath(clip, p);
+        p.setStyle(Paint.Style.FILL);
+    }
+
+    private void wavyBar(Canvas cv, float x, float y, float w, float h, float frac, int color) {
+        float sw = h * 0.8f, len = h * 3.6f, x0 = x + sw / 2f, x1 = x + Math.max(sw, w * frac) - sw / 2f, end = x + w - sw / 2f;
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setStrokeJoin(Paint.Join.ROUND);
+        p.setStrokeWidth(sw);
+        if (x1 + sw * 1.9f < end) {
+            p.setColor(Theme.alpha(color, 0.24f));
+            cv.drawLine(x1 + sw * 1.9f, y, end, y, p);
+        }
+        clip.reset();
+        clip.moveTo(x0, y);
+        for (float a = x0; a < x1; a += Math.max(1f, h * 0.2f)) clip.lineTo(a, y + h * 0.42f * (float) Math.sin((a - x0) / len * 2 * Math.PI));
+        p.setColor(color);
+        cv.drawPath(clip, p);
+        p.setStyle(Paint.Style.FILL);
+    }
+
+    /** Pastiglia nel colore d'accento: biscotto in Material You, niente nei puntini. */
+    private boolean badge(Canvas cv, float cx, float cy, float d) {
+        if (skin != YOU) return false;
+        cv.save();
+        cv.translate(cx - d / 2f, cy - d / 2f);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(acc());
+        cv.drawPath(Shapes.path(8, d, d, 0), p);
+        cv.restore();
+        return true;
+    }
+
+    private static String cap(String s) {
+        return s.isEmpty() ? s : s.substring(0, 1).toUpperCase(T.loc()) + s.substring(1);
+    }
+
     /** Barra di avanzamento lineare di Material 3: traccia tenue e parte piena con un piccolo stacco. */
     private void progressBar(Canvas cv, float x, float y, float w, float h, float frac, int color) {
-        frac = Math.max(0f, Math.min(1f, frac));
+        frac = Math.max(0f, Math.min(1f, frac)) * grow();
+        if (skin == DOTS) {
+            float d = h * 1.05f, gap = d * 1.35f;
+            int n = Math.max(2, (int) ((w - d) / gap) + 1);
+            gap = (w - d) / (n - 1);
+            p.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < n; i++) {
+                p.setColor(i < Math.max(1, Math.round(frac * n)) ? color : Theme.alpha(color, 0.24f));
+                cv.drawCircle(x + d / 2f + i * gap, y, d / 2f, p);
+            }
+            return;
+        }
+        if (skin == YOU && frac * w > h * 5 && w > h * 9) {
+            wavyBar(cv, x, y, w, h, frac, color);
+            return;
+        }
         p.setStyle(Paint.Style.FILL);
         float done = frac * w, gap = h * 0.9f;
         if (done < w - gap) {
@@ -1807,12 +2090,7 @@ class WidgetTile extends View {
         Draw.big(cv, th, Math.round(frac * 100) + "%", W - pad, H * 0.3f, H * 0.2f, W * 0.4f, accT(), "", acc(), 1, p, true);
         // indicatore lineare di Material 3, spesso e arrotondato
         float bw = W - pad * 2, bh = Math.min(H * 0.16f, 16f * getResources().getDisplayMetrics().density), cy = H * 0.68f;
-        p.setColor(Theme.alpha(acc(), 0.24f));
-        rf.set(pad, cy - bh / 2f, pad + bw, cy + bh / 2f);
-        cv.drawRoundRect(rf, bh / 2f, bh / 2f, p);
-        p.setColor(acc());
-        rf.set(pad, cy - bh / 2f, pad + Math.max(bh, bw * frac), cy + bh / 2f);
-        cv.drawRoundRect(rf, bh / 2f, bh / 2f, p);
+        progressBar(cv, pad, cy, bw, bh, frac, acc());
     }
 
     // ---------- orologio ad anello ----------
@@ -1824,6 +2102,11 @@ class WidgetTile extends View {
         float cx = W / 2f, cy = H / 2f, R = Math.min(W, H) * 0.4f;
         // indicatore circolare di Material 3: traccia tenue e arco dei minuti nel primario
         float sw = R * 0.12f;
+        if (skin != PLAIN) {
+            progressRing(cv, cx, cy, R * 0.94f, R * 0.14f, min / 60f);
+            Draw.big(cv, th, hh, cx, cy, R * 0.62f, R * 1.2f, fg(), "", acc(), 0, p, true, prog(1, hh));
+            return;
+        }
         rf.set(cx - R, cy - R, cx + R, cy + R);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeCap(Paint.Cap.ROUND);
@@ -1951,6 +2234,14 @@ class WidgetTile extends View {
             hi = Math.max(hi, State.hTemp[start + i]);
         }
         boolean tall = dh >= 2;
+        if (skin != PLAIN) {
+            // l'ora di adesso dentro una pillola
+            float pw = Math.min(cw * 0.9f, H * 0.36f);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Theme.alpha(acc(), 0.2f));
+            rf.set(pad + cw / 2f - pw / 2f, tall ? H * 0.09f : H * 0.1f, pad + cw / 2f + pw / 2f, tall ? H * 0.63f : H * 0.88f);
+            cv.drawRoundRect(rf, pw / 2f, pw / 2f, p);
+        }
         if (tall) {
             // andamento della temperatura: una curva morbida, con il punto di adesso in evidenza
             clip.reset();
@@ -2102,7 +2393,7 @@ class WidgetTile extends View {
             Draw.label(cv, th, names[i], x, H * 0.33f, H * 0.14f, i >= 5 ? accT() : sub(), 0, p, cw);
             if (today) {
                 p.setColor(acc());
-                cv.drawCircle(x, H * 0.64f, Math.min(cw * 0.48f, H * 0.23f), p);
+                if (!badge(cv, x, H * 0.64f, Math.min(cw * 1.04f, H * 0.5f))) cv.drawCircle(x, H * 0.64f, Math.min(cw * 0.48f, H * 0.23f), p);
             }
             String num = String.valueOf(d.get(Calendar.DAY_OF_MONTH));
             Draw.big(cv, th, num, x, H * 0.64f, H * 0.165f, cw * 0.6f,
@@ -2189,6 +2480,7 @@ class WidgetTile extends View {
 
     @Override
     public boolean onTouchEvent(android.view.MotionEvent ev) {
+        squeeze(ev);
         if (ev.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
             touchX = ev.getX();
             touchY = ev.getY();

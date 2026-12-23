@@ -237,7 +237,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         prefs = getSharedPreferences("dot", MODE_PRIVATE);
         ensureLayout();
         TileGrid.COLS = Math.max(3, Math.min(6, prefs.getInt("cols", 4)));
-        AppSections.COLS = Math.max(0, Math.min(7, prefs.getInt("drawerCols", 0)));
+        readDrawerLook();
         TileGrid.ROWS = Math.max(0, Math.min(9, prefs.getInt("rows", 0)));
         TileGrid.FILL = prefs.getBoolean("rowsFill", true);
         TileGrid.KEPT = keptRows();
@@ -246,8 +246,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         WidgetTile.globalColor = prefs.getString("widgetColor", "");
         AppTile.LABEL = Math.max(0.8f, Math.min(1.4f, prefs.getFloat("labelSize", 1f)));
         AppTile.labelColor = prefs.getInt("labelColor", 0);
-        AppSections.ICON = Math.max(0.75f, Math.min(1.4f, prefs.getFloat("drawerIcon", 1f)));
-        AppSections.NAMES = Math.max(0, Math.min(2, prefs.getInt("drawerNames", 2)));
+        WidgetTile.globalSkin = prefs.getString("widgetSkin", "you");
+        WidgetTile.press = Math.max(0, Math.min(2, prefs.getInt("widgetPress", 0)));
         WidgetTile.globalShape = Math.max(Shapes.AUTO, Math.min(Shapes.COUNT - 1, prefs.getInt("widgetShape", Shapes.AUTO)));
         WidgetTile.categoryShapes = jsonMap(prefs.getString("widgetCatShapes", "{}"));
         AppTile.SCALE = Math.max(0.7f, Math.min(1.25f, prefs.getFloat("iconScale", 1f)));
@@ -1324,14 +1324,34 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         return "free".equals(prefs.getString("drawerOrder", "alpha"));
     }
 
-    /** Stile del cassetto: "pixel" (predefinito), "pages", "library" o "sections". */
-    private String drawerStyle() {
-        String s = prefs.getString("drawerStyle", "pixel");
-        return "sections".equals(s) || "pages".equals(s) || "library".equals(s) ? s : "pixel";
+    /** Rilegge l'aspetto del cassetto dalle impostazioni. */
+    private void readDrawerLook() {
+        DrawerLook d = DrawerLook.now = DrawerLook.read(prefs);
+        AppSections.COLS = d.cols;
+        AppSections.ICON = d.icon;
+        AppSections.NAMES = d.names;
     }
 
     @Override
-    public void openSectionApps(String title, List<String> keys) {
+    public void openSectionApps(String title, List<String> keys, View from) {
+        int how = DrawerLook.now.open;
+        if (how == DrawerLook.ZOOM || how == DrawerLook.FULL) {
+            FolderPopup.show(this, th, from, title, keys, new FolderPopup.Host() {
+                @Override public Bitmap icon(String key, int size) { return iconFor(key, size); }
+                @Override public String label(String key) { return labelFor(key); }
+                @Override public boolean isNew(String key) { return isNewApp(key); }
+                @Override public void open(String key, View icon) { launchKey(key, null); }
+                @Override public void longPress(String key) {
+                    AppEntry a = appsByKey.get(key);
+                    if (a != null) showAppMenu(a, null);
+                }
+                @Override public void rename() {}
+                @Override public void addApps() {}
+                @Override public boolean editable() { return false; }
+                @Override public boolean full() { return how == DrawerLook.FULL; }
+            });
+            return;
+        }
         Sheet.grid(this, th, title, keys.size(), i -> iconFor(keys.get(i), px(54)), i -> labelFor(keys.get(i)),
                 i -> launchKey(keys.get(i), null), i -> {
                     AppEntry a = appsByKey.get(keys.get(i));
@@ -1357,7 +1377,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         syncShapes();
         if (secView == null) return;
         drawerDirty = false;
-        secView.setModel(sections, !drawerFree(), prefs.getBoolean("drawerAll", true), drawerStyle());
+        secView.setModel(sections, !drawerFree(), prefs.getBoolean("drawerAll", true), DrawerLook.now.style);
         secView.rebuild();
     }
 
@@ -1880,11 +1900,23 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         else exitSearch();
         drawer.animate().cancel();
         if (drawer.getVisibility() != View.VISIBLE) {
-            menuFrom(drawer, 0, px(60));
+            int en = DrawerLook.now.enter;
+            withDrawerMotion(() -> menuFrom(drawer, 0, en == 1 ? Math.max(1, root.getHeight()) : px(60)));
+            if (en == 1) drawer.setAlpha(1f);
+            if (en == 4) drawer.setTranslationY(0);
             drawer.setVisibility(View.VISIBLE);
+            if (en == 4 && !keyboard) secView.cascade();
         }
         menuIn(drawer).start();
         recedeHome(0.94f, 0);
+    }
+
+    /** Esegue con il movimento scelto per il cassetto, se è diverso da quello degli altri menu. */
+    private void withDrawerMotion(Runnable r) {
+        int keep = Motion.menu, en = DrawerLook.now.enter;
+        if (en > 0) Motion.menu = en == 2 ? 1 : en == 3 ? 2 : 0;
+        r.run();
+        Motion.menu = keep;
     }
 
     // ---------- la home arretra dietro cassetto, pagina a sinistra e impostazioni ----------
@@ -2014,12 +2046,12 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         if (imm != null) imm.hideSoftInputFromWindow(search.getWindowToken(), 0);
         search.clearFocus();
         drawer.animate().cancel();
-        menuOut(drawer, 0, px(60))
+        withDrawerMotion(() -> menuOut(drawer, 0, DrawerLook.now.enter == 1 ? root.getHeight() * 0.6f : px(60))
                 .withEndAction(() -> {
                     if (drawerOpen) return;
                     drawer.setVisibility(View.GONE);
                     exitSearch();
-                }).start();
+                }).start());
         if (!panelOpen && !settingsOpen) restoreHome(true);
     }
 
@@ -5885,7 +5917,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         return b;
     }
 
-    private static final String[] LOOK_KEYS = {"style", "color", "font", "shape", "size"};
+    private static final String[] LOOK_KEYS = {"skin", "style", "color", "font", "shape", "size"};
 
     /** Tutto l'aspetto di un widget in un pannello: ogni tocco si vede subito nell'anteprima e sulla home. */
     private void widgetEditor(Item it) {
@@ -5921,6 +5953,10 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             syncGlass();
             if (it.view != null) it.view.invalidate();
             draw.run();
+            // il cambio si sente: l'anteprima rimbalza
+            prev.setScaleX(0.95f);
+            prev.setScaleY(0.95f);
+            prev.animate().scaleX(1f).scaleY(1f).setDuration(Motion.POP).setInterpolator(Motion.pop()).start();
             for (Runnable m : marks) m.run();
         };
         java.util.function.BiConsumer<String, String> put = (k, v) -> {
@@ -5928,6 +5964,11 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             changed.run();
         };
 
+        if (!"smartspace".equals(it.type)) {
+            LinearLayout r = strip(box, "Look");
+            stripChip(r, T.t("Come il tema"), null, () -> WData.get(it, "skin", "").isEmpty(), marks, () -> put.accept("skin", ""));
+            for (String[] k : WidgetTile.skins()) stripChip(r, k[1], null, () -> k[0].equals(WData.get(it, "skin", "")), marks, () -> put.accept("skin", k[0]));
+        }
         String[][] st = WidgetTile.styles(it.type);
         if (st.length > 0) {
             LinearLayout r = strip(box, T.t("Stile"));
@@ -9430,6 +9471,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     private void settingsWidgets(SettingsScreen st) {
         String city = prefs.getString("city", "");
+        st.section(T.t("Look dei widget"));
+        st.custom(widgetSkins());
         st.section(T.t("Aspetto dei widget"));
         st.toggle(SectionIcons.NEWS, T.t("Nomi dei widget"), T.t("Il nome sotto ogni widget, come le app"),
                 prefs.getBoolean("widgetLabels", false), on -> toggle("widgetLabels", !on));
@@ -9444,6 +9487,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                     recreate();
                 }));
         widgetLookRows(st);
+        intRow(st, SectionIcons.DOUBLE_TAP, T.t("Risposta al tocco"), "widgetPress", 0,
+                new String[]{T.t("Morbida: il widget si abbassa appena"), T.t("Elastica: rimbalza"), T.t("Spenta")}, new int[]{0, 1, 2});
         st.section(T.t("Orologio"));
         st.toggle(SettingsScreen.CLOCK, T.t("Orologio a 24 ore"), h24 ? "14:30" : "2:30",
                 h24, on -> toggle("h24", !on));
@@ -9456,42 +9501,15 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     private void settingsApps(SettingsScreen st) {
         st.section(T.t("Cassetto delle app"));
-        bgLevelRow(st, "drawerBgL", T.t("Sfondo del cassetto"));
-        floatRow(st, SectionIcons.RESIZE, T.t("Icone del cassetto"), "drawerIcon",
-                new String[]{T.t("Piccole"), T.t("Normali"), T.t("Grandi"), T.t("Molto grandi")}, new float[]{0.85f, 1f, 1.15f, 1.3f});
-        intRow(st, SectionIcons.NEWS, T.t("Nomi nel cassetto"), "drawerNames", 2,
-                new String[]{T.t("Fino a due righe"), T.t("Una riga"), T.t("Nascosti")}, new int[]{2, 1, 0});
+        st.custom(drawerStyles());
+        st.row(SectionIcons.PALETTE, T.t("Personalizza il cassetto"), T.t("Forma, colori, colonne, icone, nomi, a prima vista e modo di apertura"),
+                () -> drawerEditor(-1));
         st.toggle(SectionIcons.BADGE, T.t("Segna le app nuove"),
                 T.t("Un punto accanto al nome delle app installate da poco, finché non le apri"),
                 prefs.getBoolean("newDot", true), on -> {
                     prefs.edit().putBoolean("newDot", on).apply();
                     rebuildDrawer();
                 });
-        final String ds = drawerStyle();
-        final String[] dsV = {"pixel", "pages", "library", "sections"};
-        final String[] dsL = {T.t("Alfabetico"), T.t("A pagine"), T.t("Libreria"), T.t("A sezioni")};
-        final String[] dsD = {T.t("Alfabetico: tutte le app in un elenco solo"),
-                T.t("A pagine: in ordine alfabetico, scorrendo di lato"),
-                T.t("Libreria: ogni sezione è un riquadro con quattro app"),
-                T.t("A sezioni: app divise per tipo, con la barra in basso")};
-        final int dsI = Math.max(0, Arrays.asList(dsV).indexOf(ds));
-        final int dc = AppSections.cols();
-        st.row(SectionIcons.ROWS, T.t("Colonne del cassetto"), AppSections.COLS == 0
-                        ? T.t("Come la home") + " (" + dc + ")" : dc + T.t(" colonne"),
-                () -> Sheet.list(this, th, T.t("Colonne del cassetto"),
-                        new String[]{T.t("Come la home"), T.t("4 colonne"), T.t("5 colonne"), T.t("6 colonne"), T.t("7 colonne")},
-                        AppSections.COLS == 0 ? 0 : AppSections.COLS - 3, w -> {
-                            AppSections.COLS = w == 0 ? 0 : w + 3;
-                            prefs.edit().putInt("drawerCols", AppSections.COLS).apply();
-                            rebuildDrawer();
-                            refillSettings();
-                        }));
-        st.row(SectionIcons.GRID, T.t("Stile del cassetto"), dsD[dsI],
-                () -> Sheet.list(this, th, T.t("Stile del cassetto"), dsL, dsI, w -> {
-                    prefs.edit().putString("drawerStyle", dsV[w]).apply();
-                    rebuildDrawer();
-                    refillSettings();
-                }));
         final boolean free = drawerFree();
         final int order = free ? 2 : Freq.on ? 1 : 0;
         st.row(SectionIcons.CHART, T.t("Ordine delle app"), free ? T.t("Libero: le disponi trascinandole")
@@ -9585,6 +9603,343 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                         safeStart(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
                     } else requestPermissions(UniversalSearch.filePermissions(), REQ_FILES);
                 });
+    }
+
+    // ---------- stili del cassetto ----------
+
+    /** Icona di esempio numero i per le miniature del cassetto. */
+    private Bitmap sampleIcon(int i) {
+        return allApps.isEmpty() ? null : iconFor(allApps.get(i % allApps.size()).key, px(22));
+    }
+
+    /** Gli stili da scegliere: i quattro pronti, quelli salvati e la voce per crearne uno. */
+    private View drawerStyles() {
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.setClipToPadding(false);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        hs.addView(row);
+        JSONArray saved = DrawerLook.saved(prefs);
+        JSONObject cur = DrawerLook.capture(prefs);
+        int hit = -1;
+        for (int i = 0; i < saved.length(); i++) {
+            JSONObject v = saved.optJSONObject(i) == null ? null : saved.optJSONObject(i).optJSONObject("v");
+            if (hit < 0 && v != null && DrawerLook.same(v, cur)) hit = i;
+        }
+        String[] names = DrawerLook.styleNames();
+        for (int i = 0; i < DrawerLook.STYLES.length; i++) {
+            final String id = DrawerLook.STYLES[i];
+            boolean on = hit < 0 && id.equals(DrawerLook.now.style);
+            // lo stile in uso si mostra con le modifiche fatte
+            styleCard(row, names[i], on ? DrawerLook.now : DrawerLook.ready(id), on, () -> {
+                if (on) {
+                    drawerEditor(-1);
+                    return;
+                }
+                JSONObject v = new JSONObject();
+                try {
+                    v.put("drawerStyle", id);
+                } catch (Exception ignored) {
+                }
+                useDrawer(v);
+            }, null);
+        }
+        for (int i = 0; i < saved.length(); i++) {
+            JSONObject o = saved.optJSONObject(i);
+            JSONObject v = o == null ? null : o.optJSONObject("v");
+            if (v == null) continue;
+            final int n = i;
+            boolean on = i == hit;
+            styleCard(row, o.optString("n"), DrawerLook.read(v), on, () -> {
+                if (on) drawerMenu(n);
+                else useDrawer(v);
+            }, () -> drawerMenu(n));
+        }
+        // crea: si parte da com'è adesso
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        ImageView plus = new ImageView(this);
+        plus.setScaleType(ImageView.ScaleType.CENTER);
+        plus.setImageBitmap(SectionIcons.bitmap(SectionIcons.PLUS, px(32), th.onSecondaryContainer, th.accent, 0));
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(th.secondaryContainer);
+        g.setCornerRadius(px(14));
+        plus.setBackground(g);
+        box.addView(plus, new LinearLayout.LayoutParams(px(104), px(176)));
+        box.addView(styleName(T.t("Crea"), false));
+        box.setContentDescription(T.t("Crea uno stile del cassetto"));
+        box.setOnClickListener(v -> nameDrawer(T.t("Il mio cassetto"), n -> {
+            addDrawer(n, DrawerLook.capture(prefs));
+            drawerEditor(DrawerLook.saved(prefs).length() - 1);
+        }));
+        row.addView(box);
+        return hs;
+    }
+
+    private TextView styleName(String s, boolean on) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextColor(on ? th.accentText : th.onTile);
+        t.setTypeface(on ? th.labelFace : th.bodyFace);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        t.setGravity(Gravity.CENTER);
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        t.setPadding(0, px(8), 0, px(4));
+        t.setLayoutParams(new LinearLayout.LayoutParams(px(104), ViewGroup.LayoutParams.WRAP_CONTENT));
+        return t;
+    }
+
+    private void styleCard(LinearLayout row, String name, DrawerLook look, boolean on, Runnable tap, Runnable hold) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        DrawerLook.Thumb v = new DrawerLook.Thumb(this, th, look, this::sampleIcon);
+        v.on = on;
+        box.addView(v, new LinearLayout.LayoutParams(px(104), px(176)));
+        box.addView(styleName(name, on));
+        box.setContentDescription(name + (on ? ", " + T.t("in uso") : ""));
+        box.setOnClickListener(x -> tap.run());
+        if (hold != null) box.setOnLongClickListener(x -> {
+            hold.run();
+            return true;
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.rightMargin = px(12);
+        row.addView(box, lp);
+    }
+
+    private void useDrawer(JSONObject v) {
+        DrawerLook.apply(prefs, v);
+        drawerChanged();
+        refillSettings();
+    }
+
+    /** L'aspetto del cassetto è cambiato: si ricostruisce alla prossima apertura, senza riavviare la home. */
+    private void drawerChanged() {
+        readDrawerLook();
+        themeSig = Theme.signature(prefs);
+        if (drawer != null) drawer.setBackgroundColor(screenBg("drawerBgL"));
+        drawerDirty = true;
+    }
+
+    private void nameDrawer(String start, java.util.function.Consumer<String> cb) {
+        Sheet.input(this, th, T.t("Nome dello stile"), T.t("es. Compatto"), start, n -> {
+            if (!n.trim().isEmpty()) cb.accept(n.trim());
+        });
+    }
+
+    private void addDrawer(String name, JSONObject v) {
+        JSONArray a = DrawerLook.saved(prefs);
+        try {
+            a.put(new JSONObject().put("n", name).put("v", v));
+            prefs.edit().putString("drawerSaved", a.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void drawerMenu(int i) {
+        JSONArray a = DrawerLook.saved(prefs);
+        JSONObject o = a.optJSONObject(i);
+        if (o == null) return;
+        String name = o.optString("n");
+        Sheet.list(this, th, name, new String[]{T.t("Modifica"), T.t("Rinomina"), T.t("Duplica"), Sheet.DANGER + T.t("Elimina")}, -1, w -> {
+            JSONObject v = o.optJSONObject("v");
+            if (w == 0) {
+                if (v != null) useDrawer(v);
+                drawerEditor(i);
+            } else if (w == 1) nameDrawer(name, n -> {
+                try {
+                    o.put("n", n);
+                } catch (Exception ignored) {
+                }
+                prefs.edit().putString("drawerSaved", a.toString()).apply();
+                refillSettings();
+            });
+            else if (w == 2) {
+                addDrawer(name + " 2", v);
+                refillSettings();
+            } else {
+                a.remove(i);
+                prefs.edit().putString("drawerSaved", a.toString()).apply();
+                refillSettings();
+            }
+        });
+    }
+
+    /** Editor del cassetto con anteprima; idx = stile salvato che si sta modificando, -1 = solo quello in uso. */
+    private void drawerEditor(int idx) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, 0, 0, px(12));
+        FrameLayout stage = new FrameLayout(this);
+        GradientDrawable back = new GradientDrawable(GradientDrawable.Orientation.TL_BR, th.light
+                ? new int[]{th.palette.tone(Palette.A1, 90), th.palette.tone(Palette.A3, 90)}
+                : new int[]{th.palette.tone(Palette.A1, 30), th.palette.tone(Palette.A3, 20)});
+        back.setCornerRadius(px(28));
+        stage.setBackground(back);
+        DrawerLook.Thumb prev = new DrawerLook.Thumb(this, th, DrawerLook.now, this::sampleIcon);
+        stage.addView(prev, new FrameLayout.LayoutParams(px(132), px(224), Gravity.CENTER));
+        box.addView(stage, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(248)));
+        LinearLayout strips = new LinearLayout(this);
+        strips.setOrientation(LinearLayout.VERTICAL);
+        box.addView(strips);
+        final List<Runnable> marks = new ArrayList<>();
+        final Runnable[] fill = new Runnable[1];
+        final Dialog[] d = new Dialog[1];
+        Runnable changed = () -> {
+            drawerChanged();
+            if (idx >= 0) {
+                // le modifiche a uno stile salvato si salvano da sole
+                JSONArray a = DrawerLook.saved(prefs);
+                try {
+                    a.getJSONObject(idx).put("v", DrawerLook.capture(prefs));
+                    prefs.edit().putString("drawerSaved", a.toString()).apply();
+                } catch (Exception ignored) {
+                }
+            }
+            prev.look = DrawerLook.now;
+            prev.invalidate();
+            prev.setScaleX(0.96f);
+            prev.setScaleY(0.96f);
+            prev.animate().scaleX(1f).scaleY(1f).setDuration(Motion.POP).setInterpolator(Motion.pop()).start();
+            for (Runnable m : marks) m.run();
+        };
+        fill[0] = () -> {
+            strips.removeAllViews();
+            marks.clear();
+            DrawerLook lk = DrawerLook.now;
+            boolean lib = "library".equals(lk.style), sec = "sections".equals(lk.style);
+            LinearLayout r = strip(strips, T.t("Disposizione"));
+            for (int i = 0; i < DrawerLook.STYLES.length; i++) {
+                final String id = DrawerLook.STYLES[i];
+                stripChip(r, DrawerLook.styleNames()[i], null, () -> id.equals(DrawerLook.now.style), marks, () -> {
+                    prefs.edit().putString("drawerStyle", id).apply();
+                    changed.run();
+                    fill[0].run();
+                });
+            }
+            if (lib) {
+                intStrip(strips, T.t("A prima vista"), "drawerGlance", 0, DrawerLook.glanceNames(), null, marks, changed);
+                intStrip(strips, T.t("Apertura delle sezioni"), "drawerSecOpen", 0, DrawerLook.openNames(), null, marks, changed);
+                intStrip(strips, T.t("Riquadri per riga"), "drawerCards", 2, new String[]{"1", "2", "3"}, new int[]{1, 2, 3}, marks, changed);
+            }
+            if (sec) intStrip(strips, T.t("Barra delle sezioni"), "drawerBar", 0, new String[]{T.t("Simboli e nomi"), T.t("Solo simboli"), T.t("Solo nomi")}, null, marks, changed);
+            if ("pixel".equals(lk.style)) intStrip(strips, T.t("A prima vista"), "drawerTop", 0, new String[]{T.t("App suggerite in cima"), T.t("Solo l'elenco")}, null, marks, changed);
+            r = strip(strips, T.t("Forma"));
+            for (int i = 0; i < 7; i++) {
+                final int id = i;
+                stripDot(r, drawerShape(i), DrawerLook.shapeNames()[i], () -> DrawerLook.now.shape == id, marks, () -> {
+                    prefs.edit().putInt("drawerShape", id).apply();
+                    changed.run();
+                });
+            }
+            if (lib || sec) intStrip(strips, T.t("Colore dei riquadri"), "drawerTint", 0, new String[]{T.t("Tonale"), T.t("Tre colori del tema"), T.t("Trasparente")}, null, marks, changed);
+            intStrip(strips, T.t("Apertura del cassetto"), "drawerEnter", 0, DrawerLook.enterNames(), null, marks, changed);
+            intStrip(strips, T.t("Colonne"), "drawerCols", 0, new String[]{T.t("Come la home"), "4", "5", "6", "7"}, new int[]{0, 4, 5, 6, 7}, marks, changed);
+            r = strip(strips, T.t("Icone"));
+            String[] in = {T.t("Piccole"), T.t("Normali"), T.t("Grandi"), T.t("Molto grandi")};
+            float[] iv = {0.85f, 1f, 1.15f, 1.3f};
+            for (int i = 0; i < iv.length; i++) {
+                final float v = iv[i];
+                stripChip(r, in[i], null, () -> Math.abs(DrawerLook.now.icon - v) < 0.01f, marks, () -> {
+                    prefs.edit().putFloat("drawerIcon", v).apply();
+                    changed.run();
+                });
+            }
+            intStrip(strips, T.t("Nomi"), "drawerNames", 2, new String[]{T.t("Fino a due righe"), T.t("Una riga"), T.t("Nascosti")}, new int[]{2, 1, 0}, marks, changed);
+            intStrip(strips, T.t("Sfondo"), "drawerBgL", 0, bgLevelNames(), BG_LEVELS, marks, changed);
+            LinearLayout end = strip(strips, T.t("Altro"));
+            stripChip(end, T.t("Prova"), null, () -> false, marks, () -> {
+                if (d[0] != null) d[0].dismiss();
+                closeSettings();
+                ui.postDelayed(() -> openDrawer(false), Motion.EXIT + 120);
+            });
+            if (idx < 0) stripChip(end, T.t("Salva come stile"), null, () -> false, marks, () -> nameDrawer(T.t("Il mio cassetto"), n -> {
+                addDrawer(n, DrawerLook.capture(prefs));
+                if (d[0] != null) d[0].dismiss();
+                toast(T.t("Stile salvato: lo trovi tra gli stili del cassetto"));
+            }));
+            stripChip(end, T.t("Ripristina"), null, () -> false, marks, () -> {
+                JSONObject v = new JSONObject();
+                try {
+                    v.put("drawerStyle", DrawerLook.now.style);
+                } catch (Exception ignored) {
+                }
+                DrawerLook.apply(prefs, v);
+                changed.run();
+            });
+        };
+        fill[0].run();
+        JSONObject o = idx < 0 ? null : DrawerLook.saved(prefs).optJSONObject(idx);
+        d[0] = Sheet.custom(this, th, o == null ? T.t("Personalizza il cassetto") : o.optString("n"), box);
+        if (d[0] != null) d[0].setOnDismissListener(x -> refillSettings());
+    }
+
+    /** Striscia di pillole legata a un'impostazione intera; vals nullo = 0, 1, 2… */
+    private void intStrip(LinearLayout box, String title, String pref, int def, String[] names, int[] vals, List<Runnable> marks, Runnable changed) {
+        LinearLayout r = strip(box, title);
+        for (int i = 0; i < names.length; i++) {
+            final int v = vals == null ? i : vals[i];
+            stripChip(r, names[i], null, () -> prefs.getInt(pref, def) == v, marks, () -> {
+                prefs.edit().putInt(pref, v).apply();
+                changed.run();
+            });
+        }
+    }
+
+    private Bitmap drawerShape(int shape) {
+        int s = px(36);
+        Bitmap b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(th.accent);
+        new Canvas(b).drawPath(DrawerLook.path(shape, 0, 0, s, s, s / 92f, true), p);
+        return b;
+    }
+
+    // ---------- look dei widget ----------
+
+    /** Tre anteprime vere (meteo e batteria) per scegliere il look di tutti i widget. */
+    private View widgetSkins() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        for (String[] k : WidgetTile.skins()) {
+            boolean on = k[0].equals(WidgetTile.globalSkin);
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setGravity(Gravity.CENTER_HORIZONTAL);
+            box.setPadding(px(10), px(12), px(10), px(6));
+            GradientDrawable g = new GradientDrawable();
+            g.setCornerRadius(px(24));
+            g.setColor(on ? th.surfaceHigh : th.tile);
+            if (on) g.setStroke(px(2.5f), th.accent);
+            box.setBackground(g);
+            for (String type : new String[]{"weather", "battery_ring"}) {
+                Item it = new Item(type, 0, 0, 2, 2, 0, 0);
+                WData.put(it, "skin", k[0]);
+                ImageView iv = new ImageView(this);
+                try {
+                    iv.setImageBitmap(renderWidget(it, px(150), px(150), px(88), px(88)));
+                } catch (Exception | OutOfMemoryError ignored) {
+                }
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(88), px(88));
+                lp.bottomMargin = px(8);
+                box.addView(iv, lp);
+            }
+            TextView t = styleName(k[1], on);
+            t.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            box.addView(t);
+            box.setContentDescription(k[1] + (on ? ", " + T.t("in uso") : ""));
+            box.setOnClickListener(v -> {
+                if (on) return;
+                prefs.edit().putString("widgetSkin", k[0]).apply();
+                recreate();
+            });
+            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            bl.setMargins(px(3), 0, px(3), 0);
+            row.addView(box, bl);
+        }
+        return row;
     }
 
     private void settingsNotif(SettingsScreen st) {
@@ -9698,6 +10053,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     /** Pagina principale: la guida e le categorie, ognuna con un riepilogo dello stato. */
     private void settingsMain(SettingsScreen st) {
+        st.colorful = true;
         st.section("");
         st.row(SectionIcons.BOOK, T.t("Guida"), T.t("Dove trovare ogni funzione, con scorciatoie"), this::showGuide);
         st.section("");
@@ -9720,6 +10076,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 : T.t("Tempo di utilizzo, focus e limiti"), () -> openSettingsPage(SP_WELL));
         st.row(SectionIcons.GEAR, T.t("Sistema"), T.t("Lingua, launcher predefinito, backup e privacy"), () -> openSettingsPage(SP_SYSTEM));
         st.row(SectionIcons.INFO, T.t("Informazioni"), T.t("Versione ") + versionName(), () -> openSettingsPage(SP_INFO));
+        st.colorful = false;
     }
 
     /** Colori di partenza della palette: 0 = dinamici dallo sfondo, gli altri come i "colori di base" di Android. */

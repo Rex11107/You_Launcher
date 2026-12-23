@@ -2,6 +2,23 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.41
+**Cassetto delle app su misura**
+- Impostazioni → App mostra gli stili come miniature. Puoi crearne di tuoi, modificarli, rinominarli, duplicarli ed eliminarli.
+- Editor con anteprima: disposizione, forma (sette), colore dei riquadri, colonne, icone, nomi, sfondo.
+- "A prima vista": quattro app, nove, una fila, solo il simbolo o i nomi. Le sezioni si aprono al centro, dal riquadro, dentro la pagina o a schermo intero.
+- Il cassetto può salire dal basso, zoomare, dissolversi o comparire a cascata.
+
+**Widget: nuovo look (prima prova)**
+- "Material You", predefinito: colori diversi per tipo di widget, forme riconoscibili, cifre decise, indicatori ondulati. Meteo, data, agenda e riepilogo ridisegnati.
+- "Puntini": cifre, simboli e indicatori a cerchi, disegnati per questo progetto, con i colori del tema.
+- "Essenziale": l'aspetto di prima. Il look si sceglie per tutti o per il singolo widget.
+- I widget rispondono al tocco con una molla (morbida, elastica o spenta) e gli indicatori si riempiono tornando sulla home.
+
+**Aspetto generale**
+- Categorie delle impostazioni con simboli in tre colori del tema.
+- Date con l'iniziale maiuscola ovunque.
+
 ## 1.0.40
 **Sfondi animati anche sulla schermata di blocco**
 - Nuovo pulsante "Imposta schermata di blocco" nella pagina animata di ogni sfondo. Android chiede conferma e dove metterlo.

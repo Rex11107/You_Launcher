@@ -66,6 +66,10 @@ final class Draw {
      */
     /** Carattere del widget che si sta disegnando (null = quello del tema). Solo dal thread dell'interfaccia. */
     static android.graphics.Typeface face;
+    /** Carattere delle cifre grandi scelto dal look del widget (null = quello del tema). */
+    static android.graphics.Typeface numFace;
+    /** Look "Puntini": cifre e simboli disegnati a cerchi. */
+    static boolean dots;
 
     static float big(Canvas cv, Theme th, String text, float ax, float cy, float h, float maxW,
                      int color, String accentChars, int accent, int align, Paint p, boolean forceDots) {
@@ -75,8 +79,9 @@ final class Draw {
     static float big(Canvas cv, Theme th, String text, float ax, float cy, float h, float maxW,
                      int color, String accentChars, int accent, int align, Paint p, boolean forceDots,
                      float[] progress) {
+        if (dots && DotFont.can(text)) return DotFont.draw(cv, text, ax, cy, h, maxW, color, accentChars, accent, align, p);
         p.setStyle(Paint.Style.FILL);
-        p.setTypeface(face != null ? face : th.numFace);
+        p.setTypeface(face != null ? face : numFace != null ? numFace : th.numFace);
         p.setTextSize(h * 1.38f);
         float w = p.measureText(text);
         if (w > maxW) {
@@ -121,7 +126,7 @@ final class Draw {
 
     /** Icona: il simbolo Material corrispondente (pieno o a contorno); a puntini solo se il carattere manca. */
     static void icon(Canvas cv, String[] pat, float cx, float cy, float size, Paint p, int color, int accent, boolean fill) {
-        if (Symbols.draw(cv, Symbols.of(pat), cx, cy, size, p, color, fill)) return;
+        if (!dots && Symbols.draw(cv, Symbols.of(pat), cx, cy, size, p, color, fill)) return;
         int n = pat.length, w = 0;
         int minX = Integer.MAX_VALUE, maxX = -1, minY = Integer.MAX_VALUE, maxY = -1;
         for (int row = 0; row < n; row++) {

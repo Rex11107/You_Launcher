@@ -156,6 +156,9 @@ class SettingsScreen extends SwipeBackFrame {
         bar.addView(v, lp);
     }
 
+    /** Simboli in tre colori del tema invece che in uno: aiutano a orientarsi nell'elenco delle categorie. */
+    boolean colorful;
+
     /** Una vista libera nell'elenco; le voci successive aprono un nuovo gruppo. */
     void custom(View v) {
         if (filtering()) return;
@@ -250,7 +253,10 @@ class SettingsScreen extends SwipeBackFrame {
         r.setMinimumHeight(px(64));
         r.setBackground(pressed());
         ImageView iv = new ImageView(act);
-        iv.setImageBitmap(SectionIcons.bitmap(icon, px(40), th.onSecondaryContainer, th.accent, th.secondaryContainer));
+        int k = colorful ? group.getChildCount() / 2 % 3 : 1;
+        int bgc = k == 0 ? 0xFF000000 | th.tileAlt : k == 1 ? th.secondaryContainer : th.tertiaryContainer;
+        int fgc = k == 0 ? th.onTileAlt : k == 1 ? th.onSecondaryContainer : th.palette.tone(Palette.A3, th.light ? 10 : 90);
+        iv.setImageBitmap(SectionIcons.bitmap(icon, px(40), fgc, th.accent, bgc));
         r.addView(iv, new LinearLayout.LayoutParams(px(40), px(40)));
         LinearLayout texts = new LinearLayout(act);
         texts.setOrientation(LinearLayout.VERTICAL);

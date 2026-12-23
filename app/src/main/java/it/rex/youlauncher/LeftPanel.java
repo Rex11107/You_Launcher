@@ -191,6 +191,7 @@ class LeftPanel extends FrameLayout {
             return;
         }
         String d = new SimpleDateFormat("EEE d MMM", T.loc()).format(new Date()).replace(".", "");
+        d = d.substring(0, 1).toUpperCase(T.loc()) + d.substring(1);
         dateView.setText(th.upperLabels ? d.toUpperCase(T.loc()) : d);
     }
 

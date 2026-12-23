@@ -18,10 +18,10 @@ final class Looks {
     static final String[] KEYS = {"mode", "accentC", "material", "smoothCorners", "font", "wall", "wallDim", "tiltLight",
             "icons", "iconPack", "iconShape", "iconShapes", "iconScale", "dimIcons", "labels", "labelSize", "labelColor", "indicator",
             "dockBg", "dockAlpha", "dockRadius", "widgetShape", "widgetCatShapes", "widgetFont", "widgetColor", "widgetScale", "widgetLabels",
-            "drawerStyle", "drawerBgL", "drawerIcon", "drawerNames", "panelBgL", "panelCard", "panelRadius", "panelText",
+            "drawerStyle", "drawerBgL", "drawerIcon", "drawerNames", "drawerShape", "drawerGlance", "drawerCards", "drawerSecOpen", "drawerTint", "drawerEnter", "drawerTop", "drawerBar", "widgetSkin", "widgetPress", "panelBgL", "panelCard", "panelRadius", "panelText",
             "badgeStyle", "badgeSize", "badgePos", "badgeColor"};
     /** Aspetto del singolo widget. */
-    static final String[] ITEM = {"style", "color", "font", "shape", "size"};
+    static final String[] ITEM = {"skin", "style", "color", "font", "shape", "size"};
 
     private static boolean own(Item it) {
         return !it.isSys() && Widgets.free(it.type);

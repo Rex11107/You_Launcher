@@ -46,7 +46,7 @@ class AppSections extends LinearLayout {
         void openStore(boolean fdroid);
         Bitmap storeIcon(boolean fdroid, int size);
         /** Apre l'elenco completo delle app di una sezione (stile Libreria). */
-        void openSectionApps(String title, List<String> keys);
+        void openSectionApps(String title, List<String> keys, View from);
         /** App installata da poco e mai aperta: ha un punto accanto al nome, come sui Pixel. */
         default boolean isNewApp(String key) { return false; }
     }
@@ -123,6 +123,10 @@ class AppSections extends LinearLayout {
     /** Altezza della barra delle sezioni (dp): simbolo con indicatore e nome sotto. */
     private static final int BAR_H = 72;
 
+    private static int barH() {
+        return look().bar == 0 ? BAR_H : 56;
+    }
+
     private int px(float v) {
         return Math.round(v * dp);
     }
@@ -146,6 +150,9 @@ class AppSections extends LinearLayout {
         this.pixel = !"sections".equals(style); // tutti gli stili tranne "A sezioni" non hanno la barra in basso
         this.showAll = showAll || pixel;
         barScroll.setVisibility(pixel ? GONE : VISIBLE);
+        barScroll.getLayoutParams().height = px(barH());
+        barScroll.getBackground().mutate();
+        ((GradientDrawable) barScroll.getBackground()).setCornerRadius(px(look().shape == 3 ? 10 : barH() / 2f));
     }
 
     int sectionCount() {
@@ -265,7 +272,7 @@ class AppSections extends LinearLayout {
         LinearLayout card = new LinearLayout(getContext());
         card.setOrientation(VERTICAL);
         card.setPadding(px(4), px(10), px(4), px(6));
-        card.setBackground(cardBg());
+        card.setBackground(cardBg(scrolls.size()));
         LayoutParams cl = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         cl.leftMargin = px(4);
         cl.rightMargin = px(4);
@@ -312,7 +319,7 @@ class AppSections extends LinearLayout {
         pill.setPadding(px(18), 0, px(18), 0);
         GradientDrawable pb = new GradientDrawable();
         pb.setColor(th.glassUi ? Theme.alpha(0xFF000000 | th.surfaceHigh, 0.7f) : th.surfaceHigh);
-        pb.setCornerRadius(px(28));
+        pb.setCornerRadius(px(DrawerLook.pill(look().shape)));
         pill.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(Theme.alpha(th.onTile, 0.12f)), pb, null));
         ImageView lens = new ImageView(getContext());
@@ -408,7 +415,7 @@ class AppSections extends LinearLayout {
         });
     }
 
-    /** Stile "Libreria": ogni sezione è un riquadro con quattro app, come l'App Library di iOS. */
+    /** Stile "Libreria": ogni sezione è un riquadro; cosa mostra da chiuso e come si apre si sceglie nell'editor del cassetto. */
     private void addLibraryPage(Set<String> hidden) {
         ScrollView sv = new ScrollView(getContext());
         sv.setFillViewport(true);
@@ -420,7 +427,7 @@ class AppSections extends LinearLayout {
                 ViewGroup.LayoutParams.WRAP_CONTENT));
         col.addView(searchPill());
         LinearLayout row = null;
-        int n = 0;
+        int n = 0, per = look().cards;
         for (int i = 0; i < model.list.size(); i++) {
             Sections.Section s = model.list.get(i);
             List<String> keys = new ArrayList<>();
@@ -430,95 +437,223 @@ class AppSections extends LinearLayout {
                 } else if (e.app != null) keys.add(e.app);
             }
             if (keys.isEmpty()) continue;
-            if (n % 2 == 0) {
+            if (n % per == 0) {
                 row = new LinearLayout(getContext());
                 row.setOrientation(HORIZONTAL);
                 col.addView(row, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             }
-            row.addView(libraryCard(T.t(s.name), keys), new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            row.addView(libraryCard(s, keys, n), new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             n++;
         }
-        if (row != null && n % 2 == 1) row.addView(new View(getContext()), new LayoutParams(0, 1, 1f));
+        if (row != null) for (int i = n % per; i != 0 && i < per; i++) row.addView(new View(getContext()), new LayoutParams(0, 1, 1f));
         cells.add(new ArrayList<>());
         scrolls.add(sv);
         pager.addView(sv);
     }
 
-    /** Riquadro di una sezione: tre app da aprire subito e, nel quarto angolo, le altre in piccolo. */
-    private View libraryCard(String title, List<String> keys) {
+    private static DrawerLook look() {
+        return DrawerLook.now;
+    }
+
+    /** Riquadro chiuso di una sezione. */
+    private View libraryCard(Sections.Section s, List<String> keys, int n) {
+        final String title = T.t(s.name);
+        final DrawerLook lk = look();
         LinearLayout box = new LinearLayout(getContext());
         box.setOrientation(VERTICAL);
         box.setGravity(Gravity.CENTER_HORIZONTAL);
-        box.setPadding(px(8), px(6), px(8), px(14));
+        int side = px(lk.cards == 3 ? 5 : 8);
+        box.setPadding(side, px(6), side, px(14));
         int sw = getResources().getDisplayMetrics().widthPixels;
-        // margini del cassetto (16 per lato), della colonna (4) e del riquadro (8): più largo verrebbe tagliato ai lati
-        int card = (sw - px(32) - px(8)) / 2 - px(16);
-        LinearLayout grid = new LinearLayout(getContext());
-        grid.setOrientation(VERTICAL);
-        grid.setPadding(px(10), px(10), px(10), px(10));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(th.glassUi ? Theme.alpha(0xFF000000 | th.surfaceHigh, 0.7f) : th.surfaceHigh);
-        bg.setCornerRadius(px(28));
-        grid.setBackground(bg);
-        int cellS = (card - px(20)) / 2;
-        int icon = Math.round(cellS * 0.78f);
-        boolean more = keys.size() > 4;
-        for (int r = 0; r < 2; r++) {
-            LinearLayout line = new LinearLayout(getContext());
-            line.setOrientation(HORIZONTAL);
-            for (int c = 0; c < 2; c++) {
-                int idx = r * 2 + c;
-                FrameLayout slot = new FrameLayout(getContext());
-                if (idx == 3 && more) {
-                    // le altre app in piccolo: tocco = elenco completo della sezione
-                    LinearLayout mini = new LinearLayout(getContext());
-                    mini.setOrientation(VERTICAL);
-                    int ms = Math.round(icon * 0.46f);
-                    for (int mr = 0; mr < 2; mr++) {
-                        LinearLayout ml = new LinearLayout(getContext());
-                        ml.setOrientation(HORIZONTAL);
-                        for (int mc = 0; mc < 2; mc++) {
-                            int k = 3 + mr * 2 + mc;
-                            ImageView iv = new ImageView(getContext());
-                            if (k < keys.size()) iv.setImageBitmap(host.iconFor(keys.get(k), ms));
-                            LayoutParams il = new LayoutParams(ms, ms);
-                            il.setMargins(px(1), px(1), px(1), px(1));
-                            ml.addView(iv, il);
-                        }
-                        mini.addView(ml);
-                    }
-                    slot.addView(mini, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
-                    slot.setContentDescription(T.t("Tutte le app di ") + title);
-                    slot.setOnClickListener(v -> host.openSectionApps(title, keys));
-                } else if (idx < keys.size()) {
-                    final String key = keys.get(idx);
-                    ImageView iv = new ImageView(getContext());
-                    iv.setImageBitmap(host.iconFor(key, icon));
-                    iv.setContentDescription(host.labelFor(key));
-                    slot.addView(iv, new FrameLayout.LayoutParams(icon, icon, Gravity.CENTER));
-                    slot.setOnClickListener(v -> host.launchKey(key, iv));
-                    slot.setOnLongClickListener(v -> {
-                        host.appLongPress(key, iv);
-                        return true;
-                    });
-                }
-                line.addView(slot, new LayoutParams(cellS, cellS));
+        // margini del cassetto (16 per lato), della colonna (4) e del riquadro: più largo verrebbe tagliato ai lati
+        int card = (sw - px(32) - px(8)) / lk.cards - side * 2, pad = px(lk.cards == 3 ? 7 : 10);
+        final int ink = lk.ink(th, n);
+        FrameLayout face = new FrameLayout(getContext());
+        face.setBackground(lk.card(th, lk.color(th, n), dp));
+        final Runnable open = () -> openSection(box, face, title, keys, n);
+        int h;
+        if (lk.glance == DrawerLook.SYMBOL) {
+            // solo il simbolo della sezione e quante app contiene
+            h = lk.cards == 1 ? px(76) : Math.round(card * 0.66f);
+            LinearLayout in = new LinearLayout(getContext());
+            in.setOrientation(lk.cards == 1 ? HORIZONTAL : VERTICAL);
+            in.setGravity(Gravity.CENTER);
+            ImageView iv = new ImageView(getContext());
+            int is = Math.min(px(44), Math.round(h * 0.46f));
+            iv.setImageBitmap(SectionIcons.bitmap(SectionIcons.get(s.icon), is, ink, ink, 0));
+            in.addView(iv, new LayoutParams(is, is));
+            TextView c = smallText(keys.size() + T.n(keys.size(), " app", " app"), ink);
+            c.setAlpha(0.75f);
+            LayoutParams cl = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            cl.topMargin = lk.cards == 1 ? 0 : px(4);
+            cl.leftMargin = lk.cards == 1 ? px(12) : 0;
+            in.addView(c, cl);
+            face.addView(in, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        } else if (lk.glance == DrawerLook.WORDS) {
+            // i nomi delle prime app
+            int lines = 3;
+            LinearLayout in = new LinearLayout(getContext());
+            in.setOrientation(VERTICAL);
+            in.setGravity(Gravity.CENTER_VERTICAL);
+            in.setPadding(px(16), px(12), px(12), px(12));
+            boolean over = keys.size() > lines;
+            for (int i = 0; i < Math.min(lines, keys.size()); i++) in.addView(smallText(host.labelFor(keys.get(i)), ink));
+            if (over) {
+                TextView m = smallText("+" + (keys.size() - lines), ink);
+                m.setAlpha(0.7f);
+                in.addView(m);
             }
-            grid.addView(line);
+            h = Math.max(px(104), lk.cards == 1 ? 0 : Math.round(card * 0.7f));
+            face.addView(in, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        } else {
+            int[] g = lk.grid();
+            int cellS = (card - pad * 2) / g[1], slots = g[0] * g[1];
+            int icon = Math.min(Math.round(cellS * 0.78f), px(62));
+            int cellH = Math.min(cellS, icon + px(18));
+            h = cellH * g[0] + pad * 2;
+            boolean more = keys.size() > slots;
+            LinearLayout grid = new LinearLayout(getContext());
+            grid.setOrientation(VERTICAL);
+            for (int r = 0; r < g[0]; r++) {
+                LinearLayout line = new LinearLayout(getContext());
+                line.setOrientation(HORIZONTAL);
+                for (int c = 0; c < g[1]; c++) {
+                    int idx = r * g[1] + c;
+                    FrameLayout slot = new FrameLayout(getContext());
+                    if (idx == slots - 1 && more) {
+                        slot.addView(miniApps(keys, slots - 1, icon), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+                        slot.setContentDescription(T.t("Tutte le app di ") + title);
+                        slot.setOnClickListener(v -> open.run());
+                    } else if (idx < keys.size()) {
+                        final String key = keys.get(idx);
+                        ImageView iv = new ImageView(getContext());
+                        iv.setImageBitmap(host.iconFor(key, icon));
+                        iv.setContentDescription(host.labelFor(key));
+                        slot.addView(iv, new FrameLayout.LayoutParams(icon, icon, Gravity.CENTER));
+                        slot.setOnClickListener(v -> host.launchKey(key, iv));
+                        slot.setOnLongClickListener(v -> {
+                            host.appLongPress(key, iv);
+                            return true;
+                        });
+                    }
+                    line.addView(slot, new LayoutParams(cellS, cellH));
+                }
+                grid.addView(line);
+            }
+            FrameLayout.LayoutParams gl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+            face.addView(grid, gl);
         }
-        box.addView(grid, new LayoutParams(card, card));
-        TextView t = new TextView(getContext());
-        t.setText(title);
-        t.setTextColor(th.onTile);
-        t.setTypeface(th.bodyFace);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        face.setContentDescription(T.t("Tutte le app di ") + title);
+        face.setOnClickListener(v -> open.run());
+        box.addView(face, new LayoutParams(card, h));
+        TextView t = smallText(title, th.onTile);
         t.setGravity(Gravity.CENTER);
-        t.setSingleLine(true);
-        t.setEllipsize(TextUtils.TruncateAt.END);
         t.setPadding(0, px(6), 0, 0);
+        t.setOnClickListener(v -> open.run());
         box.addView(t, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return box;
+    }
+
+    private TextView smallText(String s, int color) {
+        TextView t = new TextView(getContext());
+        t.setText(s);
+        t.setTextColor(color);
+        t.setTypeface(th.bodyFace);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        return t;
+    }
+
+    /** Le app che non entrano nel riquadro, in piccolo: due per riga. */
+    private View miniApps(List<String> keys, int from, int icon) {
+        LinearLayout mini = new LinearLayout(getContext());
+        mini.setOrientation(VERTICAL);
+        int ms = Math.round(icon * 0.46f);
+        for (int mr = 0; mr < 2; mr++) {
+            LinearLayout ml = new LinearLayout(getContext());
+            ml.setOrientation(HORIZONTAL);
+            for (int mc = 0; mc < 2; mc++) {
+                int k = from + mr * 2 + mc;
+                ImageView iv = new ImageView(getContext());
+                if (k < keys.size()) iv.setImageBitmap(host.iconFor(keys.get(k), ms));
+                LayoutParams il = new LayoutParams(ms, ms);
+                il.setMargins(px(1), px(1), px(1), px(1));
+                ml.addView(iv, il);
+            }
+            mini.addView(ml);
+        }
+        return mini;
+    }
+
+    /** Apre una sezione nel modo scelto: una scheda, dal riquadro, dentro la pagina o a schermo intero. */
+    private void openSection(View box, View face, String title, List<String> keys, int n) {
+        if (look().open != DrawerLook.INLINE || !(box.getParent() instanceof LinearLayout)) {
+            host.openSectionApps(title, keys, face);
+            return;
+        }
+        LinearLayout row = (LinearLayout) box.getParent(), col = (LinearLayout) row.getParent();
+        int at = col.indexOfChild(row) + 1;
+        View old = col.findViewWithTag("aperta");
+        if (old != null) {
+            boolean mine = title.contentEquals(old.getContentDescription());
+            int oi = col.indexOfChild(old);
+            col.removeView(old);
+            if (mine) return;
+            if (oi < at) at--;
+        }
+        LinearLayout in = new LinearLayout(getContext());
+        in.setOrientation(VERTICAL);
+        in.setTag("aperta");
+        in.setContentDescription(title);
+        in.setPadding(px(6), px(12), px(6), px(6));
+        in.setBackground(look().card(th, look().tint == 2 ? th.surfaceHigh : look().color(th, n), dp));
+        TextView t = smallText(title, look().tint == 2 ? th.onTile : look().ink(th, n));
+        t.setTypeface(th.labelFace);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        t.setPadding(px(14), 0, px(14), px(4));
+        in.addView(t);
+        int cols = cols();
+        LinearLayout line = null;
+        for (int i = 0; i < keys.size(); i++) {
+            if (i % cols == 0) {
+                line = new LinearLayout(getContext());
+                line.setOrientation(HORIZONTAL);
+                in.addView(line, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+            Sections.Entry e = new Sections.Entry();
+            e.app = keys.get(i);
+            line.addView(cell(e, null), new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        for (int i = keys.size() % cols; i != 0 && i < cols; i++) line.addView(new View(getContext()), new LayoutParams(0, 1, 1f));
+        LayoutParams lp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(px(8), 0, px(8), px(16));
+        col.addView(in, at, lp);
+        // si apre dal bordo in alto, sotto il riquadro toccato
+        in.setPivotY(0);
+        in.setPivotX(row.getLeft() + box.getLeft() + box.getWidth() / 2f);
+        in.setAlpha(0f);
+        in.setScaleX(0.86f);
+        in.setScaleY(0.6f);
+        in.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(Math.round(Motion.ENTER * 1.2f)).setInterpolator(Motion.spring(0.72f)).start();
+        in.post(() -> in.requestRectangleOnScreen(new android.graphics.Rect(0, 0, in.getWidth(), in.getHeight()), false));
+    }
+
+    /** Entrata a cascata: le righe della pagina salgono una dopo l'altra. */
+    void cascade() {
+        if (current >= scrolls.size() || !(scrolls.get(current).getChildAt(0) instanceof ViewGroup)) return;
+        ViewGroup g = (ViewGroup) scrolls.get(current).getChildAt(0);
+        int seen = 0;
+        for (int i = 0; i < g.getChildCount() && seen < 14; i++) {
+            View v = g.getChildAt(i);
+            if (v.getBottom() < scrolls.get(current).getScrollY()) continue;
+            v.animate().cancel();
+            v.setAlpha(0f);
+            v.setTranslationY(px(44));
+            v.animate().alpha(1f).translationY(0).setStartDelay(Math.round(seen++ * 26 * Motion.factor)).setDuration(Math.round(Motion.ENTER * 1.3f))
+                    .setInterpolator(Motion.spring(0.8f)).withEndAction(() -> v.animate().setStartDelay(0)).start();
+        }
     }
 
     /** L'elenco di tutte le app in ordine alfabetico, con la ricerca a pillola e le app suggerite in alto. */
@@ -532,39 +667,7 @@ class AppSections extends LinearLayout {
         sv.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // ricerca a pillola, come in cima al cassetto dei Pixel
-        LinearLayout pill = new LinearLayout(getContext());
-        pill.setOrientation(HORIZONTAL);
-        pill.setGravity(Gravity.CENTER_VERTICAL);
-        pill.setPadding(px(18), 0, px(18), 0);
-        GradientDrawable pb = new GradientDrawable();
-        pb.setColor(th.surfaceHigh);
-        pb.setCornerRadius(px(28));
-        pill.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(Theme.alpha(th.onTile, 0.12f)), pb, null));
-        ImageView lens = new ImageView(getContext());
-        lens.setImageBitmap(SectionIcons.bitmap(SectionIcons.SEARCH, px(24), th.onTile, th.accent, 0));
-        pill.addView(lens, new LayoutParams(px(24), px(24)));
-        TextView hint = new TextView(getContext());
-        hint.setText(T.t("Cerca app, contatti, impostazioni e web"));
-        hint.setTextColor(th.sub);
-        hint.setTypeface(th.bodyFace);
-        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        hint.setSingleLine(true);
-        hint.setEllipsize(TextUtils.TruncateAt.END);
-        hint.setPadding(px(14), 0, 0, 0);
-        pill.addView(hint, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        pill.setOnClickListener(v -> host.search());
-        pill.setOnLongClickListener(v -> {
-            host.allMenu();
-            return true;
-        });
-        LayoutParams pl = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(56));
-        pl.leftMargin = px(8);
-        pl.rightMargin = px(8);
-        pl.topMargin = px(8);
-        pl.bottomMargin = px(16);
-        col.addView(pill, pl);
+        col.addView(searchPill());
 
         List<Sections.Entry> all = new ArrayList<>();
         List<HomeActivity.AppEntry> apps = new ArrayList<>();
@@ -583,7 +686,7 @@ class AppSections extends LinearLayout {
         for (HomeActivity.AppEntry a : apps) if (Freq.score(a.key) > 0) sug.add(a);
         Collections.sort(sug, (x, y) -> Integer.compare(Freq.score(y.key), Freq.score(x.key)));
         List<Cell> list = new ArrayList<>();
-        if (sug.size() >= cols) {
+        if (sug.size() >= cols && look().top == 0) {
             LinearLayout row = new LinearLayout(getContext());
             row.setOrientation(HORIZONTAL);
             for (int i = 0; i < cols; i++) {
@@ -683,31 +786,10 @@ class AppSections extends LinearLayout {
         pager.addView(col);
     }
 
-    /** Scheda tonale dietro le app di una sezione (traslucida con il vetro tonale). */
-    private android.graphics.drawable.Drawable cardBg() {
-        final int color = th.glassUi ? Theme.alpha(0xFF000000 | th.surfaceHigh, 0.62f) : Theme.alpha(0xFF000000 | th.tile, 0.92f);
-        final float r = px(28);
-        if (!th.smooth) {
-            GradientDrawable g = new GradientDrawable();
-            g.setColor(color);
-            g.setCornerRadius(r);
-            return g;
-        }
-        // angoli continui, come i widget
-        return new android.graphics.drawable.Drawable() {
-            final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-            @Override
-            public void draw(Canvas c) {
-                android.graphics.Rect b = getBounds();
-                p.setColor(color);
-                c.drawPath(Theme.smoothRect(b.left, b.top, b.right, b.bottom, r), p);
-            }
-
-            @Override public void setAlpha(int a) {}
-            @Override public void setColorFilter(android.graphics.ColorFilter cf) {}
-            @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
-        };
+    /** Scheda dietro le app di una sezione, con la forma e il colore scelti. */
+    private android.graphics.drawable.Drawable cardBg(int n) {
+        int color = look().tint != 0 ? look().color(th, n) : th.glassUi ? Theme.alpha(0xFF000000 | th.surfaceHigh, 0.62f) : Theme.alpha(0xFF000000 | th.tile, 0.92f);
+        return look().card(th, color, dp);
     }
 
     /** Pulsante a pillola tonale con icona e testo (chip di Material 3). */
@@ -936,7 +1018,7 @@ class AppSections extends LinearLayout {
                 } else pager.snapTo(page);
             });
             t.setContentDescription(i < sectionCount() ? T.t(model.list.get(i).name) : T.t("Tutte le app"));
-            bar.addView(t, new LayoutParams(w, px(BAR_H)));
+            bar.addView(t, new LayoutParams(look().bar == 1 ? Math.max(px(60), n == 0 ? avail : avail / n) : w, px(barH())));
         }
         updateTabs();
     }
@@ -980,19 +1062,21 @@ class AppSections extends LinearLayout {
         @Override
         protected void onDraw(Canvas cv) {
             float W = getWidth(), H = getHeight();
-            float cy = px(26);
+            int show = look().bar;   // 0 simbolo e nome, 1 solo simbolo, 2 solo nome
+            float cy = show == 0 ? px(26) : H / 2f;
             if (active || hover) {
                 p.setStyle(Paint.Style.FILL);
                 p.setColor(hover ? Theme.alpha(th.accent, 0.35f) : th.secondaryContainer);
-                float hw = px(28), hh = px(16);
+                float hw = show == 2 ? W / 2f - px(3) : px(28), hh = px(show == 2 ? 18 : 16);
                 r.set(W / 2f - hw, cy - hh, W / 2f + hw, cy + hh);
                 cv.drawRoundRect(r, hh, hh, p);
             }
             int ic = active ? th.onSecondaryContainer : th.sub;
-            Draw.icon(cv, pat, W / 2f, cy, px(22), p, ic, ic, active);
+            if (show != 2) Draw.icon(cv, pat, W / 2f, cy, px(22), p, ic, ic, active);
+            if (show == 1) return;
             p.setTypeface(active ? th.labelFace : th.bodyFace);
             p.setTextSize(px(12));
-            p.setColor(active ? th.onTile : th.sub);
+            p.setColor(active ? (show == 2 ? th.onSecondaryContainer : th.onTile) : th.sub);
             p.setTextAlign(Paint.Align.CENTER);
             String s = name;
             float max = W - px(6);
@@ -1003,7 +1087,7 @@ class AppSections extends LinearLayout {
                 while (n > 1 && p.measureText(s.substring(0, n) + "…") > max) n--;
                 s = s.substring(0, n).trim() + "…";
             }
-            cv.drawText(s, W / 2f, H - px(13), p);
+            cv.drawText(s, W / 2f, show == 2 ? H / 2f + px(4) : H - px(13), p);
             p.setTextAlign(Paint.Align.LEFT);
         }
     }

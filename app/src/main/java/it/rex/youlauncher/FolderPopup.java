@@ -38,6 +38,10 @@ final class FolderPopup {
         void longPress(String key);
         void rename();
         void addApps();
+        /** Falso per le sezioni del cassetto: niente nome da cambiare e niente app da aggiungere. */
+        default boolean editable() { return true; }
+        /** A tutto schermo invece che in una scheda al centro. */
+        default boolean full() { return false; }
     }
 
     static Dialog show(Activity a, Theme th, View anchor, String title, List<String> keys, Host h) {
@@ -51,9 +55,10 @@ final class FolderPopup {
 
         int sw = a.getResources().getDisplayMetrics().widthPixels;
         int sh = a.getResources().getDisplayMetrics().heightPixels;
-        int cardW = Math.min(sw - px(dp, 40), px(dp, 420));
+        final boolean full = h.full(), edit = h.editable();
+        int cardW = full ? sw - px(dp, 16) : Math.min(sw - px(dp, 40), px(dp, 420));
         final int n = keys.size();
-        final int cols = n <= 4 ? Math.max(2, n) : n <= 9 ? 3 : 4;
+        final int cols = full ? AppSections.cols() : n <= 4 ? Math.max(2, n) : n <= 9 ? 3 : 4;
 
         final LinearLayout card = new LinearLayout(a);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -72,12 +77,14 @@ final class FolderPopup {
         name.setGravity(Gravity.CENTER);
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
-        name.setContentDescription(title + ", " + T.t("tocca per rinominare"));
-        name.setOnClickListener(v -> close(d, card, () -> h.rename()));
+        if (edit) {
+            name.setContentDescription(title + ", " + T.t("tocca per rinominare"));
+            name.setOnClickListener(v -> close(d, card, () -> h.rename()));
+        }
         card.addView(name, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
         TextView sub = new TextView(a);
-        sub.setText(n + T.n(n, " app", " app") + " · " + T.t("tocca il nome per rinominare"));
+        sub.setText(n + T.n(n, " app", " app") + (edit ? " · " + T.t("tocca il nome per rinominare") : ""));
         sub.setTextColor(th.sub);
         sub.setTypeface(th.bodyFace);
         sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
@@ -160,9 +167,9 @@ final class FolderPopup {
         sv.addView(rows);
         int rowsN = (n + cols - 1) / cols;
         int estimate = rowsN * (iconS + px(dp, 50));
-        int maxH = Math.round(sh * 0.52f);
+        int maxH = Math.round(sh * (full ? 0.76f : 0.52f));
         card.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                estimate > maxH ? maxH : ViewGroup.LayoutParams.WRAP_CONTENT));
+                full || estimate > maxH ? maxH : ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // pulsante tonale "Aggiungi app"
         LinearLayout add = new LinearLayout(a);
@@ -188,7 +195,7 @@ final class FolderPopup {
         LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(dp, 48));
         al.gravity = Gravity.CENTER_HORIZONTAL;
         al.topMargin = px(dp, 10);
-        card.addView(add, al);
+        if (edit) card.addView(add, al);
 
         FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(cardW, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
         root.addView(card, cl);
