@@ -451,7 +451,8 @@ class AppSections extends LinearLayout {
         box.setGravity(Gravity.CENTER_HORIZONTAL);
         box.setPadding(px(8), px(6), px(8), px(14));
         int sw = getResources().getDisplayMetrics().widthPixels;
-        int card = (sw - px(16) - px(32)) / 2;
+        // margini del cassetto (16 per lato), della colonna (4) e del riquadro (8): più largo verrebbe tagliato ai lati
+        int card = (sw - px(32) - px(8)) / 2 - px(16);
         LinearLayout grid = new LinearLayout(getContext());
         grid.setOrientation(VERTICAL);
         grid.setPadding(px(10), px(10), px(10), px(10));
@@ -751,10 +752,11 @@ class AppSections extends LinearLayout {
             final boolean fd = i == 1;
             Bitmap ic = host.storeIcon(fd, s);
             boolean missing = ic == null;
-            if (missing) ic = SectionIcons.bitmap(fd ? SectionIcons.FDROID : SectionIcons.PLAY, s, th.onSecondaryContainer, th.accent, 0);
+            if (missing && fd) continue; // F-Droid solo se è installato
+            if (missing) ic = SectionIcons.bitmap(SectionIcons.PLAY, s, th.onSecondaryContainer, th.accent, 0);
             LayoutParams lp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(40));
             lp.leftMargin = px(8);
-            r.addView(chip(ic, fd ? "F-Droid" : "Play Store", missing && fd, () -> host.openStore(fd)), lp);
+            r.addView(chip(ic, fd ? "F-Droid" : "Play Store", false, () -> host.openStore(fd)), lp);
         }
         hs.addView(r);
         return hs;
@@ -916,7 +918,7 @@ class AppSections extends LinearLayout {
         bar.removeAllViews();
         int n = realPages();
         int avail = getResources().getDisplayMetrics().widthPixels - px(32) - px(8);
-        int w = Math.max(px(68), n == 0 ? avail : avail / n);
+        int w = Math.max(px(76), n == 0 ? avail : avail / n);
         bar.setPadding(px(4), 0, px(4), 0);
         for (int i = 0; i < n; i++) {
             String[] pat = i < sectionCount() ? SectionIcons.get(model.list.get(i).icon) : SectionIcons.GRID;
@@ -993,7 +995,9 @@ class AppSections extends LinearLayout {
             p.setColor(active ? th.onTile : th.sub);
             p.setTextAlign(Paint.Align.CENTER);
             String s = name;
-            float max = W - px(8);
+            float max = W - px(6);
+            // un nome lungo si rimpicciolisce un po' prima di essere abbreviato
+            p.setTextSize(Math.max(px(9.5f), Math.min(px(12), px(12) * max / Math.max(1f, p.measureText(s)))));
             if (p.measureText(s) > max) {
                 int n = s.length();
                 while (n > 1 && p.measureText(s.substring(0, n) + "…") > max) n--;

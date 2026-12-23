@@ -267,7 +267,7 @@ class SettingsScreen extends SwipeBackFrame {
             v.setTextColor(th.sub);
             v.setTypeface(th.bodyFace);
             v.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-            v.setMaxLines(2);
+            v.setMaxLines(4);
             v.setEllipsize(TextUtils.TruncateAt.END);
             texts.addView(v);
         }

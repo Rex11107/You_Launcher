@@ -4628,8 +4628,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         TextView t = new TextView(this);
         t.setText(th.upperLabels ? title.toUpperCase(T.loc()) : title);
         t.setTypeface(th.labelFace);
-        t.setTextColor(th.sub);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        t.setTextColor(th.accentText);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         t.setLetterSpacing(th.upperLabels ? 0.06f : 0f);
         t.setPadding(px(10), px(16), px(10), px(8));
         return t;
@@ -6019,7 +6019,10 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             tracks[i].setCornerRadius(px(10));
             android.widget.SeekBar b = new android.widget.SeekBar(this);
             b.setMax(k == 0 ? 359 : 100);
-            b.setProgressDrawable(new android.graphics.drawable.InsetDrawable(tracks[i], 0, px(10), 0, px(10)));
+            // la barra non può superare l'altezza massima del cursore (48 pixel di base): niente margini interni, che la farebbero sparire
+            b.setProgressDrawable(tracks[i]);
+            if (Build.VERSION.SDK_INT >= 29) b.setMaxHeight(px(18));
+            b.setPadding(px(16), 0, px(16), 0);
             b.setProgress(Math.round(k == 0 ? hsv[0] : hsv[k] * 100));
             b.setSplitTrack(false);
             GradientDrawable thumb = new GradientDrawable();
@@ -6928,22 +6931,32 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             showSettings();
             openSettingsPage(SP_ANIM);
         };
+        final Runnable openHome = () -> {
+            showSettings();
+            openSettingsPage(SP_HOME);
+        };
+        final Runnable openApps = () -> {
+            showSettings();
+            openSettingsPage(SP_APPS);
+        };
         Object[][] g = {
                 {"Home"},
-                {"Aggiungere un widget", "Tieni premuto uno spazio vuoto della home → Widget di You Launcher.",
+                {"Aggiungere un widget", "Tieni premuto uno spazio vuoto della home → Widget. Puoi cercarli per nome o per parola.",
                         (Runnable) () -> pickYouWidget(pager.getCurrent(), 0, 0)},
-                {"Widget delle altre app", "Tieni premuto uno spazio vuoto → Widget di sistema.",
+                {"Widget delle altre app", "Nello stesso pannello, scegli Delle app in alto.",
                         (Runnable) () -> pickSysWidget(pager.getCurrent(), 0, 0)},
                 {"Pila di widget", "Trascina un widget sopra un altro della stessa misura, poi scorri in verticale per cambiarlo.", null},
                 {"Cartelle", "Trascina un'app sopra un'altra. Tieni premuta la cartella per rinominarla o cambiarne l'aspetto.", null},
-                {"Modificare un widget", "Tieni premuto il widget: ridimensiona, colore e impostazioni del widget.", null},
+                {"Modificare un widget", "Tieni premuto il widget → Personalizza: stile, fondo, colore, carattere, forma e misura del contenuto.", null},
                 {"Sfondi", "Sfondi generati, animati o le tue foto: i colori di tutto il launcher seguono lo sfondo.",
                         (Runnable) () -> startActivity(new Intent(this, WallpaperActivity.class))},
+                {"Dock a barra o a carosello", "Impostazioni → Home e dock → Tipo di dock. Il carosello sta in un angolo e può mostrare da solo le app più usate.", openHome},
                 {"Cassetto e ricerca"},
                 {"Aprire il cassetto", "Scorri in su dalla home: il cassetto segue il dito.", (Runnable) () -> openDrawer(false)},
                 {"Ricerca universale", "App, impostazioni del telefono, contatti, eventi, calcoli e conversioni (es. \"10 km in mi\").",
                         (Runnable) () -> openDrawer(true)},
-                {"Sezioni del cassetto", "Tieni premuta l'icona di una sezione nella barra in basso per rinominarla, spostarla o eliminarla. Trascina un'app su un'icona per spostarla in quella sezione.", null},
+                {"Stile del cassetto", "Alfabetico come sui Pixel, a pagine, Libreria o a sezioni: Impostazioni → App → Stile del cassetto.", openApps},
+                {"Sezioni del cassetto", "Con lo stile a sezioni: tieni premuta l'icona di una sezione nella barra in basso per rinominarla, spostarla o eliminarla. Trascina un'app su un'icona per spostarla lì.", null},
                 {"App nascoste", "Tieni premuta un'app → Nascondi dal cassetto. Puoi proteggerle con impronta o PIN.",
                         (Runnable) () -> withAuth(this::manageHidden)},
                 {"Profilo di lavoro", "Se il telefono ha un profilo di lavoro compare la sezione Lavoro: tieni premuta la sua icona per mettere in pausa le app.", null},
@@ -6951,7 +6964,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 {"IA, notizie, calendario, attività e note", "Scorri a destra dalla prima pagina. Tocca ⋮ in alto per scegliere e ordinare i blocchi.",
                         (Runnable) this::openPanel},
                 {"Personalizzazione"},
-                {"Nome e icona di un'app", "Tieni premuta l'app → Rinomina o Cambia icona.", null},
+                {"Temi salvati", "Salva l'aspetto completo e cambialo con un tocco, anche da solo tra giorno e notte.", (Runnable) this::themesSheet},
+                {"Nome e icona di un'app", "Tieni premuta l'app → Nome e icona.", null},
                 {"Colori, forme, caratteri e animazioni", "Impostazioni → Aspetto e icone, e Animazioni e gesti.", openLook},
                 {"Gesti", "Impostazioni → Animazioni e gesti: scegli cosa fanno scorrimenti, doppio tocco, due dita e pizzico.", openGest},
                 {"Indietro trascinando di lato", "Nelle impostazioni trascina di lato per tornare indietro.", null},
@@ -7003,7 +7017,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 row.addView(go);
                 row.setOnClickListener(v -> {
                     if (dlg[0] != null) dlg[0].dismiss();
-                    if (act == openSet || act == openLook || act == openGest || !settingsOpen) {
+                    if (act == openSet || act == openLook || act == openGest || act == openHome || act == openApps || !settingsOpen) {
                         act.run();
                         return;
                     }
@@ -7446,14 +7460,45 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     /** Voci di aspetto di un'app, uguali nel menu della home e in quello del cassetto. */
     private void appLookItems(AppEntry a, List<String> labels, List<Runnable> acts) {
-        labels.add(T.t("Rinomina"));
-        acts.add(() -> renameApp(a));
-        labels.add(T.t("Cambia icona"));
-        acts.add(() -> changeIcon(a));
-        labels.add(T.t("Stile icona"));
-        acts.add(() -> chooseIconMode(a));
-        labels.add(T.t("Forma dell'icona"));
-        acts.add(() -> chooseAppShape(a));
+        labels.add(T.t("Nome e icona…"));
+        acts.add(() -> {
+            String[] n = {T.t("Rinomina"), T.t("Cambia icona"), T.t("Stile icona"), T.t("Forma dell'icona")};
+            Bitmap[] pics = new Bitmap[n.length];
+            for (int i = 0; i < n.length; i++) pics[i] = menuIcon(n[i]);
+            Sheet.list(this, th, a.label, n, pics, -1, w -> {
+                switch (w) {
+                    case 0: renameApp(a); break;
+                    case 1: changeIcon(a); break;
+                    case 2: chooseIconMode(a); break;
+                    default: chooseAppShape(a); break;
+                }
+            }, null);
+        });
+    }
+
+    /** Simbolo di una voce dei menu di app e widget, riconosciuta dal suo testo. */
+    private Bitmap menuIcon(String label) {
+        Object[][] m = {
+                {"Cambia sezione", SectionIcons.GRID}, {"Aggiungi alla home", SectionIcons.HOME}, {"Aggiungi al dock", SectionIcons.DOCK},
+                {"Rimuovi dal dock", SectionIcons.DOCK}, {"Nome e icona…", SectionIcons.PALETTE}, {"Rinomina", SectionIcons.FONT},
+                {"Cambia icona", Draw.PHOTO}, {"Stile icona", SectionIcons.PALETTE}, {"Forma dell'icona", SectionIcons.SHAPES},
+                {"Perché è in questa sezione?", SectionIcons.INFO}, {"Aggiungi a una cartella", SectionIcons.PLUS},
+                {"Nascondi dal cassetto", SectionIcons.EYE_OFF}, {"Azione scorrendo in su…", SectionIcons.SWIPE_UP},
+                {"Mostra il widget", SectionIcons.WIDGETS}, {"Ridimensiona", SectionIcons.RESIZE}, {"Personalizza", SectionIcons.PALETTE},
+                {"Colore", SectionIcons.PALETTE}, {"Widget nella pila…", SectionIcons.WIDGETS}, {"Pila intelligente", SectionIcons.STAR},
+                {"Aggiungi un widget alla pila", SectionIcons.PLUS}, {"Crea una pila con un altro widget", SectionIcons.WIDGETS},
+                {"Sblocca la home", SectionIcons.LOCK}, {"Sposta alla pagina successiva", SectionIcons.PAGES},
+                {"Sposta alla pagina precedente", SectionIcons.PAGES}, {"Rimuovi", SectionIcons.CLOSE}, {"Cancella le notifiche (", SectionIcons.CLOSE},
+                {"●", SectionIcons.BADGE}, {"↩", SectionIcons.CHAT}};
+        String[] pat = SectionIcons.SLIDERS;
+        for (Object[] e : m) {
+            if (label.startsWith(T.t((String) e[0]))) {
+                pat = (String[]) e[1];
+                break;
+            }
+        }
+        int col = label.equals(T.t("Rimuovi")) ? (th.light ? 0xFFC0161D : 0xFFFF6B6B) : th.onTile;
+        return SectionIcons.bitmap(pat, px(26), col, col, 0);
     }
 
     /** Altre voci di un'app (widget, gesto, benessere, blocco, info), uguali nella home e nel cassetto. */
@@ -8707,7 +8752,11 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             all[i] = shortcutLabel(scs.get(i));
             icons[i] = shortcutRowIcon(scs.get(i));
         }
-        for (int i = 0; i < labels.size(); i++) all[n + i] = labels.get(i);
+        for (int i = 0; i < labels.size(); i++) {
+            String l = labels.get(i);
+            icons[n + i] = menuIcon(l);
+            all[n + i] = l.equals(T.t("Rimuovi")) ? Sheet.DANGER + l : l;
+        }
         Dialog d = Sheet.list(this, th, title, all, icons, -1, w -> {
             if (w < n) {
                 ShortcutInfo si = scs.get(w);
@@ -9172,7 +9221,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                     Motion.setSpeed(w);
                     refillSettings();
                 }));
-        st.toggle(SectionIcons.WAVE, T.t("Animazioni a punti"), T.t("Cifre che si accendono, onda, ricarica"),
+        st.toggle(SectionIcons.WAVE, T.t("Animazioni dei widget"), T.t("Lancette, ricarica e cambi di stato si muovono"),
                 prefs.getBoolean("anim", true), on -> toggle("anim", !on));
         if (!Motion.systemOn()) {
             st.warn(SectionIcons.WARN, T.t("Animazioni di sistema spente"),
@@ -9500,7 +9549,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 : nCrash + T.n(nCrash, " errore registrato", " errori registrati"), this::reportProblem);
         st.row(SectionIcons.CODE, T.t("Codice sorgente"), "github.com/Rex11107/You_Launcher · GPL-3.0",
                 () -> safeStart(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Rex11107/You_Launcher"))));
-        st.note(T.t("Caratteri: Geist, Space Mono e Doto, con licenza SIL Open Font License. Meteo: Open-Meteo. ")
+        st.note(T.t("Caratteri con licenza SIL Open Font License, simboli Material Symbols (Apache 2.0). Meteo: Open-Meteo. ")
                 + T.t("Il launcher non ha server: nessun dato viene raccolto."));
     }
 
@@ -9563,7 +9612,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 () -> openSettingsPage(SP_ANIM));
         st.row(SectionIcons.HOME, T.t("Home e dock"), TileGrid.COLS + T.t(" colonne") + " · "
                 + (dockMax() == 0 ? T.t("dock nascosto") : arcMode() ? T.t("dock a carosello") : T.t("dock con ") + dockCap() + " app"), () -> openSettingsPage(SP_HOME));
-        st.row(SectionIcons.WIDGETS, T.t("Widget"), T.t("Orologio, meteo e passi"), () -> openSettingsPage(SP_WIDGETS));
+        st.row(SectionIcons.WIDGETS, T.t("Widget"), T.t("Aspetto, orologio, meteo e passi"), () -> openSettingsPage(SP_WIDGETS));
         int nh = hidden().size();
         st.row(SectionIcons.GRID, T.t("App"), (drawerFree() ? T.t("Ordine libero") : Freq.on ? T.t("Più usate prima") : T.t("Ordine alfabetico"))
                 + (nh == 0 ? "" : " · " + nh + T.n(nh, " app nascosta", " app nascoste")), () -> openSettingsPage(SP_APPS));
@@ -9803,7 +9852,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     private String packLabel() {
         String pkg = prefs.getString("iconPack", "");
-        if (pkg.isEmpty()) return T.t("nessuno");
+        if (pkg.isEmpty()) return T.t("Nessuno");
         String name = IconPacks.installed(this).get(pkg);
         return name == null ? T.t("non più installato") : name;
     }

@@ -181,14 +181,14 @@ class Onboarding extends FrameLayout {
 
     private void drawer() {
         title(T.t("Cassetto"));
-        text(T.t("Scorri in su dalla home per aprire il cassetto. Le app sono già divise in sezioni per tipo "
-                + "(comunicazione, giochi, strumenti…): puoi rinominarle, crearne di nuove e trascinare le app tra una e l'altra."));
+        text(T.t("Scorri in su dalla home per aprire il cassetto. All'inizio le app sono in ordine alfabetico, come sui Pixel: "
+                + "in Impostazioni → App puoi passare alle sezioni per tipo, alla Libreria o alle pagine."));
         header(T.t("Ordine delle app"));
         option(T.t("Alfabetico"), T.t("Sempre in ordine, senza pensarci"), "alpha".equals(order), () -> {
             order = "alpha";
             show(page);
         });
-        option(T.t("Libero"), T.t("Libero: le disponi trascinandole"), "free".equals(order), () -> {
+        option(T.t("Libero"), T.t("Le disponi tu trascinandole"), "free".equals(order), () -> {
             order = "free";
             show(page);
         });

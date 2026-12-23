@@ -305,7 +305,7 @@ class UniversalSearch extends ScrollView {
         for (String[] s : SETTINGS) {
             if (!Text.normalize(s[0] + " " + s[2]).contains(norm)) continue;
             if (sn == 0) header(T.t("Impostazioni del telefono"));
-            row(SectionIcons.bitmap(SectionIcons.SLIDERS, px(40), th.onTile, th.accent, circle()), s[0], s[2],
+            row(SectionIcons.bitmap(SectionIcons.SLIDERS, px(40), th.onTile, th.accent, circle()), s[0], null,
                     () -> host.startSafe(new Intent(s[1])), null);
             if (++sn >= 4) break;
         }

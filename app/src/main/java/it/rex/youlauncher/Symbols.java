@@ -130,7 +130,6 @@ final class Symbols {
         put(SectionIcons.PEOPLE, 0xea21); // group
         put(SectionIcons.CLOSE, 0xe5cd); // close
         put(SectionIcons.PLUS, 0xe145); // add
-        put(SectionIcons.FDROID, 0xe859); // android
         put(SectionIcons.PLAY, 0xe8c9); // shop
     }
 

@@ -2,6 +2,17 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.30
+**Schermate riviste una per una, in tema chiaro e scuro**
+- Selettore dei colori: le barre di tinta, intensità e luminosità si vedono su tutti gli schermi (su quelli ad alta densità sparivano).
+- Cassetto, stile Libreria: i riquadri non sono più tagliati ai lati.
+- Cassetto a sezioni: nomi interi nella barra in basso. F-Droid compare solo se è installato.
+- Menu di app e widget: un simbolo per ogni voce, "Rimuovi" in rosso, e nome, icona, stile e forma raccolti in **Nome e icona…**.
+- Ricerca: le impostazioni del telefono non mostrano più le parole chiave interne.
+- Impostazioni: le descrizioni si leggono per intero.
+- Guida aggiornata con carosello, temi salvati, stili del cassetto e personalizzazione dei widget, con i collegamenti diretti.
+- Configurazione guidata: descrive il cassetto com'è davvero. Pagina a sinistra: il messaggio senza notizie va a capo.
+
 ## 1.0.29
 **Dock a carosello**
 - Nuova voce **App nel carosello**: quelle che scegli tu, oppure le 12 più usate, aggiornate da sole (serve l'accesso ai dati di utilizzo).

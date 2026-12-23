@@ -789,6 +789,7 @@ class LeftPanel extends FrameLayout {
             TextView t = text(newsLoading ? T.t("Carico le notizie…") : !newsQuery.isEmpty() ? T.t("Nessuna notizia trovata")
                     : T.t("Nessuna notizia: tocca ⋮ per aggiornare o scegliere le fonti"), 14, th.sub);
             t.setPadding(px(4), px(8), px(4), px(8));
+            t.setMaxWidth(act.getResources().getDisplayMetrics().widthPixels - px(68)); // va a capo dentro la scheda
             newsStrip.addView(t);
             return;
         }
