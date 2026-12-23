@@ -60,17 +60,6 @@ final class GridScaler {
         return c1 <= cost ? r1 : r2;
     }
 
-    /**
-     * Stessa griglia ma con meno righe: chi ci sta ancora non si muove e non cambia misura; gli altri vanno nel
-     * posto libero più vicino.
-     */
-    static List<Box> fit(List<Box> in, int nc, int nr) {
-        List<Integer> order = new ArrayList<>();
-        for (int i = 0; i < in.size(); i++) if (in.get(i).row + in.get(i).h <= nr) order.add(i);
-        for (int i = 0; i < in.size(); i++) if (in.get(i).row + in.get(i).h > nr) order.add(i);
-        return place(in, order, nc, nr, nc, nr);
-    }
-
     private static List<Box> place(List<Box> in, List<Integer> order, int oc, int or, int nc, int nr) {
         cost = 0;
         Box[] out = new Box[in.size()];
@@ -133,8 +122,6 @@ final class GridScaler {
             int lh = Math.max(1, Math.min(nr, Math.min(b.minH, (int) Math.ceil(th - 0.01))));
             for (int w = lw; w <= nc; w++) for (int h = lh; h <= nr; h++) all.add(new int[]{w, h});
         }
-        // griglia con le stesse proporzioni: la misura attuale è sempre ammessa
-        if (oc == nc && or == nr && b.w <= nc && b.h <= nr) all.add(0, new int[]{b.w, b.h});
         if (all.isEmpty()) all.add(new int[]{Math.min(b.w, nc), Math.min(b.h, nr)});
         int[] best = null;
         double bd = 0;

@@ -2,6 +2,10 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.28
+- **I widget non si spostano più da soli.** Il numero di righe della griglia ora resta fisso: cambiando tema, dock o barra di ricerca si adatta solo l'altezza delle celle. Prima si ricalcolava a ogni cambio, e con una riga in meno i widget in fondo venivano spostati.
+- Le righe si ricalcolano solo se cambi tu righe o colonne, o la dimensione dello schermo.
+
 ## 1.0.27
 **Temi salvati**
 - Un tema ora ricorda anche il **dock**: barra, carosello a destra o a sinistra, nascosto, con distanza dall'angolo e misura delle icone. I temi salvati prima lasciano il dock com'è finché non li aggiorni.

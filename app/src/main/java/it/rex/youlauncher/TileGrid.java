@@ -34,6 +34,11 @@ class TileGrid extends ViewGroup {
     private float padH;
     /** Righe scelte dall'utente (0 = quante ne entrano con celle quadrate). */
     static int ROWS = 0;
+    /**
+     * Righe automatiche già decise per questo schermo (0 = da decidere). Restano queste anche se dock, barra di
+     * ricerca o tema cambiano lo spazio: si adatta l'altezza delle celle e i widget non si spostano mai da soli.
+     */
+    static int KEPT = 0;
     /** Le righe si allungano per riempire l'altezza dello schermo (spento = celle sempre quadrate). */
     static boolean FILL = true;
     /** Righe che entrano davvero nella home adesso (0 = non ancora misurata). */
@@ -82,15 +87,10 @@ class TileGrid extends ViewGroup {
 
     /** Righe che avrebbe questa pagina con altre colonne o un'altra scelta di righe (0 = automatiche). */
     int rowsFor(int cols, int rowsPref) {
-        return rowsFor(cols, rowsPref, 0);
-    }
-
-    /** Come sopra, se la pagina diventasse più alta (o più bassa) di extra pixel. */
-    int rowsFor(int cols, int rowsPref, int extra) {
         if (rowsPref > 0) return rowsPref;
         float c = (getWidth() - basePadH * 2 - gap * (cols - 1)) / cols;
         if (getWidth() == 0 || getHeight() == 0 || c <= 0) return rows;
-        return Math.max(1, (int) ((getHeight() + extra - padTop + gap) / (c + gap)));
+        return Math.max(1, (int) ((getHeight() - padTop + gap) / (c + gap)));
     }
 
     float getCell() {
@@ -150,7 +150,7 @@ class TileGrid extends ViewGroup {
         cellH = cell;
         if (cell > 0) {
             int auto = Math.max(1, (int) ((H - padTop + gap) / (cell + gap)));
-            rows = ROWS > 0 ? ROWS : auto;
+            rows = ROWS > 0 ? ROWS : KEPT > 0 ? KEPT : auto;
             float fill = (H - padTop + gap) / rows - gap;
             if (fill < cell * 0.72f) {
                 // troppe righe per lo schermo: celle più piccole e griglia centrata, come prima
@@ -159,7 +159,7 @@ class TileGrid extends ViewGroup {
                 cellH = cell;
             } else {
                 // le righe riempiono l'altezza dello schermo (al massimo 1,3 volte la larghezza)
-                cellH = FILL ? Math.min(fill, cell * 1.3f) : cell;
+                cellH = Math.min(fill, FILL ? cell * 1.3f : cell);
             }
             ROWS_NOW = rows;
         }
