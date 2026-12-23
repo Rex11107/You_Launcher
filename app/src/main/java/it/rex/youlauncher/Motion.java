@@ -2,7 +2,6 @@ package it.rex.youlauncher;
 
 import android.animation.ValueAnimator;
 import android.view.animation.Interpolator;
-import android.view.animation.OvershootInterpolator;
 import android.view.animation.PathInterpolator;
 
 /**

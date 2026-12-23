@@ -436,14 +436,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         }
     }
 
-    @Override
-    protected void onRestart() {
-        super.onRestart();
-        waveOnWake = true; // l'onda parte dopo il gesto, non durante
-    }
-
     private static final long WAKE_DELAY_MS = 350;
-    private boolean waveOnWake;
 
     /** Lavoro al ritorno sulla home, rimandato a gesto finito (vedi onStart). */
     private final Runnable wakeWork = new Runnable() {
@@ -462,10 +455,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             checkUpdate(false);
             refreshUsage();
             refreshFreq();
-            if (waveOnWake) {
-                waveOnWake = false;
-                if (hasWindowFocus()) playWave(); // solo se la home è davvero davanti, non dietro le app recenti
-            }
         }
     };
 
@@ -524,7 +513,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     protected void onStop() {
         super.onStop();
         ui.removeCallbacks(wakeWork); // passati di qui solo per le app recenti: niente lavoro inutile
-        waveOnWake = false;
         try {
             host.stopListening();
         } catch (Exception ignored) {
@@ -1863,7 +1851,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         }
         menuIn(drawer).start();
         recedeHome(0.94f, 0);
-        playWave();
     }
 
     // ---------- la home arretra dietro cassetto, pagina a sinistra e impostazioni ----------
@@ -3400,14 +3387,25 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         return true;
     }
 
+    private boolean underArc(int c, int r, int w, int h) {
+        TileGrid g = grids.get(Math.min(pager.getCurrent(), grids.size() - 1));
+        int[] l = new int[2];
+        pager.getLocationOnScreen(l);
+        float cw = g.getCell() + g.getGap(), ch = g.getCellH() + g.getGap(), x = l[0] + g.getPadH() + c * cw, y = l[1] + g.getPadTop() + r * ch;
+        return arc.covers(x, y, x + w * cw - g.getGap(), y + h * ch - g.getGap());
+    }
+
     /** Trova un posto libero: prima la cella indicata, poi la stessa pagina, poi le altre (o una nuova). */
     private int[] findSpot(Item it, int page, int prefCol, int prefRow, boolean allowNewPage) {
         if (canPlace(it, page, prefCol, prefRow, it.w, it.h)) return new int[]{page, prefCol, prefRow};
-        for (int pg = 0; pg < pages; pg++) {
-            int p = (page + pg) % pages;
-            for (int r = 0; r < rows(); r++) {
-                for (int c = 0; c < TileGrid.COLS; c++) {
-                    if (canPlace(it, p, c, r, it.w, it.h)) return new int[]{p, c, r};
+        // prima i posti liberi che il dock a carosello non copre, poi gli altri
+        for (int pass = arc == null ? 1 : 0; pass < 2; pass++) {
+            for (int pg = 0; pg < pages; pg++) {
+                int p = (page + pg) % pages;
+                for (int r = 0; r < rows(); r++) {
+                    for (int c = 0; c < TileGrid.COLS; c++) {
+                        if (canPlace(it, p, c, r, it.w, it.h) && (pass == 1 || !underArc(c, r, it.w, it.h))) return new int[]{p, c, r};
+                    }
                 }
             }
         }
@@ -4794,50 +4792,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     /** Vecchio elenco dei soli widget di sistema (non più usato dai menu, tenuto come riserva). */
     @SuppressWarnings("unused")
-    private void pickSysWidgetList(int page, int col, int row) {
-        final List<AppWidgetProviderInfo> providers = new ArrayList<>(awm.getInstalledProviders());
-        if (providers.isEmpty()) {
-            toast(T.t("Nessun widget disponibile"));
-            return;
-        }
-        final PackageManager pm = getPackageManager();
-        final Map<String, String> appNames = new HashMap<>();
-        for (AppWidgetProviderInfo p : providers) {
-            String pkg = p.provider.getPackageName();
-            if (appNames.containsKey(pkg)) continue;
-            String app;
-            try {
-                app = String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)));
-            } catch (Exception e) {
-                app = pkg;
-            }
-            appNames.put(pkg, app);
-        }
-        final Collator col2 = Collator.getInstance(T.loc());
-        Collections.sort(providers, (a, b) -> {
-            int c = col2.compare(appNames.get(a.provider.getPackageName()), appNames.get(b.provider.getPackageName()));
-            return c != 0 ? c : col2.compare(String.valueOf(a.loadLabel(pm)), String.valueOf(b.loadLabel(pm)));
-        });
-        final Dialog[] dlg = new Dialog[1];
-        LinearLayout list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(px(4), 0, px(4), px(8));
-        float cell = grids.isEmpty() ? px(80) : Math.max(1f, grids.get(0).getCell());
-        float cellH = grids.isEmpty() ? px(80) : Math.max(1f, grids.get(0).getCellH());
-        float gap = grids.isEmpty() ? px(12) : grids.get(0).getGap();
-        final int dpi = getResources().getDisplayMetrics().densityDpi;
-        String lastPkg = null;
-        for (AppWidgetProviderInfo info : providers) {
-            String pkg = info.provider.getPackageName();
-            if (!pkg.equals(lastPkg)) {
-                list.addView(pickerHeader(appNames.get(pkg)));
-                lastPkg = pkg;
-            }
-            list.addView(sysCard(info, pm, cell, cellH, gap, dpi, dlg, page, col, row));
-        }
-        dlg[0] = Sheet.custom(this, th, T.t("Widget di sistema"), list);
-    }
-
     /** Scheda di un widget di sistema: anteprima caricata in sottofondo, nome e misura. */
     private LinearLayout sysCard(AppWidgetProviderInfo info, PackageManager pm, float cell, float cellH, float gap, int dpi,
                                  Dialog[] dlg, int page, int col, int row) {
@@ -6603,12 +6557,13 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     /** Ordine "Più usate": ricalcola le aperture recenti al massimo ogni mezz'ora, mai mentre il cassetto è aperto. */
     private void refreshFreq() {
-        if (!Freq.on || !Freq.stale() || !Usage.granted(this)) return;
+        if (!Freq.on && !arcFreq() || !Freq.stale() || !Usage.granted(this)) return;
         bg(appExec, () -> {
             boolean changed = Freq.compute(getApplicationContext());
             ui.post(() -> {
                 if (destroyed || !changed) return;
-                drawerDirty = true; // si riordina alla prossima apertura, non sotto il dito
+                if (Freq.on) drawerDirty = true; // si riordina alla prossima apertura, non sotto il dito
+                if (arcFreq()) buildDock();
             });
         });
     }
@@ -7255,6 +7210,35 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         return dockMax() > 0 && !"bar".equals(prefs.getString("dockStyle", "bar"));
     }
 
+    /** Miniatura di un tipo di dock: uno schermo con le app disposte come saranno. */
+    private Bitmap dockThumb(String style) {
+        int s = px(44);
+        Bitmap b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        android.graphics.Path screen = new android.graphics.Path();
+        screen.addRoundRect(0, 0, s, s, px(12), px(12), android.graphics.Path.Direction.CW);
+        c.clipPath(screen);
+        c.drawColor(Theme.alpha(th.onTile, 0.1f));
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        if ("bar".equals(style)) {
+            p.setColor(th.accent);
+            for (int i = 0; i < 4; i++) c.drawCircle(s * (0.2f + 0.2f * i), s * 0.8f, s * 0.07f, p);
+        } else if (!"none".equals(style)) {
+            boolean right = "right".equals(style);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(s * 0.24f);
+            p.setColor(Theme.alpha(th.accent, 0.3f));
+            c.drawCircle(right ? s : 0, s, s * 0.62f, p);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(th.accent);
+            for (int i = 0; i < 3; i++) {
+                double a = Math.toRadians(20 + 25 * i);
+                c.drawCircle((float) (right ? s - Math.cos(a) * s * 0.62 : Math.cos(a) * s * 0.62), (float) (s - Math.sin(a) * s * 0.62), s * 0.075f, p);
+            }
+        }
+        return b;
+    }
+
     /** Barra, carosello a destra o a sinistra, nascosto: la home si adatta allo spazio che cambia in basso (righe comprese: vedi keepRows). */
     private void setDockStyle(String style) {
         boolean hide = "none".equals(style);
@@ -7284,14 +7268,49 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         iv.setTag(R_KEY, a.key);
         iv.setOnClickListener(v -> launch(a, v));
         iv.setOnLongClickListener(v -> {
-            if (locked()) showAppMenu(a, Boolean.TRUE);
+            if (locked() || arcFreq()) showAppMenu(a, Boolean.TRUE);
             else beginDrag(SRC_DOCK, null, a.key, v);
             return true;
         });
         return iv;
     }
 
+    /** Il carosello mostra da solo le app più usate, invece di quelle scelte a mano. */
+    private boolean arcFreq() {
+        return arcMode() && "freq".equals(prefs.getString("arcContent", "mine")) && Usage.granted(this);
+    }
+
+    /** Le app più aperte negli ultimi 14 giorni (senza le nascoste); vuoto se i dati non ci sono ancora. */
+    private List<String> mostUsed(int max) {
+        List<AppEntry> l = new ArrayList<>();
+        Set<String> hide = hidden();
+        for (AppEntry a : allApps) if (Freq.score(a.key) > 0 && !hide.contains(a.key)) l.add(a);
+        java.util.Collections.sort(l, (x, y) -> Integer.compare(Freq.score(y.key), Freq.score(x.key)));
+        List<String> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>(); // una sola icona per pacchetto: il conteggio è unico
+        for (AppEntry a : l) if (out.size() < max && seen.add(Freq.pkg(a.key))) out.add(a.key);
+        return out;
+    }
+
+    private void chooseArcContent() {
+        String[] n = {T.t("Le app che scelgo io"), T.t("Le più usate, da sole")};
+        boolean freq = "freq".equals(prefs.getString("arcContent", "mine"));
+        Sheet.list(this, th, T.t("App nel carosello"), n, freq ? 1 : 0, w -> {
+            if (w == 1 && !Usage.granted(this)) {
+                askUsageAccess();
+                return;
+            }
+            prefs.edit().putString("arcContent", w == 1 ? "freq" : "mine").apply();
+            recreate();
+        });
+    }
+
     private void buildArc(List<String> keys) {
+        if (arcFreq()) {
+            refreshFreq();
+            List<String> most = mostUsed(12);
+            if (!most.isEmpty()) keys = most;
+        }
         int size = Math.round(px(54) * AppTile.SCALE * Math.max(0.7f, Math.min(1.4f, prefs.getFloat("arcIcon", 1f))));
         int da = prefs.getInt("dockAlpha", 0), band = 0;
         if (prefs.getBoolean("dockBg", false)) {
@@ -7307,6 +7326,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             if (a == null) continue;
             // l'icona al centro è più grande: si prepara già a quella misura, così resta nitida
             ImageView iv = dockIcon(a, Math.round(size * 1.14f));
+            if (dimmed(k)) iv.setTag(ArcDock.DIM, true);
             icons.add(iv);
             names.add(a.label);
         }
@@ -7531,9 +7551,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
     }
 
-    /** Nessuna onda a puntini in You Launcher: il ritorno alla home usa l'animazione di sistema. */
-    private void playWave() {
-    }
 
     private int iconCellPx() {
         float c = grids.isEmpty() ? 0 : grids.get(0).getCell();
@@ -7692,7 +7709,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     }
 
     private boolean dockAccepts() {
-        return dockMax() > 0 && dragKey != null && !dragKey.startsWith("sc:") && (dragItem == null || dragItem.isApp());
+        return dockMax() > 0 && !arcFreq() && dragKey != null && !dragKey.startsWith("sc:") && (dragItem == null || dragItem.isApp());
     }
 
     private Item itemAt(int page, int c, int r) {
@@ -9216,11 +9233,16 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         final String[] dsk = {"bar", "right", "left", "none"};
         final String[] dsn = {T.t("Barra"), T.t("Carosello nell'angolo a destra"), T.t("Carosello nell'angolo a sinistra"), T.t("Nascosto")};
         final int dsc = dockMax() == 0 ? 3 : Math.max(0, Arrays.asList(dsk).indexOf(prefs.getString("dockStyle", "bar")));
-        st.row(SectionIcons.DOCK, T.t("Tipo di dock"), dsn[dsc], () -> Sheet.list(this, th, T.t("Tipo di dock"), dsn, dsc, w -> {
-            if (w != dsc) setDockStyle(dsk[w]);
-        }));
+        st.row(SectionIcons.DOCK, T.t("Tipo di dock"), dsn[dsc], () -> {
+            Bitmap[] pics = new Bitmap[dsk.length];
+            for (int i = 0; i < pics.length; i++) pics[i] = dockThumb(dsk[i]);
+            Sheet.list(this, th, T.t("Tipo di dock"), dsn, pics, dsc, w -> {
+                if (w != dsc) setDockStyle(dsk[w]);
+            }, null);
+        });
         final boolean arcOn = arcMode();
         if (arcOn) {
+            st.row(SectionIcons.GRID, T.t("App nel carosello"), arcFreq() ? T.t("Le più usate, da sole") : T.t("Le app che scelgo io"), this::chooseArcContent);
             intRow(st, SectionIcons.RESIZE, T.t("Distanza dall'angolo"), "arcRadius", 215,
                     new String[]{T.t("Molto vicino"), T.t("Vicino"), T.t("Normale"), T.t("Lontano"), T.t("Molto lontano")}, new int[]{140, 175, 215, 265, 320});
             intRow(st, SectionIcons.SWIPE_UP, T.t("Velocità di rotazione"), "arcSpeed", 2,

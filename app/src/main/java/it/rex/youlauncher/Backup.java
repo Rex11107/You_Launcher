@@ -28,14 +28,14 @@ final class Backup {
 
     // tipi attesi delle impostazioni lette come numeri o sì/no (le altre sono testi o insiemi)
     private static final Set<String> BOOLS = new HashSet<>(Arrays.asList("anim", "askedLoc", "dockInit",
-            "drawerAll", "ghost", "labels", "panel", "scHint", "wall", "h24", "badges", "dockBg", "hideStatus", "locked", "focusDnd", "hardBlock", "onboarded", "hiddenLock", "hiddenSearch", "standby", "oneHand",
+            "drawerAll", "ghost", "labels", "panel", "scHint", "wall", "h24", "badges", "dockBg", "hideStatus", "locked", "focusDnd", "hardBlock", "onboarded", "hiddenLock", "hiddenSearch", "oneHand",
             "dimIcons", "newDot", "rowsFill", "smoothCorners", "tiltLight", "wallDim", "wallRipple", "wallScroll", "widgetLabels",
-            "inboxSeen", "workSec", "volPanel", "ringOn", "ringText", "ringTransfer", "ringTimer", "ringCharge"));
+            "inboxSeen", "workSec"));
     private static final Set<String> INTS = new HashSet<>(Arrays.asList("blurWallId", "cols", "pages", "stepAcc",
             "stepGoal", "stepToday", "wallVer", "dockRows", "accentC", "iconShape", "widgetShape", "drawerBgL", "panelBgL", "drawerNames", "labelColor", "indicator", "dockAlpha",
             "dockRadius", "arcRadius", "arcSpeed", "panelCard", "panelRadius", "panelTitle", "drawerCols", "themeFrom", "themeTo", "rows", "dockMax", "pageAnim", "menuAnim", "animSpeed", "openAnim",
             "badgeStyle", "badgeSize", "badgePos", "badgeColor",
-            "wallStyle", "wallTab", "liveStyle", "glStyle", "volDots", "ringDx", "ringDy", "ringSize"));
+            "wallStyle", "wallTab", "liveStyle", "glStyle"));
     private static final Set<String> LONGS = new HashSet<>(Arrays.asList("mlat", "mlon", "newsTime", "updCheck", "wt"));
     private static final Set<String> FLOATS = new HashSet<>(Arrays.asList("stepBase", "stepLast", "iconScale", "stride", "arcIcon", "labelSize", "drawerIcon", "panelText", "widgetScale"));
 
@@ -59,7 +59,7 @@ final class Backup {
     static final Set<String> SHARE_KEYS = new HashSet<>(Arrays.asList(
             "style", "mode", "material", "smoothCorners", "dimIcons", "widgetLabels", "wallDim", "wallScroll", "rowsFill", "tiltLight", "drawerStyle", "drawerCols", "icons", "accentC", "iconShape", "widgetShape", "widgetFont", "widgetColor", "widgetScale", "drawerBgL", "panelBgL", "drawerNames",
             "drawerIcon", "labelColor", "labelSize", "indicator", "dockAlpha", "dockRadius", "panelCard", "panelRadius", "panelText", "widgetCatShapes", "iconScale", "iconPack", "rows", "cols", "pages",
-            "dock", "dockStyle", "arcRadius", "arcSpeed", "arcIcon", "dockMax", "dockRows", "dockBg", "labels", "h24", "hideStatus", "wall", "wallStyle", "wallVer", "ghost",
+            "dock", "dockStyle", "arcContent", "arcRadius", "arcSpeed", "arcIcon", "dockMax", "dockRows", "dockBg", "labels", "h24", "hideStatus", "wall", "wallStyle", "wallVer", "ghost",
             "anim", "animSpeed", "pageAnim", "menuAnim", "openAnim", "badges", "badgeStyle", "badgeSize", "badgePos",
             "badgeColor", "drawerOrder", "drawerAll", "sections", "panel", "panelOrder", "panelOff", "engine",
             "swipeActs", "redApps", "origApps", "glyphApps", "layout", "oneHand", "liveStyle", "glStyle"));

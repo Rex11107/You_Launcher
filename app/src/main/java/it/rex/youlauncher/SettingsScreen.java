@@ -2,7 +2,6 @@ package it.rex.youlauncher;
 
 import android.app.Activity;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.StateListDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;

@@ -44,10 +44,6 @@ final class Palette {
         return new Palette(c, false, wallpaperSeed(c));
     }
 
-    boolean dynamic() {
-        return system;
-    }
-
     /** Colore della famiglia f al tono t (0..100). */
     int tone(int f, int t) {
         if (system) {

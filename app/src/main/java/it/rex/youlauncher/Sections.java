@@ -1,7 +1,6 @@
 package it.rex.youlauncher;
 
 import android.content.SharedPreferences;
-import android.content.pm.ApplicationInfo;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -11,7 +10,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -131,68 +129,9 @@ final class Sections {
         list.add(make("Varie", "shapes", "misc"));
     }
 
-    private static final String[][] WORDS = {
-            {"fin", "bank", "banca", "banco", "paypal", "poste", "bancoposta", "revolut", "satispay", "intesa",
-                    "unicredit", "bnl", "fineco", "mediolanum", "n26", "hype", "bper", "credem", "binance",
-                    "coinbase", "crypto", "trading", "finanz", "finance", "wallet", "nexi", "amex", "isybank",
-                    "widiba", "webank", "illimity", "carige", "sella", "postepay", "mooney", "klarna", "scalapay",
-                    "wise", "trade republic", "traderepublic", "directa", "degiro", "etoro", "money", "soldi"},
-            {"com", "whatsapp", "telegram", "org.thoughtcrime", "signal", "messenger", "com.facebook.orca",
-                    "android.gm", "gmail", "mail", "email", "contacts", "contatti", "dialer", "telefono",
-                    "messag", "mms", "sms", "teams", "zoom", "skype", "meet", "viber", "threema", "element",
-                    "phone", "outlook", "k9", "thunderbird", "fairemail"},
-            {"edu", "duolingo", "classroom", "school", "scuola", "learn", "quiz", "patente", "dizionario",
-                    "dictionary", "anki", "khan", "coursera", "udemy", "spaggiari", "classeviva", "argo",
-                    "moodle", "university", "universit", "studio", "study", "photomath", "wolfram", "babbel"},
-            {"games", "minecraft", "steam", "xbox", "playstation", "games.", ".game", "gaijin", "supercell",
-                    "roblox", "epicgames", "warships", "age of"},
-            {"web", "browser", "chrome", "firefox", "mozilla", "brave", "opera", "duckduckgo", "vivaldi",
-                    "maps", "booking", "airbnb", "trenitalia", "italo", "flixbus", "koleo", "trenit", "atbus",
-                    "translate", "traduttore", "vpn", "googlequicksearchbox", "github", "moovit", "uber",
-                    "freenow", "skyscanner", "ryanair", "chatbox", "chatgpt", "claude", "gemini", "ebay",
-                    "amazon.mshop", "shopping", "vinted", "subito"},
-            {"fun", "youtube", "netflix", "primevideo", "prime video", "disney", "twitch", "tiktok",
-                    "musically", "instagram", "reddit", "discord", "facebook", "twitter", "video",
-                    "cinema", "jellyfin", "pixiv", "crunchyroll", "dazn", "mediaset", "raiplay", "plex",
-                    "libretube", "newpipe", "pinterest", "tumblr", "bluesky", "mastodon", "threads", "snapchat",
-                    "janitor", "vidaa", "uci cinemas"},
-            {"media", "camera", "fotocamera", "gallery", "galleria", "photo", "foto", "music", "musica",
-                    "recorder", "registrator", "spotify", "snapseed", "immich", "image", "aves", "lightroom",
-                    "picsart", "audio", "podcast", "soundcloud", "deezer", "tidal", "outertune", "retro"},
-            {"tools", "settings", "impostazioni", "calcul", "calcol", "clock", "orologio", "files", "file manager",
-                    "weather", "meteo", "notes", "note", "calendar", "calendario", "keep", "drive", "docs",
-                    "office", "scanner", "torch", "torcia", "compass", "bussola", "backup", "launcher",
-                    "security", "authenticator", "password", "bitwarden", "proton", "nextcloud", "vending",
-                    "fdroid", "droidify", "aurora", "termux", "toolkit", "manager"},
-    };
-
     /** Categoria per un'app: vedi AppClassifier (regole in ordine di affidabilità). */
     static String categorize(HomeActivity.AppEntry a) {
         return AppClassifier.classify(a).cat;
-    }
-
-    /** Vecchio smistamento solo per parole (tenuto come riferimento, non più usato). */
-    static String categorizeOld(HomeActivity.AppEntry a) {
-        if (isWork(a)) return "work";
-        String hay = (a.component.getPackageName() + " " + a.label).toLowerCase(Locale.ROOT);
-        for (String[] group : WORDS) {
-            for (int i = 1; i < group.length; i++) {
-                if (hay.contains(group[i])) return group[0];
-            }
-        }
-        if (a.game) return "games";
-        switch (a.cat) {
-            case ApplicationInfo.CATEGORY_GAME: return "games";
-            case ApplicationInfo.CATEGORY_AUDIO:
-            case ApplicationInfo.CATEGORY_IMAGE: return "media";
-            case ApplicationInfo.CATEGORY_VIDEO: return "fun";
-            case ApplicationInfo.CATEGORY_SOCIAL: return "fun";
-            case ApplicationInfo.CATEGORY_NEWS:
-            case ApplicationInfo.CATEGORY_MAPS: return "web";
-            case ApplicationInfo.CATEGORY_PRODUCTIVITY:
-            case ApplicationInfo.CATEGORY_ACCESSIBILITY: return "tools";
-            default: return "misc";
-        }
     }
 
     /** L'app appartiene al profilo di lavoro (o a un altro profilo che non è quello principale)? */
@@ -363,10 +302,6 @@ final class Sections {
 
     int ruleCount() {
         return rules().length();
-    }
-
-    void forgetAll() {
-        prefs.edit().remove("secRules").apply();
     }
 
     private Section ruleSection(HomeActivity.AppEntry a) {

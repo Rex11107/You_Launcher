@@ -441,10 +441,6 @@ public class WallpaperActivity extends Activity {
         return new int[]{c, c};
     }
 
-    private int monoColor(int i) {
-        return monoSpec(i)[0];
-    }
-
     private void applySolid(int i, int which) {
         final int[] sz = screen();
         final int[] spec = monoSpec(i);

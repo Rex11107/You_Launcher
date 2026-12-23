@@ -2,16 +2,6 @@ package it.rex.youlauncher;
 
 /** Catalogo dei widget integrati: nome e misure consentite (colonne x righe). */
 final class Widgets {
-    static final String[] TYPES = {
-            "clock_dots", "clock_analog", "clock_pill", "date_big", "date_dot", "calendar",
-            "weather", "weather_week", "battery_ring", "battery_pill", "battery_dots", "alarm", "search",
-            "world_clock", "countdown", "photo", "compass", "steps",
-            "year", "day", "clock_ring", "moon", "sun", "weather_hours", "counter", "proverb", "dice", "week",
-            "storage", "note", "torch", "media", "usage", "focus", "glance", "smartspace", "agenda",
-            "clock_bare", "clock_stack", "date_vertical", "weather_vertical",
-            "clock_vertical", "battery_vertical", "event_vertical", "date_poster"
-    };
-
     /** Categorie per la scelta dei widget: {titolo, tipi…}. */
     static final String[][] CATEGORIES = {
             {T.t("Moderni e trasparenti"), "clock_bare", "clock_stack", "clock_vertical", "date_poster",

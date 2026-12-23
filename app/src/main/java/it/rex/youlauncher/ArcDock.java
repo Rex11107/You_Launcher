@@ -58,12 +58,13 @@ class ArcDock extends ViewGroup {
     /** Velocità 1–4: quanto la fascia segue il dito, quanto corre da sola dopo, e quanto dura la corsa. */
     private static final float[] DRAG = {0.55f, 0.78f, 1f, 1.3f}, RUN = {0.07f, 0.13f, 0.22f, 0.34f}, TIME = {1.5f, 1.25f, 1f, 0.9f};
     private int speed = 1;
+    /** Segno sulle icone attenuate (app in pausa): la dissolvenza ai bordi si somma. */
+    static final int DIM = 0x7f0d0002;
     private int icon;
     private float wantRadius;
     private int band, hot;
     private float focus;
     private static float lastFocus = -1;
-    private static int lastCount = -1;
     private float label;               // opacità del nome (0..1)
     private ValueAnimator spin, fade;
     private String[] names = {};
@@ -90,15 +91,18 @@ class ArcDock extends ViewGroup {
     }
 
     void setApps(java.util.List<View> icons, java.util.List<String> labels) {
-        if (spin != null) spin.cancel();
+        // arriva anche mentre si scorre (una notifica nuova, per esempio): il movimento in corso continua
+        boolean same = labels.equals(java.util.Arrays.asList(names));
+        if (!same && spin != null) spin.cancel();
         removeAllViews();
         for (View v : icons) addView(v, new LayoutParams(icon, icon));
-        names = labels.toArray(new String[0]);
         m.count = icons.size();
-        // stessa posizione di prima se le app sono le stesse; altrimenti l'inizio dell'elenco, ben visibile
-        focus = lastCount == m.count && lastFocus >= 0 ? lastFocus : Math.min((m.count - 1) / 2f, 2f);
-        lastCount = m.count;
-        if (m.count > 0) focus = Math.max(0, focus);
+        // la posizione di prima resta; la prima volta si parte dall'inizio dell'elenco, ben visibile
+        if (!same || names.length == 0) {
+            focus = lastFocus >= 0 ? Math.min(Math.round(lastFocus), m.count - 1) : Math.min((m.count - 1) / 2f, 2f);
+            if (m.count > 0) focus = Math.max(0, focus);
+        }
+        names = labels.toArray(new String[0]);
         requestLayout();
     }
 
@@ -107,6 +111,12 @@ class ArcDock extends ViewGroup {
         if (hot == color) return;
         hot = color;
         invalidate();
+    }
+
+    /** Il rettangolo (coordinate dello schermo) finisce sotto la fascia? */
+    boolean covers(float l, float t, float r, float b) {
+        for (int i = 0; i <= 4; i++) for (int j = 0; j <= 4; j++) if (hit(l + (r - l) * i / 4f, t + (b - t) * j / 4f, 0)) return true;
+        return false;
     }
 
     boolean hit(float rawX, float rawY, float margin) {
@@ -161,6 +171,9 @@ class ArcDock extends ViewGroup {
             v.setTranslationY(m.y(rel, m.radius) - icon / 2f);
             float near = Math.max(0f, 1f - Math.abs(rel));
             float s = 0.92f + 0.22f * near * near * (3 - 2 * near);
+            // verso i bordi le icone sfumano: si capisce che la fascia continua
+            float out = Math.max(0f, Math.max(phi - 82f, 8f - phi));
+            v.setAlpha(Math.max(0f, 1f - out / 16f) * (v.getTag(DIM) != null ? 0.35f : 1f));
             v.setScaleX(s);
             v.setScaleY(s);
         }
@@ -378,8 +391,10 @@ class ArcDock extends ViewGroup {
         boolean fwd = action == android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD;
         if (fwd || action == android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) {
             float to = Math.round(focus) + (fwd ? 3 : -3);
-            focus = m.loop() ? to : Math.max(0, Math.min(m.count - 1, to));
+            focus = m.loop() ? m.limit(to) : Math.max(0, Math.min(m.count - 1, to));
+            lastFocus = focus;
             place();
+            announceForAccessibility(names[Math.floorMod(Math.round(focus), m.count)]);
             return true;
         }
         return super.performAccessibilityAction(action, args);

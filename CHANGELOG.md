@@ -2,6 +2,28 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.29
+**Dock a carosello**
+- Nuova voce **App nel carosello**: quelle che scegli tu, oppure le 12 più usate, aggiornate da sole (serve l'accesso ai dati di utilizzo).
+- Verso i bordi le icone sfumano, così si capisce che la fascia continua.
+- App e widget nuovi cercano prima un posto che il carosello non copre.
+- "Tipo di dock" si sceglie con le miniature.
+- Una notifica che arriva mentre scorri non ferma più il movimento, e aggiungendo un'app la fascia non torna all'inizio.
+
+**Widget ridisegnati**
+- Settimana: il cerchio di oggi contiene il numero.
+- Meteo a ore: una curva della temperatura al posto dei puntini, che finivano sopra i gradi.
+- Sole: arco continuo; nelle pillole gli orari stanno ai lati.
+- Luna: con i mari, e chiara anche nel tema chiaro.
+- Tempo di utilizzo: barre piene. Anno: mesi passati nel colore d'accento.
+- Giornata e Memoria: niente più testi e barre a filo della curva nelle pillole.
+- Orologi a due colori, a contorno e grosso/sottile: ore e minuti vicini nei formati larghi, contorno senza linee interne.
+- Orologio con i numeri: la lancetta dei minuti non copre più il 12.
+- Agenda stretta: testi interi invece che troncati. Widget da impostare: simbolo e testo leggibili a ogni misura.
+
+**Pulizia**
+- Tolti circa 250 testi e vari metodi di funzioni che non esistono più.
+
 ## 1.0.28
 - **I widget non si spostano più da soli.** Il numero di righe della griglia ora resta fisso: cambiando tema, dock o barra di ricerca si adatta solo l'altezza delle celle. Prima si ricalcolava a ogni cambio, e con una riga in meno i widget in fondo venivano spostati.
 - Le righe si ricalcolano solo se cambi tu righe o colonne, o la dimensione dello schermo.

@@ -32,9 +32,6 @@ public class ShaderWallpaper extends WallpaperService {
     static final String PREF = "glStyle";
     static final String[] FILES = {"blackhole", "aurora", "nebula", "fluid"};
     static final String[] NAMES = {"Buco nero realistico", "Aurora", "Nebulosa", "Gradiente fluido"};
-    static final String[] DESCS = {"Il disco di luce piegato dalla gravità, come nei film",
-            "Tende di luce verde e viola sopra le montagne", "Gas colorato che si muove piano tra le stelle",
-            "Macchie morbide nel tuo colore d'accento"};
     /** Risoluzione di lavoro rispetto allo schermo, per scena (le scene sono morbide: non si nota). */
     private static final float[] SCALE = {0.42f, 0.36f, 0.33f, 0.25f};
     /** Fotogrammi al secondo che si cercano, per scena: il buco nero gira, le altre si muovono piano. */

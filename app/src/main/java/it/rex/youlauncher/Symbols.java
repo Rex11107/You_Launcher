@@ -17,37 +17,12 @@ final class Symbols {
     private static final IdentityHashMap<String[], Integer> MAP = new IdentityHashMap<>();
     static Typeface outlined, filled;
 
-    static final int PARTLY_CLOUDY_NIGHT = 0xf174;
-    static final int CLEAR_NIGHT = 0xf159;
-    static final int BATTERY_CHARGING_FULL = 0xe1a3;
-    static final int ARROW_FORWARD = 0xe5c8;
     static final int CHECK = 0xe668;
     static final int DELETE = 0xe92e;
-    static final int EDIT = 0xf097;
     static final int REFRESH = 0xe5d5;
-    static final int KEYBOARD_ARROW_DOWN = 0xe313;
-    static final int CHEVRON_RIGHT = 0xe5cc;
     static final int MIC = 0xe31d;
-    static final int AUTO_AWESOME = 0xe65f;
     static final int ALARM = 0xe855;
-    static final int MUSIC_NOTE = 0xe405;
-    static final int SKIP_NEXT = 0xe044;
-    static final int SKIP_PREVIOUS = 0xe045;
-    static final int PLAY_ARROW = 0xe037;
     static final int PAUSE = 0xe034;
-    static final int PUBLIC = 0xe80b;
-    static final int DIRECTIONS_WALK = 0xe536;
-    static final int EXPLORE = 0xe87a;
-    static final int WATER_DROP = 0xe798;
-    static final int AIR = 0xefd8;
-    static final int THERMOSTAT = 0xf076;
-    static final int TODAY = 0xe8df;
-    static final int EVENT = 0xe878;
-    static final int CHECKLIST = 0xe6b1;
-    static final int NOTE_ADD = 0xe89c;
-    static final int SMS = 0xe625;
-    static final int CALL = 0xf0d4;
-    static final int PERSON = 0xf0d3;
 
     private static void put(String[] pattern, int codepoint) {
         if (!MAP.containsKey(pattern)) MAP.put(pattern, codepoint);
@@ -194,7 +169,10 @@ final class Symbols {
         Typeface oldTf = p.getTypeface();
         float oldSize = p.getTextSize();
         Paint.Align oldAlign = p.getTextAlign();
-        p.setStyle(Paint.Style.FILL);
+        // un filo di contorno chiude la fessura che i simboli pieni hanno tra i tratti sovrapposti
+        float oldW = p.getStrokeWidth();
+        p.setStyle(fill ? Paint.Style.FILL_AND_STROKE : Paint.Style.FILL);
+        if (fill) p.setStrokeWidth(size * 0.012f);
         p.setTypeface(tf);
         p.setTextSize(size);
         p.setTextAlign(Paint.Align.CENTER);
@@ -202,6 +180,8 @@ final class Symbols {
         Rect r = new Rect();
         p.getTextBounds(s, 0, s.length(), r);
         cv.drawText(s, cx, cy - r.exactCenterY(), p);
+        p.setStyle(Paint.Style.FILL);
+        p.setStrokeWidth(oldW);
         p.setTypeface(oldTf);
         p.setTextSize(oldSize);
         p.setTextAlign(oldAlign);

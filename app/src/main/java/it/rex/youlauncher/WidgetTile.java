@@ -601,7 +601,8 @@ class WidgetTile extends View {
         p.setStrokeWidth(R * (fine ? 0.025f : bold ? 0.13f : 0.07f));
         p.setColor(bold ? acc() : sub());
         double am = Math.PI * 2 * min / 60;
-        cv.drawLine(cx, cy, cx + (float) Math.sin(am) * R * 0.66f, cy - (float) Math.cos(am) * R * 0.66f, p);
+        float ml = R * ("four".equals(look) || "numbers".equals(look) ? 0.56f : 0.66f);
+        cv.drawLine(cx, cy, cx + (float) Math.sin(am) * ml, cy - (float) Math.cos(am) * ml, p);
         // ore: spessa
         p.setStrokeWidth(R * (fine ? 0.05f : 0.16f));
         p.setColor(fg());
@@ -718,8 +719,13 @@ class WidgetTile extends View {
         boolean stacked = H > W * 0.85f;
         float g = Math.min(W, H) * 0.06f;
         float bw = stacked ? W - pad * 2 : (W - pad * 2 - g) / 2f, bh = stacked ? (H - pad * 2 - g) / 2f : H - pad * 2;
+        float step = bw + g; // distanza tra i centri di ore e minuti
+        if (!stacked && !"cards".equals(look) && step > bh * 1.55f) {
+            step = bh * 1.55f;
+            bw = step * 0.94f;
+        }
         for (int i = 0; i < 2; i++) {
-            float x = stacked ? W / 2f : pad + bw / 2f + i * (bw + g), y = stacked ? pad + bh / 2f + i * (bh + g) : H / 2f;
+            float x = stacked ? W / 2f : W / 2f + (i - 0.5f) * step, y = stacked ? pad + bh / 2f + i * (bh + g) : H / 2f;
             String t = i == 0 ? hh : mm;
             int col = i == 0 ? fg() : wallAccent();
             switch (look) {
@@ -756,7 +762,14 @@ class WidgetTile extends View {
         p.setStyle(stroke > 0 ? Paint.Style.STROKE : Paint.Style.FILL);
         p.setStrokeJoin(Paint.Join.ROUND);
         if (stroke > 0) p.setStrokeWidth(Math.max(2f, size * stroke));
-        cv.drawText(s, cx, cy - (tb.top + tb.bottom) / 2f, p);
+        float base = cy - (tb.top + tb.bottom) / 2f;
+        if (stroke > 0) {
+            // i caratteri variabili hanno tratti sovrapposti: si uniscono, altrimenti il contorno li mostra
+            clip.reset();
+            p.getTextPath(s, 0, s.length(), cx, base, clip);
+            clip.op(new Path(), Path.Op.UNION);
+            cv.drawPath(clip, p);
+        } else cv.drawText(s, cx, base, p);
         p.setStyle(Paint.Style.FILL);
         p.setTextAlign(Paint.Align.LEFT);
     }
@@ -1121,14 +1134,19 @@ class WidgetTile extends View {
         float maxW = W - pad * 2;
         Date now = new Date();
         String day = new SimpleDateFormat("EEEE d MMMM", T.loc()).format(now);
-        day = day.substring(0, 1).toUpperCase(T.loc()) + day.substring(1);
         float hs = u * 0.17f;
+        p.setTypeface(body());
+        p.setTextSize(hs);
+        if (p.measureText(day) > maxW) day = new SimpleDateFormat("EEE d MMMM", T.loc()).format(now);
+        day = day.substring(0, 1).toUpperCase(T.loc()) + day.substring(1);
         Draw.label(cv, th, fit(day, hs, maxW), pad, pad + hs, hs, accT(), -1, p, maxW);
         float y = pad + hs + u * 0.16f;
         java.util.List<NextEvent.Ev> evs = NextEvent.upcoming;
         float ts = u * 0.16f, ws = u * 0.125f;
         if (!NextEvent.permitted || evs == null || evs.isEmpty()) {
             String msg = NextEvent.permitted ? T.t("Nessun evento nei prossimi 7 giorni") : T.t("Tocca per vedere i prossimi eventi");
+            p.setTextSize(ws * 1.1f);
+            if (p.measureText(msg) > maxW - u * 0.45f) msg = NextEvent.permitted ? T.t("Nessun evento") : T.t("Tocca qui");
             Draw.icon(cv, SectionIcons.CALENDAR, pad + u * 0.16f, y + u * 0.2f, u * 0.3f, p, sub(), acc());
             Draw.label(cv, th, fit(msg, ws * 1.1f, maxW - u * 0.45f), pad + u * 0.42f, y + u * 0.25f, ws * 1.1f,
                     NextEvent.permitted ? sub() : accT(), -1, p, maxW - u * 0.45f);
@@ -1518,12 +1536,30 @@ class WidgetTile extends View {
 
     // ---------- conto alla rovescia ----------
 
+    /** Widget ancora da impostare: simbolo e invito, leggibili a ogni misura (nel cerchio solo il simbolo). */
+    private void prompt(Canvas cv, float W, float H, String[] icon, String text) {
+        float m = Math.min(W, H);
+        if (dh >= 2) {
+            Draw.icon(cv, icon, W / 2f, H * 0.4f, m * 0.3f, p, fg(), acc());
+            Draw.label(cv, th, text, W / 2f, H * 0.76f, m * 0.085f, sub(), 0, p, W * 0.86f);
+        } else if (W > H * 1.5f) {
+            float is = H * 0.36f, size = H * 0.16f, gap = H * 0.16f, max = W - H * 0.6f - is - gap;
+            p.setTypeface(body());
+            p.setTextSize(size);
+            float tw = Math.min(max, p.measureText(text)), x = (W - is - gap - tw) / 2f;
+            Draw.icon(cv, icon, x + is / 2f, H / 2f, is, p, fg(), acc());
+            Draw.label(cv, th, text, x + is + gap, H / 2f + size * 0.36f, size, sub(), -1, p, max);
+        } else {
+            Draw.icon(cv, icon, W / 2f, H / 2f, m * 0.4f, p, fg(), acc());
+        }
+    }
+
     private void countdown(Canvas cv, float W, float H) {
         float m = Math.min(W, H), pad = m * 0.14f;
         long target = WData.getLong(item, "d", 0);
         String title = WData.get(item, "t", T.t("Evento"));
         if (target == 0) {
-            Draw.label(cv, th, T.t("Tocca per impostare"), W / 2f, H / 2f, m * 0.09f, sub(), 0, p, W * 0.8f);
+            prompt(cv, W, H, SectionIcons.CALENDAR, T.t("Tocca per impostare"));
             return;
         }
         int d = WData.daysTo(target);
@@ -1752,7 +1788,7 @@ class WidgetTile extends View {
             float f = i < month ? 1f : i == month ? frac : 0f;
             if (f > 0) {
                 float fh = Math.max(bw, (bot - top) * f);
-                p.setColor(i == month ? acc() : fg());
+                p.setColor(i == month ? acc() : Theme.alpha(acc(), 0.5f));
                 rf.set(bx, bot - fh, bx + bw, bot);
                 cv.drawRoundRect(rf, r, r, p);
             }
@@ -1766,7 +1802,7 @@ class WidgetTile extends View {
         Calendar c = Calendar.getInstance();
         int hr = c.get(Calendar.HOUR_OF_DAY), min = c.get(Calendar.MINUTE);
         float frac = (hr * 60 + min) / 1440f;
-        float pad = H * 0.16f;
+        float pad = H * 0.27f;
         Draw.label(cv, th, T.t("Giornata"), pad, H * 0.36f, H * 0.14f, sub(), -1, p, W * 0.5f);
         Draw.big(cv, th, Math.round(frac * 100) + "%", W - pad, H * 0.3f, H * 0.2f, W * 0.4f, accT(), "", acc(), 1, p, true);
         // indicatore lineare di Material 3, spesso e arrotondato
@@ -1818,6 +1854,9 @@ class WidgetTile extends View {
         return n[(int) Math.floor((age / SYNODIC) * 8 + 0.5) % 8];
     }
 
+    /** Macchie scure della luna: x, y e raggio in parti del disco. */
+    private static final float[][] MARIA = {{-0.34f, -0.3f, 0.3f}, {0.16f, -0.42f, 0.2f}, {0.42f, -0.14f, 0.22f}, {-0.5f, 0.16f, 0.2f}, {0.1f, 0.52f, 0.12f}, {0.5f, 0.3f, 0.1f}};
+
     private void moon(Canvas cv, float W, float H) {
         double age = moonAge();
         double ph = 2 * Math.PI * age / SYNODIC;
@@ -1827,9 +1866,11 @@ class WidgetTile extends View {
         float cx = W / 2f, cy = circ ? H / 2f : H * 0.42f, R = Math.min(W, H) * (circ ? 0.34f : 0.27f);
         // disco in ombra, poi la parte illuminata riga per riga (bordo del terminatore esatto e morbido)
         p.setStyle(Paint.Style.FILL);
-        p.setColor(Theme.alpha(fg(), 0.14f));
+        // la parte illuminata è sempre la più chiara, anche su una scheda chiara
+        boolean day = Color.luminance(fg()) < 0.4f;
+        p.setColor(Theme.alpha(fg(), day ? 0.6f : 0.14f));
         cv.drawCircle(cx, cy, R, p);
-        p.setColor(fg());
+        p.setColor(day ? 0xFFE9DDB4 : fg());
         p.setStrokeWidth(1.6f);
         p.setStrokeCap(Paint.Cap.BUTT);
         double c = Math.cos(ph);
@@ -1839,6 +1880,11 @@ class WidgetTile extends View {
             float a = waxing ? edge : -hw, b = waxing ? hw : -edge;
             if (b > a) cv.drawLine(cx + a, cy + dy, cx + b, cy + dy, p);
         }
+        // i mari, appena accennati
+        p.setColor(Theme.alpha(0xFF20242C, 0.1f));
+        clip.reset();
+        for (float[] s : MARIA) clip.addCircle(cx + s[0] * R, cy + s[1] * R, s[2] * R, Path.Direction.CW);
+        cv.drawPath(clip, p);
         if (!circ) {
             Draw.label(cv, th, moonName(age), W / 2f, H * 0.8f, H * 0.075f, fg(), 0, p, W * 0.85f);
             Draw.label(cv, th, illum + T.t("% illuminata"), W / 2f, H * 0.9f, H * 0.06f, sub(), 0, p, W * 0.85f);
@@ -1853,31 +1899,37 @@ class WidgetTile extends View {
             Draw.label(cv, th, T.t("Tocca per il meteo"), W / 2f, H * 0.8f, Math.min(W, H) * 0.08f, sub(), 0, p, W * 0.8f);
             return;
         }
-        float pad = Math.min(W, H) * 0.14f;
-        float baseY = dh >= 2 ? H * 0.62f : H * 0.66f;
-        float R = Math.min((W - pad * 2) / 2f, baseY - pad * 1.2f);
-        float cx = W / 2f;
-        int n = 25;
-        float frac = State.sunFraction();
-        for (int i = 0; i < n; i++) {
-            double a = Math.PI * i / (n - 1);
-            float x = cx - (float) Math.cos(a) * R, y = baseY - (float) Math.sin(a) * R;
-            p.setColor(i / (float) (n - 1) <= frac ? Theme.alpha(fg(), 0.8f) : Theme.alpha(fg(), 0.15f));
-            cv.drawCircle(x, y, R * 0.035f, p);
+        float pad = Math.min(W, H) * 0.14f, cx = W / 2f, frac = State.sunFraction();
+        boolean tall = dh >= 2;
+        float ls = tall ? H * 0.075f : H * 0.13f, side = H * 0.27f;
+        // nella pillola gli orari stanno ai lati dell'arco, lontani dalla curva
+        float baseY = tall ? H * 0.6f : H * 0.7f, ry = tall ? Math.min((W - pad * 2) / 2f, baseY - pad * 1.3f) : H * 0.42f;
+        float rx = tall ? ry : Math.max(H * 0.3f, Math.min(H * 1.5f, W / 2f - side - H * 0.57f));
+        float sw = Math.min(W, H) * 0.035f;
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setStrokeWidth(sw);
+        p.setColor(Theme.alpha(acc(), 0.24f));
+        rf.set(cx - rx, baseY - ry, cx + rx, baseY + ry);
+        cv.drawArc(rf, 180, 180, false, p);
+        if (frac > 0) {
+            p.setColor(acc());
+            cv.drawArc(rf, 180, 180 * Math.min(1f, frac), false, p);
         }
-        p.setColor(Theme.alpha(fg(), 0.3f));
-        p.setStrokeWidth(Math.max(1f, R * 0.012f));
-        cv.drawLine(pad * 0.6f, baseY, W - pad * 0.6f, baseY, p);
+        p.setStyle(Paint.Style.FILL);
         if (frac >= 0 && frac <= 1) {
             double a = Math.PI * frac;
+            float sx = cx - (float) Math.cos(a) * rx, sy = baseY - (float) Math.sin(a) * ry;
+            p.setColor(Theme.alpha(acc(), 0.3f));
+            cv.drawCircle(sx, sy, sw * 3.4f, p);
             p.setColor(acc());
-            cv.drawCircle(cx - (float) Math.cos(a) * R, baseY - (float) Math.sin(a) * R, R * 0.1f, p);
+            cv.drawCircle(sx, sy, sw * 2.1f, p);
         }
-        float ls = dh >= 2 ? H * 0.075f : H * 0.13f;
-        Draw.big(cv, th, State.sunrise, pad, baseY + ls * 1.4f, ls, W * 0.4f, fg(), ":", acc(), -1, p, true);
-        Draw.big(cv, th, State.sunset, W - pad, baseY + ls * 1.4f, ls, W * 0.4f, fg(), ":", acc(), 1, p, true);
-        if (dh >= 2 && State.uvMax >= 0) {
-            Draw.label(cv, th, "UV max " + State.uvMax, W / 2f, H - pad * 0.7f, H * 0.06f, sub(), 0, p, W * 0.8f);
+        float ty = tall ? baseY + ls * 1.9f : H / 2f, tx = tall ? pad : side;
+        Draw.big(cv, th, State.sunrise, tx, ty, ls, tall ? W * 0.4f : H * 0.62f, fg(), ":", acc(), -1, p, true);
+        Draw.big(cv, th, State.sunset, W - tx, ty, ls, tall ? W * 0.4f : H * 0.62f, fg(), ":", acc(), 1, p, true);
+        if (tall && State.uvMax >= 0) {
+            Draw.label(cv, th, "UV max " + State.uvMax, W / 2f, H - pad * 0.8f, H * 0.06f, sub(), 0, p, W * 0.8f);
         }
     }
 
@@ -1885,7 +1937,7 @@ class WidgetTile extends View {
 
     private void weatherHours(Canvas cv, float W, float H) {
         if (!State.wOk || State.hTemp.length == 0) {
-            Draw.label(cv, th, T.t("Tocca per il meteo"), W / 2f, H / 2f, Math.min(W, H) * 0.12f, sub(), 0, p, W * 0.8f);
+            prompt(cv, W, H, Draw.PARTLY, T.t("Tocca per il meteo"));
             return;
         }
         int start = State.hourIndex();
@@ -1899,21 +1951,33 @@ class WidgetTile extends View {
             hi = Math.max(hi, State.hTemp[start + i]);
         }
         boolean tall = dh >= 2;
+        if (tall) {
+            // andamento della temperatura: una curva morbida, con il punto di adesso in evidenza
+            clip.reset();
+            float[] ys = new float[n];
+            for (int i = 0; i < n; i++) ys[i] = H * (0.84f - 0.14f * (hi == lo ? 0.5f : (State.hTemp[start + i] - lo) / (float) (hi - lo)));
+            clip.moveTo(pad + cw / 2f, ys[0]);
+            for (int i = 1; i < n; i++) {
+                float x = pad + cw * i + cw / 2f;
+                float m0 = (ys[i] - ys[Math.max(0, i - 2)]) / 2f, m1 = (ys[Math.min(n - 1, i + 1)] - ys[i - 1]) / 2f; // pendenze ai due capi
+                clip.cubicTo(x - cw * 2 / 3f, ys[i - 1] + m0 / 3f, x - cw / 3f, ys[i] - m1 / 3f, x, ys[i]);
+            }
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeWidth(H * 0.018f);
+            p.setColor(acc());
+            cv.drawPath(clip, p);
+            p.setStyle(Paint.Style.FILL);
+            cv.drawCircle(pad + cw / 2f, ys[0], H * 0.024f, p);
+        }
         for (int i = 0; i < n; i++) {
             int k = start + i;
             float x = pad + cw * i + cw / 2f;
-            String lab = i == 0 ? "ora" : State.hLabel[k];
+            String lab = i == 0 ? T.t("ora") : State.hLabel[k];
             Draw.label(cv, th, lab, x, tall ? H * 0.2f : H * 0.28f, tall ? H * 0.065f : H * 0.13f,
                     i == 0 ? accT() : sub(), 0, p, cw * 0.9f);
             if (tall) {
                 Draw.icon(cv, Draw.weatherIcon(State.hCode[k]), x, H * 0.38f, Math.min(cw * 0.6f, H * 0.18f), p, fg(), acc());
-                // colonna di puntini proporzionale alla temperatura
-                float t = hi == lo ? 0.5f : (State.hTemp[k] - lo) / (float) (hi - lo);
-                int dots = 2 + Math.round(t * 4);
-                for (int d = 0; d < 6; d++) {
-                    p.setColor(d < dots ? (i == 0 ? acc() : fg()) : Theme.alpha(fg(), 0.12f));
-                    cv.drawCircle(x, H * 0.82f - d * H * 0.045f, H * 0.014f, p);
-                }
                 Draw.big(cv, th, State.hTemp[k] + "°", x, H * 0.55f, H * 0.075f, cw * 0.9f, fg(), "°", acc(), 0, p, true);
             } else {
                 Draw.big(cv, th, State.hTemp[k] + "°", x, H * 0.64f, H * 0.2f, cw * 0.9f, fg(), "°", acc(), 0, p, true);
@@ -2035,13 +2099,13 @@ class WidgetTile extends View {
         for (int i = 0; i < 7; i++) {
             float x = pad + cw * i + cw / 2f;
             boolean today = i == dow;
-            Draw.label(cv, th, names[i], x, H * 0.36f, H * 0.14f, i >= 5 ? accT() : sub(), 0, p, cw);
+            Draw.label(cv, th, names[i], x, H * 0.33f, H * 0.14f, i >= 5 ? accT() : sub(), 0, p, cw);
             if (today) {
                 p.setColor(acc());
-                cv.drawCircle(x, H * 0.64f, Math.min(cw, H) * 0.26f, p);
+                cv.drawCircle(x, H * 0.64f, Math.min(cw * 0.48f, H * 0.23f), p);
             }
             String num = String.valueOf(d.get(Calendar.DAY_OF_MONTH));
-            Draw.big(cv, th, num, x, H * 0.64f, H * 0.2f, cw * 0.7f,
+            Draw.big(cv, th, num, x, H * 0.64f, H * 0.165f, cw * 0.6f,
                     today ? (on(acc())) : (i < dow ? sub() : fg()), "", acc(), 0, p, true);
             d.add(Calendar.DAY_OF_MONTH, 1);
         }
@@ -2058,16 +2122,16 @@ class WidgetTile extends View {
         } catch (Exception ignored) {
         }
         float used = total > 0 ? (total - free) / (float) total : 0;
-        float pad = Math.min(W, H) * 0.14f;
+        float pad = Math.min(W, H) * (dh >= 2 ? 0.14f : 0.28f);
         String gb = String.format(T.loc(), "%.0f", free / 1e9);
         boolean tall = dh >= 2;
         int col = used > 0.9f ? (th.light ? 0xFFC0161D : 0xFFFF8A80) : acc();
-        Draw.label(cv, th, T.t("Memoria libera"), pad, tall ? pad + H * 0.06f : H * 0.32f, tall ? H * 0.065f : H * 0.13f, sub(), -1,
+        Draw.label(cv, th, T.t("Memoria libera"), pad, tall ? pad + H * 0.06f : H * 0.3f, tall ? H * 0.065f : H * 0.13f, sub(), -1,
                 p, W - pad * 2);
-        Draw.big(cv, th, gb + " GB", pad, tall ? H * 0.42f : H * 0.58f, tall ? H * 0.16f : H * 0.24f, W - pad * 2, fg(), "",
+        Draw.big(cv, th, gb + " GB", pad, tall ? H * 0.42f : H * 0.52f, tall ? H * 0.16f : H * 0.22f, W - pad * 2, fg(), "",
                 acc(), -1, p, true);
         float bh = Math.max(5f, Math.min(W, H) * (tall ? 0.05f : 0.08f));
-        progressBar(cv, pad, tall ? H * 0.66f : H * 0.82f, W - pad * 2, bh, used, col);
+        progressBar(cv, pad, tall ? H * 0.66f : H * 0.76f, W - pad * 2, bh, used, col);
         if (tall) {
             String t = String.format(T.loc(), "%.0f%%", used * 100) + T.t(" usata di ")
                     + String.format(T.loc(), "%.0f GB", total / 1e9);
@@ -2279,9 +2343,7 @@ class WidgetTile extends View {
     private void usage(Canvas cv, float W, float H) {
         float m = Math.min(W, H);
         if (!Usage.permitted) {
-            Draw.icon(cv, HOURGLASS, W / 2f, H * (dh >= 2 ? 0.4f : 0.5f), m * 0.3f, p, fg(), acc());
-            if (dh >= 2)
-                Draw.label(cv, th, T.t("Tocca per attivare"), W / 2f, H * 0.82f, m * 0.08f, sub(), 0, p, W * 0.9f);
+            prompt(cv, W, H, HOURGLASS, T.t("Tocca per attivare"));
             return;
         }
         List<Usage.App> top = Usage.today;
@@ -2328,14 +2390,7 @@ class WidgetTile extends View {
             tp.setColor(fg());
             cv.drawText(android.text.TextUtils.ellipsize(Usage.name(a.pkg), tp, x1 - x0 - tw - m * 0.04f,
                     android.text.TextUtils.TruncateAt.END).toString(), x0, y + rh * 0.45f, tp);
-            // barra a puntini proporzionale
-            int n = 14;
-            float pitch = (x1 - x0) / n, r = Math.min(pitch * 0.3f, rh * 0.09f);
-            int lit = Math.max(1, Math.round(n * a.ms / (float) max));
-            for (int k = 0; k < n; k++) {
-                p.setColor(k < lit ? (i == 0 ? acc() : fg()) : Theme.alpha(fg(), 0.13f));
-                cv.drawCircle(x0 + pitch * k + pitch / 2f, y + rh * 0.72f, r, p);
-            }
+            progressBar(cv, x0, y + rh * 0.72f, x1 - x0, Math.max(4f, rh * 0.15f), Math.max(0.03f, a.ms / (float) max), i == 0 ? acc() : sub());
         }
     }
 
@@ -2379,9 +2434,6 @@ class WidgetTile extends View {
 
     private void search(Canvas cv, float W, float H) {
         Draw.icon(cv, Draw.SEARCH, H * 0.55f, H / 2f, H * 0.34f, p, fg(), acc());
-        Draw.label(cv, th, T.t("Cerca app"), H * 0.95f, H / 2f + H * 0.07f, H * 0.2f, sub(), -1, p, W * 0.6f);
-        p.setColor(acc());
-        p.setStyle(Paint.Style.FILL);
-        cv.drawCircle(W - H / 2f, H / 2f, H * 0.07f, p);
+        Draw.label(cv, th, T.t("Cerca app"), H * 0.95f, H / 2f + H * 0.07f, H * 0.2f, sub(), -1, p, W - H * 1.3f);
     }
 }
