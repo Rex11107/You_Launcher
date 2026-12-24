@@ -36,7 +36,7 @@ final class Backup {
             "dockRadius", "arcRadius", "arcSpeed", "panelCard", "panelRadius", "panelTitle", "drawerCols", "themeFrom", "themeTo", "rows", "dockMax", "pageAnim", "menuAnim", "animSpeed", "openAnim",
             "badgeStyle", "badgeSize", "badgePos", "badgeColor",
             "wallStyle", "wallTab", "liveStyle", "glStyle", "catStyle", "glStyleLock", "catStyleLock", "glStylePick", "catStylePick",
-            "drawerShape", "drawerGlance", "drawerCards", "drawerSecOpen", "drawerTint", "drawerEnter", "drawerTop", "drawerBar", "widgetPress"));
+            "drawerShape", "drawerGlance", "drawerCards", "drawerSecOpen", "drawerTint", "drawerEnter", "drawerTop", "drawerBar", "drawerBox", "drawerGap", "drawerTopR", "drawerBotR", "widgetHue", "widgetPress"));
     private static final Set<String> LONGS = new HashSet<>(Arrays.asList("mlat", "mlon", "newsTime", "updCheck", "wt"));
     private static final Set<String> FLOATS = new HashSet<>(Arrays.asList("stepBase", "stepLast", "iconScale", "stride", "arcIcon", "labelSize", "drawerIcon", "panelText", "widgetScale"));
 
@@ -63,7 +63,7 @@ final class Backup {
             "dock", "dockStyle", "arcContent", "arcRadius", "arcSpeed", "arcIcon", "dockMax", "dockRows", "dockBg", "labels", "h24", "hideStatus", "wall", "wallStyle", "wallVer", "ghost",
             "anim", "animSpeed", "pageAnim", "menuAnim", "openAnim", "badges", "badgeStyle", "badgeSize", "badgePos",
             "badgeColor", "drawerOrder", "drawerAll", "sections", "panel", "panelOrder", "panelOff", "engine",
-            "drawerShape", "drawerGlance", "drawerCards", "drawerSecOpen", "drawerTint", "drawerEnter", "drawerTop", "drawerBar", "drawerSaved", "widgetPress", "widgetSkin",
+            "drawerShape", "drawerGlance", "drawerCards", "drawerSecOpen", "drawerTint", "drawerEnter", "drawerTop", "drawerBar", "drawerBox", "drawerGap", "drawerTopR", "drawerBotR", "widgetHue", "drawerSaved", "widgetPress", "widgetSkin",
             "swipeActs", "redApps", "origApps", "glyphApps", "layout", "oneHand", "liveStyle", "glStyle", "catStyle"));
     /** Widget con contenuti personali: nel layout condiviso restano, ma vuoti. */
     private static final Set<String> PERSONAL_WIDGETS = new HashSet<>(Arrays.asList("note", "photo", "countdown", "counter"));

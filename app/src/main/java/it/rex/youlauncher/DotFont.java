@@ -35,7 +35,7 @@ final class DotFont {
     }
 
     static boolean can(String s) {
-        if (s.isEmpty() || s.length() > 11) return false;
+        if (s.isEmpty() || s.length() > 22) return false;
         String t = plain(s);
         for (int i = 0; i < t.length(); i++) if (CHARS.indexOf(t.charAt(i)) < 0) return false;
         return true;

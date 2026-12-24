@@ -22,16 +22,21 @@ import org.json.JSONObject;
 final class DrawerLook {
     /** Tutte le impostazioni che fanno parte di uno stile: chiave e tipo (s testo, i intero, f decimale). */
     static final String[][] KEYS = {{"drawerStyle", "s"}, {"drawerCols", "i"}, {"drawerIcon", "f"}, {"drawerNames", "i"}, {"drawerBgL", "i"}, {"drawerShape", "i"},
-            {"drawerGlance", "i"}, {"drawerCards", "i"}, {"drawerSecOpen", "i"}, {"drawerTint", "i"}, {"drawerEnter", "i"}, {"drawerTop", "i"}, {"drawerBar", "i"}};
+            {"drawerGlance", "i"}, {"drawerCards", "i"}, {"drawerSecOpen", "i"}, {"drawerTint", "i"}, {"drawerEnter", "i"}, {"drawerTop", "i"}, {"drawerBar", "i"},
+            {"drawerBox", "i"}, {"drawerGap", "i"}, {"drawerTopR", "i"}, {"drawerBotR", "i"}};
     static final String[] STYLES = {"pixel", "pages", "library", "sections"};
 
     // a prima vista: cosa mostra il riquadro di una sezione chiusa (0 = quattro app)
     static final int NINE = 1, ROW = 2, SYMBOL = 3, WORDS = 4;
+    // contenitori: come si raccolgono le app (0 = il modo tipico di ogni disposizione)
+    static final int NONE = 1, SINGLE = 2, PER_ROW = 3, PER_APP = 4, PER_LETTER = 5;
+    /** Forma con gli angoli scelti a mano. */
+    static final int CUSTOM = 7;
     // apertura di una sezione (0 = scheda al centro)
     static final int ZOOM = 1, INLINE = 2, FULL = 3;
 
     String style = "pixel";
-    int cols, names = 2, shape, glance, cards = 2, open, tint, enter, top, bar;
+    int cols, names = 2, shape, glance, cards = 2, open, tint, enter, top, bar, box, gap;
     float icon = 1f;
 
     /** Aspetto in uso. */
@@ -42,7 +47,29 @@ final class DrawerLook {
     }
 
     static String[] shapeNames() {
-        return new String[]{T.t("Arrotondata"), "Squircle", T.t("Morbida"), T.t("Squadrata"), T.t("Foglia"), T.t("Goccia"), T.t("Arco")};
+        return new String[]{T.t("Arrotondata"), "Squircle", T.t("Morbida"), T.t("Squadrata"), T.t("Foglia"), T.t("Goccia"), T.t("Arco"), T.t("Su misura")};
+    }
+
+    /** Modi di raccogliere le app per una disposizione; il numero della voce è il valore dell'impostazione. */
+    static String[] boxNames(String style) {
+        if ("library".equals(style)) return new String[]{T.t("Un riquadro per sezione"), T.t("Senza riquadri"), T.t("Un riquadro unico"), T.t("Uno per riga"), T.t("Riquadri con il nome dentro")};
+        String[] n = {T.t("Automatici"), T.t("Senza riquadri"), T.t("Un riquadro unico"), T.t("Uno per riga"), T.t("Uno per app")};
+        if (!"pixel".equals(style)) return n;
+        n = java.util.Arrays.copyOf(n, 6);
+        n[5] = T.t("Uno per lettera");
+        return n;
+    }
+
+    /** Come si raccolgono le app adesso. */
+    int boxes() {
+        if (box == 0) return "sections".equals(style) ? SINGLE : "library".equals(style) ? 0 : NONE;
+        if (box == PER_LETTER && !"pixel".equals(style)) return "library".equals(style) ? 0 : SINGLE;
+        return box;
+    }
+
+    /** Spazio tra un contenitore e l'altro (dp). */
+    int gap() {
+        return gap == 1 ? 3 : gap == 2 ? 14 : 8;
     }
 
     static String[] glanceNames() {
@@ -69,7 +96,8 @@ final class DrawerLook {
         DrawerLook d = new DrawerLook();
         d.style = styleOf(p.getString("drawerStyle", "pixel"));
         d.set(p.getInt("drawerCols", 0), p.getFloat("drawerIcon", 1f), p.getInt("drawerNames", 2), p.getInt("drawerShape", 0), p.getInt("drawerGlance", 0),
-                p.getInt("drawerCards", 2), p.getInt("drawerSecOpen", 0), p.getInt("drawerTint", 0), p.getInt("drawerEnter", 0), p.getInt("drawerTop", 0), p.getInt("drawerBar", 0));
+                p.getInt("drawerCards", 2), p.getInt("drawerSecOpen", 0), p.getInt("drawerTint", 0), p.getInt("drawerEnter", 0), p.getInt("drawerTop", 0), p.getInt("drawerBar", 0),
+                p.getInt("drawerBox", 0), p.getInt("drawerGap", 0), p.getInt("drawerTopR", 40), p.getInt("drawerBotR", 16));
         return d;
     }
 
@@ -77,7 +105,8 @@ final class DrawerLook {
         DrawerLook d = new DrawerLook();
         d.style = styleOf(v.optString("drawerStyle", "pixel"));
         d.set(v.optInt("drawerCols", 0), (float) v.optDouble("drawerIcon", 1), v.optInt("drawerNames", 2), v.optInt("drawerShape", 0), v.optInt("drawerGlance", 0),
-                v.optInt("drawerCards", 2), v.optInt("drawerSecOpen", 0), v.optInt("drawerTint", 0), v.optInt("drawerEnter", 0), v.optInt("drawerTop", 0), v.optInt("drawerBar", 0));
+                v.optInt("drawerCards", 2), v.optInt("drawerSecOpen", 0), v.optInt("drawerTint", 0), v.optInt("drawerEnter", 0), v.optInt("drawerTop", 0), v.optInt("drawerBar", 0),
+                v.optInt("drawerBox", 0), v.optInt("drawerGap", 0), v.optInt("drawerTopR", 40), v.optInt("drawerBotR", 16));
         return d;
     }
 
@@ -87,18 +116,22 @@ final class DrawerLook {
         return d;
     }
 
-    private void set(int cols, float icon, int names, int shape, int glance, int cards, int open, int tint, int enter, int top, int bar) {
+    private void set(int cols, float icon, int names, int shape, int glance, int cards, int open, int tint, int enter, int top, int bar,
+                     int box, int gap, int topR, int botR) {
         this.cols = in(cols, 7);
         this.icon = Math.max(0.75f, Math.min(1.4f, icon));
         this.names = in(names, 2);
-        this.shape = in(shape, 6);
+        // gli angoli su misura viaggiano dentro il numero della forma: 100 e più
+        this.shape = in(shape, CUSTOM) == CUSTOM ? 100 * (1 + in(topR, 90)) + in(botR, 90) : in(shape, CUSTOM);
         this.glance = in(glance, 4);
         this.cards = Math.max(1, in(cards, 3));
         this.open = in(open, 3);
-        this.tint = in(tint, 2);
+        this.tint = in(tint, 3);
         this.enter = in(enter, 4);
         this.top = in(top, 1);
         this.bar = in(bar, 2);
+        this.box = in(box, 5);
+        this.gap = in(gap, 2);
     }
 
     // ---------- stili salvati ----------
@@ -144,7 +177,7 @@ final class DrawerLook {
     }
 
     private String sign() {
-        return style + cols + "," + Math.round(icon * 100) + "," + names + shape + glance + cards + open + tint + enter + top + bar;
+        return style + cols + "," + Math.round(icon * 100) + "," + names + "," + shape + "," + glance + cards + open + tint + enter + top + bar + box + gap;
     }
 
     // ---------- forme e colori ----------
@@ -155,7 +188,10 @@ final class DrawerLook {
         if (shape == 1) return Theme.smoothRect(l, t, r, b, Math.min(m, 46 * dp));
         if (shape == 0 && smooth) return Theme.smoothRect(l, t, r, b, Math.min(m, 28 * dp));
         float[] c;
-        switch (shape) {
+        if (shape >= 100) {
+            float a = shape / 100 - 1, z = shape % 100;
+            c = new float[]{a, a, z, z};
+        } else switch (shape) {
             case 2: c = new float[]{16, 16, 16, 16}; break;
             case 3: c = new float[]{5, 5, 5, 5}; break;
             case 4: c = new float[]{44, 10, 44, 10}; break;
@@ -171,12 +207,12 @@ final class DrawerLook {
     }
 
     static float pill(int shape) {
-        return shape == 3 ? 8 : shape == 2 ? 18 : 28;
+        return shape >= 100 ? Math.min(28, shape / 100 - 1) : shape == 3 ? 8 : shape == 2 ? 18 : 28;
     }
 
     /** Colore del riquadro numero i. */
     int color(Theme th, int i) {
-        if (tint == 2) return 0;
+        if (tint >= 2) return 0;
         if (tint == 1) {
             // con il tema chiaro un tono più scuro dei contenitori: le icone a tema hanno proprio quel colore e sparirebbero
             int[] c = th.light ? new int[]{th.palette.tone(Palette.A1, 80), th.palette.tone(Palette.A2, 80), th.palette.tone(Palette.A3, 80)}
@@ -191,8 +227,18 @@ final class DrawerLook {
         return i % 3 == 0 ? th.onTileAlt : i % 3 == 1 ? th.onSecondaryContainer : th.palette.tone(Palette.A3, th.light ? 10 : 90);
     }
 
+    /** Solo il bordo del riquadro. */
+    private static void edge(Canvas c, Theme th, Paint p, Path path, float dp) {
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(1.5f * dp);
+        p.setColor(Theme.alpha(th.onTile, 0.32f));
+        c.drawPath(path, p);
+        p.setStyle(Paint.Style.FILL);
+    }
+
     Drawable card(Theme th, int color, float dp) {
         final int sh = shape;
+        final boolean line = tint == 3;
         return new Drawable() {
             final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
 
@@ -201,6 +247,7 @@ final class DrawerLook {
                 Rect b = getBounds();
                 p.setColor(color);
                 if (color != 0) c.drawPath(path(sh, b.left, b.top, b.right, b.bottom, dp, th.smooth), p);
+                else if (line) edge(c, th, p, path(sh, b.left + dp, b.top + dp, b.right - dp, b.bottom - dp, dp, th.smooth), dp);
             }
 
             @Override public void setAlpha(int a) {}
@@ -252,16 +299,45 @@ final class DrawerLook {
             }
         }
 
-        /** Griglia di app; restituisce la y sotto l'ultima riga. */
-        private float apps(Canvas c, float l, float t, float w, float bottom, int first, int max) {
+        /** Un riquadro della miniatura, con la forma, il colore o il solo bordo scelti. */
+        private void face(Canvas c, int n, float l, float t, float rr, float b, float k) {
+            int col = look.color(th, n);
+            Path q = path(look.shape, l, t, rr, b, k, th.smooth);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(col);
+            if (col != 0) c.drawPath(q, p);
+            else if (look.tint == 3) edge(c, th, p, q, k * 1.4f);
+        }
+
+        /** Griglia di app nei contenitori scelti; restituisce la y sotto l'ultima riga. */
+        private float apps(Canvas c, float l, float t, float w, float bottom, int first, int max, int mode, float k) {
             int n = look.cols > 0 ? look.cols : AppSections.cols();
-            float cell = w / n, s = cell * 0.62f * Math.min(1.25f, look.icon), h = s + (look.names == 0 ? cell * 0.3f : cell * 0.52f);
+            float gap = look.gap() * k * 1.1f, in = mode == NONE ? 0 : mode == PER_APP ? gap * 0.35f : 4 * k;
+            float cell = (w - in * 2) / n, s = cell * 0.62f * Math.min(1.25f, look.icon), h = s + (look.names == 0 ? cell * 0.3f : cell * 0.52f);
+            int[] letters = {2, n + 1, 1, n, 3, n + 2, 2, 1, n};
             float y = t;
-            for (int i = 0; i < max && y + s < bottom; i++) {
-                float cx = l + cell * (i % n + 0.5f);
-                app(c, first + i, cx, y + s / 2f, s);
-                if (look.names > 0) box(c, cx - cell * 0.28f, y + s + cell * 0.12f, cx + cell * 0.28f, y + s + cell * 0.2f, cell * 0.04f, Theme.alpha(th.onTile, 0.4f));
-                if (i % n == n - 1) y += h;
+            for (int i = 0, g = 0; i < max && y + s < bottom; g++) {
+                int count = mode == PER_LETTER ? letters[g % letters.length] : mode == PER_ROW || mode == PER_APP ? n : max;
+                count = Math.min(count, max - i);
+                int rows = (count + n - 1) / n;
+                if (mode > NONE && mode != PER_APP) {
+                    float head = cell * 0.24f;
+                    face(c, g, l, y, l + w, Math.min(bottom + (mode == SINGLE ? 0 : h), y + rows * h + head), k);
+                    y += head;
+                }
+                for (int q = 0; q < count && y + s < bottom; q++) {
+                    float cx = l + in + cell * (q % n + 0.5f);
+                    if (mode == PER_APP) face(c, q % n, cx - cell / 2f + in, y, cx + cell / 2f - in, y + h + cell * 0.1f, k * 0.7f);
+                    app(c, first + i + q, cx, y + s / 2f + (mode == PER_APP ? cell * 0.14f : 0), s);
+                    if (look.names > 0) {
+                        float ny = y + s + (mode == PER_APP ? cell * 0.24f : cell * 0.12f);
+                        box(c, cx - cell * 0.28f, ny, cx + cell * 0.28f, ny + cell * 0.08f, cell * 0.04f, Theme.alpha(th.onTile, 0.4f));
+                    }
+                    if (q % n == n - 1 || q == count - 1) y += h;
+                }
+                if (mode == PER_APP) y += cell * 0.1f + gap * 0.6f;
+                else if (mode > NONE) y += gap;
+                i += count;
             }
             return y;
         }
@@ -285,16 +361,16 @@ final class DrawerLook {
             switch (look.style) {
                 case "library": {
                     int n = look.cards;
-                    float gap = u * 5, cw = (w - gap * (n - 1)) / n;
+                    float gap = look.gap() * u * 0.62f, cw = (w - gap * (n - 1)) / n;
                     int[] g = look.grid();
                     boolean flat = look.glance >= SYMBOL;
                     float cell = (cw - u * 5) / g[1], ch = flat ? (n == 1 ? u * 20 : cw * (look.glance == WORDS ? 0.86f : 0.66f)) : cell * g[0] + u * 5;
+                    int bx = look.boxes();
+                    if (bx == SINGLE) face(c, 0, pad - u * 3, y - u * 3, W - pad + u * 3, H + u * 20, k);
                     for (int i = 0; y < H && i < 12; i++) {
                         float x = pad + (i % n) * (cw + gap);
-                        int col = look.color(th, i);
-                        p.setStyle(Paint.Style.FILL);
-                        p.setColor(col);
-                        if (col != 0) c.drawPath(path(look.shape, x, y, x + cw, y + ch, k, th.smooth), p);
+                        if (bx == PER_ROW && i % n == 0) face(c, i / n, pad - u * 2, y - u * 2, W - pad + u * 2, y + ch + u * 6.4f, k);
+                        if (bx == 0 || bx == PER_APP) face(c, i, x, y, x + cw, y + ch + (bx == PER_APP ? u * 6.8f : 0), k);
                         if (look.glance == SYMBOL) {
                             p.setColor(look.ink(th, i));
                             String[][] sy = {SectionIcons.PEOPLE, SectionIcons.GLOBE, SectionIcons.MUSIC, SectionIcons.CAMERA, SectionIcons.STAR, SectionIcons.LEAF};
@@ -303,17 +379,17 @@ final class DrawerLook {
                             for (int q = 0; q < 3; q++) box(c, x + cw * 0.14f, y + ch * (0.22f + q * 0.24f), x + cw * (0.7f - q * 0.1f), y + ch * (0.22f + q * 0.24f) + u * 2.4f, u, Theme.alpha(look.ink(th, i), 0.7f));
                         } else for (int q = 0; q < g[0] * g[1]; q++) app(c, i * 3 + q, x + u * 2.5f + cell * (q % g[1] + 0.5f), y + u * 2.5f + cell * (q / g[1] + 0.5f), cell * 0.76f);
                         box(c, x + cw * 0.28f, y + ch + u * 2.6f, x + cw * 0.72f, y + ch + u * 4.6f, u, Theme.alpha(th.onTile, 0.45f));
-                        if (i % n == n - 1) y += ch + u * 9;
+                        if (i % n == n - 1) y += ch + u * 5 + gap * 0.8f + (bx == PER_APP ? u * 2 : 0);
                     }
                     break;
                 }
                 case "sections": {
                     float bh = u * 19, by = H - bh - u * 6, top = H * 0.42f;
                     box(c, pad + u * 3, top - u * 15, pad + u * 50, top - u * 8, u * 2, Theme.alpha(th.onTile, 0.85f));
-                    int col = look.tint == 0 ? 0xFF000000 | th.tile : look.color(th, 0);
-                    p.setColor(col);
-                    if (col != 0) c.drawPath(path(look.shape, pad, top, W - pad, by - u * 4, k, th.smooth), p);
-                    apps(c, pad + u * 2, top + u * 5, w - u * 4, by - u * 5, 0, 40);
+                    if (look.boxes() == SINGLE) {
+                        face(c, 0, pad, top, W - pad, by - u * 4, k);
+                        apps(c, pad + u * 2, top + u * 5, w - u * 4, by - u * 5, 0, 40, NONE, k);
+                    } else apps(c, pad, top, w, by - u * 10, 0, 40, look.boxes(), k);
                     box(c, pad, by, W - pad, by + bh, look.shape == 3 ? u * 3 : bh / 2f, th.surfaceHigh);
                     for (int i = 0; i < 4; i++) {
                         float x = pad + w * (i + 0.5f) / 4f;
@@ -327,7 +403,7 @@ final class DrawerLook {
                     break;
                 }
                 case "pages":
-                    apps(c, pad, y, w, H - u * 14, 0, 60);
+                    apps(c, pad, y, w, H - u * 14, 0, 60, look.boxes(), k);
                     for (int i = 0; i < 3; i++) {
                         p.setColor(i == 0 ? th.accent : Theme.alpha(th.onTile, 0.3f));
                         c.drawCircle(W / 2f + (i - 1) * u * 6, H - u * 8, u * 1.6f, p);
@@ -335,11 +411,13 @@ final class DrawerLook {
                     break;
                 default:
                     if (look.top == 0) {
-                        y = apps(c, pad, y, w, H, 4, look.cols > 0 ? look.cols : AppSections.cols());
-                        box(c, pad + u * 3, y, W - pad - u * 3, y + Math.max(1, u * 0.7f), 0, Theme.alpha(th.onTile, 0.2f));
-                        y += u * 5;
+                        y = apps(c, pad, y, w, H, 4, look.cols > 0 ? look.cols : AppSections.cols(), look.boxes() == PER_LETTER ? PER_ROW : look.boxes(), k);
+                        if (look.boxes() == NONE) {
+                            box(c, pad + u * 3, y, W - pad - u * 3, y + Math.max(1, u * 0.7f), 0, Theme.alpha(th.onTile, 0.2f));
+                            y += u * 5;
+                        }
                     }
-                    apps(c, pad, y, w, H + u * 20, 0, 60);
+                    apps(c, pad, y, w, H + u * 20, 0, 60, look.boxes(), k);
             }
             c.restore();
             p.setStyle(Paint.Style.STROKE);

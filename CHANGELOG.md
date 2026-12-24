@@ -2,6 +2,18 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.42
+**Widget: il look vale per tutti**
+- "Material You" e "Puntini" restano attivi anche con fondo trasparente, a contrasto, d'accento o vetro e con un colore o un carattere scelto: prima in quei casi si spegnevano.
+- Adattati i disegni che li ignoravano: bussola, anno, alba e tramonto, ore del meteo, memoria, ricerca, musica, sveglia, focus, torcia, contatore, nota, conto alla rovescia, fusi orari, batteria e widget verticali.
+- Fase lunare ridisegnata: i mari sono al loro posto reale, con i crateri principali, penombra sfumata e giorni alla prossima luna piena o nuova. Nei "Puntini" è un disco di punti.
+- "Colori tra i widget": diversi per tipo, tutti in un colore del tema o tutti neutri. "Uniforma tutti i widget" toglie le scelte dei singoli.
+- Molla al tocco più lenta e ampia, visibile anche con un tocco rapido. Quattro livelli: leggera, morbida, elastica, spenta.
+
+**Cassetto: contenitori in ogni disposizione**
+- Alfabetico, a pagine, libreria e a sezioni: nessun contenitore, uno unico, uno per riga o uno per app. In ordine alfabetico anche uno per lettera; nella libreria anche con il nome dentro.
+- Forma "Su misura" con angoli in alto e in basso separati, colore "Solo il bordo", spazio tra i contenitori.
+
 ## 1.0.41
 **Cassetto delle app su misura**
 - Impostazioni → App mostra gli stili come miniature. Puoi crearne di tuoi, modificarli, rinominarli, duplicarli ed eliminarli.

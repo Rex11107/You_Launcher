@@ -247,7 +247,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         AppTile.LABEL = Math.max(0.8f, Math.min(1.4f, prefs.getFloat("labelSize", 1f)));
         AppTile.labelColor = prefs.getInt("labelColor", 0);
         WidgetTile.globalSkin = prefs.getString("widgetSkin", "you");
-        WidgetTile.press = Math.max(0, Math.min(2, prefs.getInt("widgetPress", 0)));
+        WidgetTile.press = Math.max(0, Math.min(3, prefs.getInt("widgetPress", 0)));
+        WidgetTile.globalHue = Math.max(0, Math.min(4, prefs.getInt("widgetHue", 0)));
         WidgetTile.globalShape = Math.max(Shapes.AUTO, Math.min(Shapes.COUNT - 1, prefs.getInt("widgetShape", Shapes.AUTO)));
         WidgetTile.categoryShapes = jsonMap(prefs.getString("widgetCatShapes", "{}"));
         AppTile.SCALE = Math.max(0.7f, Math.min(1.25f, prefs.getFloat("iconScale", 1f)));
@@ -6033,6 +6034,19 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         d[0] = Sheet.custom(this, th, Widgets.name(it.type), box);
     }
 
+    /** Toglie le scelte d'aspetto dei singoli widget: seguono tutti quelle generali. */
+    private void uniformWidgets() {
+        for (Item it : Item.leaves(items)) {
+            if (it.isSys() || !Widgets.free(it.type)) continue;
+            for (String k : new String[]{"skin", "color", "font", "shape"}) if (!WData.get(it, k, "").isEmpty()) WData.put(it, k, "");
+            it.tone = Widgets.defaultTone(it.type);
+        }
+        saveLayout();
+        syncGlass();
+        refreshTiles(null);
+        toast(T.t("Fatto: i widget hanno tutti lo stesso look"));
+    }
+
     /** L'aspetto di un widget diventa quello generale; le scelte dei singoli widget si tolgono. */
     private void lookForAll(Item src) {
         String color = WData.get(src, "color", ""), font = WData.get(src, "font", "");
@@ -9473,6 +9487,11 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         String city = prefs.getString("city", "");
         st.section(T.t("Look dei widget"));
         st.custom(widgetSkins());
+        intRow(st, SectionIcons.DROP, T.t("Colori tra i widget"), "widgetHue", 0, new String[]{T.t("Diversi per tipo"), T.t("Tutti nel colore primario"),
+                T.t("Tutti nel secondario"), T.t("Tutti nel terziario"), T.t("Tutti neutri")}, new int[]{0, 1, 2, 3, 4});
+        st.row(SectionIcons.WIDGETS, T.t("Uniforma tutti i widget"), T.t("Toglie look, colore, carattere e fondo scelti per i singoli widget"), () ->
+                Sheet.confirm(this, th, T.t("Uniforma tutti i widget"), T.t("Tutti i widget seguiranno le scelte di questa pagina. Contenuti, posizioni e misure non cambiano."),
+                        T.t("Applica"), this::uniformWidgets));
         st.section(T.t("Aspetto dei widget"));
         st.toggle(SectionIcons.NEWS, T.t("Nomi dei widget"), T.t("Il nome sotto ogni widget, come le app"),
                 prefs.getBoolean("widgetLabels", false), on -> toggle("widgetLabels", !on));
@@ -9488,7 +9507,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 }));
         widgetLookRows(st);
         intRow(st, SectionIcons.DOUBLE_TAP, T.t("Risposta al tocco"), "widgetPress", 0,
-                new String[]{T.t("Morbida: il widget si abbassa appena"), T.t("Elastica: rimbalza"), T.t("Spenta")}, new int[]{0, 1, 2});
+                new String[]{T.t("Leggera: si abbassa appena"), T.t("Morbida: scende e torna piano"), T.t("Elastica: rimbalza a lungo"), T.t("Spenta")}, new int[]{3, 0, 1, 2});
         st.section(T.t("Orologio"));
         st.toggle(SettingsScreen.CLOCK, T.t("Orologio a 24 ore"), h24 ? "14:30" : "2:30",
                 h24, on -> toggle("h24", !on));
@@ -9502,7 +9521,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private void settingsApps(SettingsScreen st) {
         st.section(T.t("Cassetto delle app"));
         st.custom(drawerStyles());
-        st.row(SectionIcons.PALETTE, T.t("Personalizza il cassetto"), T.t("Forma, colori, colonne, icone, nomi, a prima vista e modo di apertura"),
+        st.row(SectionIcons.PALETTE, T.t("Personalizza il cassetto"), T.t("Contenitori, forma, colori, colonne, icone, nomi e modo di apertura"),
                 () -> drawerEditor(-1));
         st.toggle(SectionIcons.BADGE, T.t("Segna le app nuove"),
                 T.t("Un punto accanto al nome delle app installate da poco, finché non le apri"),
@@ -9826,15 +9845,25 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             }
             if (sec) intStrip(strips, T.t("Barra delle sezioni"), "drawerBar", 0, new String[]{T.t("Simboli e nomi"), T.t("Solo simboli"), T.t("Solo nomi")}, null, marks, changed);
             if ("pixel".equals(lk.style)) intStrip(strips, T.t("A prima vista"), "drawerTop", 0, new String[]{T.t("App suggerite in cima"), T.t("Solo l'elenco")}, null, marks, changed);
-            r = strip(strips, T.t("Forma"));
-            for (int i = 0; i < 7; i++) {
+            intStrip(strips, T.t("Contenitori"), "drawerBox", 0, DrawerLook.boxNames(lk.style), null, marks, changed);
+            r = strip(strips, T.t("Forma dei contenitori"));
+            for (int i = 0; i <= DrawerLook.CUSTOM; i++) {
                 final int id = i;
-                stripDot(r, drawerShape(i), DrawerLook.shapeNames()[i], () -> DrawerLook.now.shape == id, marks, () -> {
+                stripDot(r, drawerShape(i), DrawerLook.shapeNames()[i], () -> prefs.getInt("drawerShape", 0) == id, marks, () -> {
+                    boolean fresh = (id == DrawerLook.CUSTOM) != (prefs.getInt("drawerShape", 0) == DrawerLook.CUSTOM);
                     prefs.edit().putInt("drawerShape", id).apply();
                     changed.run();
+                    if (fresh) fill[0].run();
                 });
             }
-            if (lib || sec) intStrip(strips, T.t("Colore dei riquadri"), "drawerTint", 0, new String[]{T.t("Tonale"), T.t("Tre colori del tema"), T.t("Trasparente")}, null, marks, changed);
+            if (prefs.getInt("drawerShape", 0) == DrawerLook.CUSTOM) {
+                int[] rv = {0, 8, 16, 28, 40, 60};
+                String[] rn = {T.t("Vivi"), "8", "16", "28", "40", T.t("Tondi")};
+                intStrip(strips, T.t("Angoli in alto"), "drawerTopR", 40, rn, rv, marks, changed);
+                intStrip(strips, T.t("Angoli in basso"), "drawerBotR", 16, rn, rv, marks, changed);
+            }
+            intStrip(strips, T.t("Colore dei contenitori"), "drawerTint", 0, new String[]{T.t("Tonale"), T.t("Tre colori del tema"), T.t("Trasparente"), T.t("Solo il bordo")}, null, marks, changed);
+            intStrip(strips, T.t("Spazio tra i contenitori"), "drawerGap", 0, new String[]{T.t("Normale"), T.t("Stretto"), T.t("Ampio")}, null, marks, changed);
             intStrip(strips, T.t("Apertura del cassetto"), "drawerEnter", 0, DrawerLook.enterNames(), null, marks, changed);
             intStrip(strips, T.t("Colonne"), "drawerCols", 0, new String[]{T.t("Come la home"), "4", "5", "6", "7"}, new int[]{0, 4, 5, 6, 7}, marks, changed);
             r = strip(strips, T.t("Icone"));
@@ -9893,7 +9922,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         Bitmap b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setColor(th.accent);
-        new Canvas(b).drawPath(DrawerLook.path(shape, 0, 0, s, s, s / 92f, true), p);
+        new Canvas(b).drawPath(DrawerLook.path(shape == DrawerLook.CUSTOM ? 100 * (1 + prefs.getInt("drawerTopR", 40)) + prefs.getInt("drawerBotR", 16) : shape, 0, 0, s, s, s / 92f, true), p);
         return b;
     }
 
