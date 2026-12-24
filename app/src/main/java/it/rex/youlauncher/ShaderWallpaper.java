@@ -69,29 +69,6 @@ public class ShaderWallpaper extends WallpaperService {
     /** Fotogrammi al secondo che si cercano, per scena: il buco nero gira, le altre si muovono piano. */
     private static final int[] FPS = {25, 20, 15, 15, 15, 15, 12, 20, 20, 15, 25};
 
-    /**
-     * Ogni quanti aggiornamenti dello schermo si disegna un fotogramma. Si va a tempo con lo schermo
-     * (Choreographer) invece che con un timer: un timer da 40 ms su uno schermo da 60 Hz alterna intervalli
-     * da 33 e 50 ms e il movimento sembra a scatti; un intervallo intero di aggiornamenti resta regolare.
-     */
-    private static float hz;
-
-    /** Da richiamare quando lo sfondo torna visibile: lo schermo può aver cambiato frequenza (60/90/120 Hz). */
-    static void readRefresh(android.content.Context c) {
-        try {
-            android.view.WindowManager wm = (android.view.WindowManager) c.getSystemService(WINDOW_SERVICE);
-            hz = Math.max(30f, wm.getDefaultDisplay().getRefreshRate());
-        } catch (Exception e) {
-            hz = 60f;
-        }
-    }
-
-    static int vsyncStep(android.content.Context c, int fps) {
-        if (hz <= 0) readRefresh(c);
-        if (lowEnd(c)) fps = Math.max(10, fps * 2 / 3);
-        return Math.max(1, (int) Math.ceil(hz / fps - 0.05f));
-    }
-
     private static Boolean lowEnd;
 
     /**
@@ -135,15 +112,15 @@ public class ShaderWallpaper extends WallpaperService {
         private long lastNs;
         private volatile float[] accent = {0.84f, 0.1f, 0.13f};
         private FloatBuffer quad;
-        private final Runnable frame = this::drawFrame;
+        private final Runnable frame = () -> drawFrame(System.nanoTime());
         private android.view.Choreographer choreo;   // del thread della grafica
-        private int vsyncs, step = 3;
+        private final Cadence pace = new Cadence();
         private final LiveScreen screen = new LiveScreen();
         private final android.view.Choreographer.FrameCallback vsync = new android.view.Choreographer.FrameCallback() {
             @Override
             public void doFrame(long t) {
                 if (!visible) return;
-                if (++vsyncs >= step) drawFrame();
+                if (pace.due(t, fps())) drawFrame(t);
                 else choreo.postFrameCallback(this);
             }
         };
@@ -156,8 +133,7 @@ public class ShaderWallpaper extends WallpaperService {
             readPrefs();
             setOffsetNotificationsEnabled(true);
             applySize(holder);
-            // priorità bassa: il disegno della home viene sempre prima
-            thread = new HandlerThread("dot-gl", Process.THREAD_PRIORITY_BACKGROUND);
+            thread = new HandlerThread("dot-gl", Process.THREAD_PRIORITY_DEFAULT);
             thread.start();
             gl = new Handler(thread.getLooper());
             gl.post(() -> choreo = android.view.Choreographer.getInstance());
@@ -192,7 +168,7 @@ public class ShaderWallpaper extends WallpaperService {
                     tapX = x * (w / (float) Math.max(1, screenW));
                     tapY = h - y * (h / (float) Math.max(1, screenH));
                     tapAt = clock;
-                    if (visible) drawFrame();
+                    if (visible) drawFrame(System.nanoTime());
                 });
             }
             return null;
@@ -255,7 +231,7 @@ public class ShaderWallpaper extends WallpaperService {
                 w = width;
                 h = height;
                 if (surf == EGL14.EGL_NO_SURFACE) makeSurface(holder);
-                if (visible) drawFrame();
+                if (visible) drawFrame(System.nanoTime());
             });
         }
 
@@ -281,10 +257,9 @@ public class ShaderWallpaper extends WallpaperService {
         public void onVisibilityChanged(boolean v) {
             visible = v;
             gl.removeCallbacks(frame);
-            if (v) readRefresh(ShaderWallpaper.this);
             if (v) gl.post(() -> {
                 lastNs = 0;
-                drawFrame();
+                drawFrame(System.nanoTime());
             });
         }
 
@@ -346,7 +321,11 @@ public class ShaderWallpaper extends WallpaperService {
             }
         }
 
-        private void drawFrame() {
+        private int fps() {
+            return lowEnd(ShaderWallpaper.this) ? Math.max(10, FPS[scene] * 2 / 3) : FPS[scene];
+        }
+
+        private void drawFrame(long now) {
             if (choreo != null) choreo.removeFrameCallback(vsync);
             gl.removeCallbacks(frame);
             if (!visible || surf == EGL14.EGL_NO_SURFACE) return;
@@ -362,8 +341,7 @@ public class ShaderWallpaper extends WallpaperService {
                 prog = buildProgram(ShaderWallpaper.this, scene);
                 progScene = scene;
             }
-            long now = System.nanoTime();
-            if (lastNs != 0) clock += Math.min(0.1f, (now - lastNs) / 1e9f);
+            if (lastNs != 0) clock += Math.max(0, Math.min(0.1f, (now - lastNs) / 1e9f));
             lastNs = now;
             if (clock > 3600f) clock -= 3600f;
             shown += (shift - shown) * 0.2f;
@@ -374,8 +352,7 @@ public class ShaderWallpaper extends WallpaperService {
             draw(prog, w, h, clock, shown, accent, quad, tap);
             EGL14.eglSwapBuffers(dpy, surf);
             if (visible) {
-                step = vsyncStep(ShaderWallpaper.this, FPS[scene]);
-                vsyncs = 0;
+                pace.drew(now);
                 if (choreo != null) choreo.postFrameCallback(vsync);
                 else gl.postDelayed(frame, 1000 / FPS[scene]);
             }

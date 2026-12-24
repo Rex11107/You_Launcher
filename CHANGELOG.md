@@ -2,6 +2,14 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.50
+**Sfondi animati più fluidi**
+- Mare, Foglie, Nastri e Radura passano da 20-24 a 60 fotogrammi al secondo; i gatti alla finestra da 15 a 30.
+- Il ritmo segue la frequenza vera dello schermo, anche quando il telefono passa da solo da 120 a 60 Hz. Vale per tutti gli sfondi animati.
+- Mentre tocchi la home questi sfondi non si fermano più di colpo: rallentano a 30.
+- Con il risparmio energetico, o se il telefono fatica, scendono da soli a 30.
+- Nastri: la stoffa si muove molto meno e più piano. Ramo e foglie restano come prima.
+
 ## 1.0.49
 **Quattro sfondi prendono vita: Mare, Foglie, Nastri e Radura**
 - Per la home e per la schermata di blocco vera di Android, anche con sfondi diversi. Impronta e PIN non c'entrano: lo sfondo fa parte del blocco.

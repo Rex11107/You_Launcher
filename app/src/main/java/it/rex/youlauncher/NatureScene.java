@@ -129,7 +129,7 @@ final class NatureScene implements CanvasWallpaper.Scene {
 
     @Override
     public int fps() {
-        return t - woke < 3f ? 30 : kind == LEAVES || kind == RIBBONS ? 24 : 20;
+        return 60;
     }
 
     @Override
@@ -337,20 +337,20 @@ final class NatureScene implements CanvasWallpaper.Scene {
         c.drawColor(tones[0]);
         c.save();
         if (mirror) c.scale(-1, 1, w / 2f, 0);
-        c.drawPath(waving(river, 0.042f, 5.2f, 0.8f), fill(tones[1]));
-        c.drawPath(waving(cloth, 0.030f, 4.1f, 0.6f), fill(tones[2]));
+        c.drawPath(waving(river, 0.013f, 5.2f, 0.42f), fill(tones[1]));
+        c.drawPath(waving(cloth, 0.008f, 4.1f, 0.32f), fill(tones[2]));
         twig(c);
         c.restore();
     }
 
-    /** Stoffa al vento: un'onda che scende lungo il nastro, più ampia dove il bordo è libero. */
+    /** Stoffa: un'onda lenta che scende lungo il nastro, appena accennata. Al vento si muove il ramo. */
     private Path waving(float[] q, float amp, float wave, float speed) {
         float[] o = new float[q.length];
         for (int i = 0; i < q.length; i += 2) {
             float x = q[i], y = q[i + 1], dx = 0, dy = 0;
             if (live && x > -0.05f && y > -0.02f) {
                 float g = wind(0.5f, y * 1.6f), hold = Math.min(1, y / 0.12f + 0.15f) * (y > 1 ? 0.5f : 1);
-                dx = amp * hold * (0.75f * sin(y * wave * 2 - t * speed) + 0.45f * sin(y * wave * 3.3f - t * speed * 1.45f + x * 2f) + 0.9f * g);
+                dx = amp * hold * (0.75f * sin(y * wave * 2 - t * speed) + 0.45f * sin(y * wave * 3.3f - t * speed * 1.45f + x * 2f) + 0.5f * g);
                 dy = amp * 0.22f * hold * sin(x * wave * 2 - t * speed * 0.9f + 1f);
             }
             o[i] = w * (x + dx);

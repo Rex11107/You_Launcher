@@ -81,17 +81,21 @@ abstract class CanvasWallpaper extends WallpaperService {
         private volatile float shift;
         private boolean ready;                 // superficie disponibile (solo sul thread del disegno)
         private Scene art;
-        private int artScene = -1, w = 1, h = 1, vsyncs, step = 4, fails;
+        private int artScene = -1, w = 1, h = 1, fails, hint;
         private float shown, clock, pokeAt = -100f;
         private long lastNs;
+        private final Cadence pace = new Cadence();
+        private float cost;                    // millisecondi di un fotogramma, in media
+        private int frames;
+        private boolean saver, slow;
         private int phase = -1;
         private final LiveScreen screen = new LiveScreen();
-        private final Runnable frame = this::drawFrame;
+        private final Runnable frame = () -> drawFrame(System.nanoTime());
         private final Choreographer.FrameCallback vsync = new Choreographer.FrameCallback() {
             @Override
             public void doFrame(long t) {
                 if (!visible) return;
-                if (++vsyncs >= step) drawFrame();
+                if (pace.due(t, fps())) drawFrame(t);
                 else choreo.postFrameCallback(this);
             }
         };
@@ -105,7 +109,7 @@ abstract class CanvasWallpaper extends WallpaperService {
             taps = prefs.getBoolean("wallRipple", true);
             setOffsetNotificationsEnabled(true);
             applySize(holder);
-            thread = new HandlerThread("dot-canvas", Process.THREAD_PRIORITY_BACKGROUND);
+            thread = new HandlerThread("dot-canvas", Process.THREAD_PRIORITY_DEFAULT);      // in "background" finirebbe sui processori lenti: scatti
             thread.start();
             bg = new Handler(thread.getLooper());
             bg.post(() -> choreo = Choreographer.getInstance());
@@ -153,7 +157,7 @@ abstract class CanvasWallpaper extends WallpaperService {
             if (taps && android.app.WallpaperManager.COMMAND_TAP.equals(action)) bg.post(() -> {
                 pokeAt = clock;
                 if (art != null) art.poke(clock);
-                drawFrame();
+                drawFrame(System.nanoTime());
             });
             return null;
         }
@@ -165,7 +169,8 @@ abstract class CanvasWallpaper extends WallpaperService {
                 w = width;
                 h = height;
                 ready = true;
-                drawFrame();
+                hint = 0;
+                drawFrame(System.nanoTime());
             });
         }
 
@@ -191,11 +196,17 @@ abstract class CanvasWallpaper extends WallpaperService {
             visible = v;
             bg.removeCallbacks(frame);
             if (!v) return;
-            ShaderWallpaper.readRefresh(CanvasWallpaper.this);
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            boolean save = pm != null && pm.isPowerSaveMode();
             bg.post(() -> {
+                saver = save;
+                slow = false;
+                frames = 0;
+                cost = 0;
                 lastNs = 0;
+                pace.reset();
                 if (art != null) art.wake(clock);
-                drawFrame();
+                drawFrame(System.nanoTime());
             });
         }
 
@@ -215,13 +226,32 @@ abstract class CanvasWallpaper extends WallpaperService {
             });
         }
 
-        private void drawFrame() {
+        /** Fluido di norma; più leggero con il risparmio energetico, su telefoni lenti e mentre si tocca la home. */
+        private int fps() {
+            int f = art == null ? 30 : art.fps();
+            if (ShaderWallpaper.lowEnd(CanvasWallpaper.this)) f = Math.max(10, f / 3);
+            else if (saver || slow || LiveQuiet.touching()) f = Math.min(30, f);
+            return f;
+        }
+
+        /** Dice allo schermo a che ritmo si muove lo sfondo, così sceglie una frequenza che va d'accordo. */
+        private void hint(android.view.Surface s, int fps) {
+            if (fps == hint || android.os.Build.VERSION.SDK_INT < 30) return;
+            hint = fps;
+            try {
+                s.setFrameRate(fps, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+            } catch (Exception ignored) {
+            }
+        }
+
+        private void drawFrame(long now) {
             if (choreo != null) choreo.removeFrameCallback(vsync);
             bg.removeCallbacks(frame);
             if (!visible || !ready) return;
             boolean poked = clock - pokeAt < 2.6f;
             long wait = screen.quiet(CanvasWallpaper.this, this);
-            if (wait > 0 && !poked) {
+            boolean glide = LiveQuiet.touching() && !ShaderWallpaper.lowEnd(CanvasWallpaper.this);    // fermarsi a ogni tocco si vede
+            if (wait > 0 && !poked && !glide) {
                 lastNs = 0;
                 bg.postDelayed(frame, wait + 16);
                 return;
@@ -230,10 +260,13 @@ abstract class CanvasWallpaper extends WallpaperService {
                 if (art != null) art.release();
                 art = open(scene);
                 artScene = scene;
+                frames = 0;
+                slow = false;
                 art.wake(clock);
             }
-            long now = System.nanoTime();
-            if (lastNs != 0) clock += Math.min(0.15f, (now - lastNs) / 1e9f);
+            // si usa l'istante dello schermo, non quello del processore: il movimento resta regolare anche se si disegna in ritardo
+            float dt = lastNs == 0 ? 0 : Math.max(0, Math.min(0.15f, (now - lastNs) / 1e9f));
+            clock += dt;
             lastNs = now;
             if (clock > 7200f) {
                 clock = 0f;
@@ -241,11 +274,14 @@ abstract class CanvasWallpaper extends WallpaperService {
                 art.poke(-100f);
                 art.wake(-100f);
             }
-            shown += (shift - shown) * 0.25f;
+            shown += (shift - shown) * (1 - (float) Math.exp(-dt * 6f));
             if (Math.abs(shift - shown) < 0.002f) shown = shift;
             SurfaceHolder holder = getSurfaceHolder();
             Canvas c = null;
+            int fps = fps();
+            long begin = System.nanoTime();
             try {
+                if (!LiveQuiet.touching()) hint(holder.getSurface(), fps);
                 c = holder.getSurface().lockHardwareCanvas();
                 art.draw(c, w, h, CatScene.now(), clock, shown);
                 fails = 0;
@@ -263,8 +299,10 @@ abstract class CanvasWallpaper extends WallpaperService {
                 if (phase >= 0 && android.os.Build.VERSION.SDK_INT >= 27) notifyColorsChanged();
                 phase = ph;
             }
-            step = ShaderWallpaper.vsyncStep(CanvasWallpaper.this, art.fps());
-            vsyncs = 0;
+            // i primi fotogrammi preparano le immagini: contano quelli dopo
+            if (++frames > 20) cost += ((System.nanoTime() - begin) / 1e6f - cost) * 0.05f;
+            if (frames > 80 && cost > 11f) slow = true;
+            pace.drew(now);
             if (choreo != null && fails == 0) choreo.postFrameCallback(vsync);
             else bg.postDelayed(frame, fails > 3 ? 1000 : 66);
         }

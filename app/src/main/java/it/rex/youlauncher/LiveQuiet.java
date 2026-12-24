@@ -28,6 +28,11 @@ final class LiveQuiet {
         covered = c;
     }
 
+    /** Si sta toccando la home, che resta tutta in vista. */
+    static boolean touching() {
+        return !covered && until > SystemClock.uptimeMillis();
+    }
+
     /** Millisecondi di pausa che restano (0 se lo sfondo può disegnare). */
     static long remaining() {
         if (covered) return 250; // si ricontrolla ogni tanto, costa niente

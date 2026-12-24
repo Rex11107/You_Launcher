@@ -144,10 +144,9 @@ final class CatScene implements CanvasWallpaper.Scene {
 
     // ---------- fotogramma ----------
 
-    /** Quando il gatto fa un gesto conviene disegnare più spesso. */
     @Override
     public int fps() {
-        return cat.lively() ? 30 : 15;
+        return 30;
     }
 
     @Override

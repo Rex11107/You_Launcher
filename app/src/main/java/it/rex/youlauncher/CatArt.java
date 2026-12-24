@@ -90,7 +90,7 @@ final class CatArt {
     private final RectF r = new RectF();
     private final float[] want = new float[N], now = new float[N], from = new float[N];
     private int pose = -1;
-    private float changed, last = Float.NaN, speed;
+    private float changed, last = Float.NaN;
     /** Quanto è buio, da 0 a 1 (pupille larghe). */
     float night;
     /** Tre toni della stessa tinta (lontano, corpo, vicino) e l'accento degli oggetti. */
@@ -138,11 +138,6 @@ final class CatArt {
         return 0.5f - 0.5f * (float) Math.cos(2 * Math.PI * x);
     }
 
-    /** Vero mentre si muove in fretta: allora servono più fotogrammi. */
-    boolean lively() {
-        return speed > 2.5f;
-    }
-
     // ---------- regia ----------
 
     /** what: posa; gx: dove sta la luce (-1 sinistra, 1 destra); poke: 1 appena toccato, poi scende a 0. */
@@ -165,14 +160,11 @@ final class CatArt {
         for (int i = 0; i < N; i++) want[i] = from[i] + (POSES[pose][i] - from[i]) * k;
         float[] base = k < 1f ? want.clone() : null;                        // la forma di base, senza i gesti
         act(want, t, gx, poke, k);
-        float top = 0f;
         for (int i = 0; i < N; i++) {
             float rate = i >= FORE && i < FORE2 || i == OPEN || i == EARS || i == BALL ? 20f : i >= TAIL && i < FORE ? 7f : 10f;
             float d = first ? want[i] - now[i] : (want[i] - now[i]) * (1f - (float) Math.exp(-rate * dt));
             now[i] += d;
-            if (dt > 0f && i != ROT) top = Math.max(top, Math.abs(d) / dt);
         }
-        speed = first ? 0f : top;
         if (base != null) System.arraycopy(base, 0, want, 0, N);
         paint(c);
     }
