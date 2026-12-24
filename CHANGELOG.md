@@ -2,6 +2,15 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.49
+**Quattro sfondi prendono vita: Mare, Foglie, Nastri e Radura**
+- Per la home e per la schermata di blocco vera di Android, anche con sfondi diversi. Impronta e PIN non c'entrano: lo sfondo fa parte del blocco.
+- Mare: onde in movimento, schiuma e spruzzi. Sole e luna si spostano con l'ora vera, con alba, giorno, tramonto e notte di colori diversi e il riflesso sull'acqua.
+- Foglie e Nastri: rami, foglie e stoffa mossi dal vento, a folate.
+- Radura: si muovono chiome, erba e fiori; ombre e fasci di luce cambiano seguendo i rami.
+- Ogni variante degli sfondi fissi si può animare: tieni premuto per cambiarla, in "Fissi" o in "Animati".
+- Alla riaccensione dello schermo arriva una folata. Un tocco sullo sfondo della home ne fa partire un'altra.
+
 ## 1.0.48
 **Schermata di blocco: niente più salti alla schermata di Android con l'impronta**
 - Toccando il sensore appena acceso lo schermo, la copertina non si toglie più: Android in quel momento non legge ancora il dito, e ora compare "Solleva il dito e riappoggialo".

@@ -55,6 +55,7 @@ public class ShaderWallpaper extends WallpaperService {
             android.app.WallpaperInfo i = android.app.WallpaperManager.getInstance(c).getWallpaperInfo();
             if (i == null || !c.getPackageName().equals(i.getPackageName())) return 0;
             SharedPreferences p = c.getSharedPreferences("dot", MODE_PRIVATE);
+            if (NatureWallpaper.class.getName().equals(i.getServiceName())) return NatureWallpaper.seed(p);
             if (CatWallpaper.class.getName().equals(i.getServiceName())) return CatWallpaper.seed(CatWallpaper.scene(p));
             return seed(p, Math.max(0, Math.min(FILES.length - 1, p.getInt(PREF, 0))));
         } catch (Throwable e) {

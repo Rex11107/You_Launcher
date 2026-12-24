@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mare, foglie, nastri e radura: si scelgono nella pagina Sfondi del launcher -->
+<wallpaper xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/live_nat_desc" />

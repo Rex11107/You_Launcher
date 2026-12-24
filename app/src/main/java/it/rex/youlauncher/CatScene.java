@@ -18,7 +18,7 @@ import java.util.Random;
  * Forme piatte e pochi colori. Tutto è disegnato qui, in unità in cui la larghezza dello schermo vale 100. Le parti ferme stanno in tre immagini
  * rifatte una volta al minuto (cielo, paesaggio, stanza); a ogni fotogramma si muovono solo nuvole, persone, auto e gatto.
  */
-final class CatScene {
+final class CatScene implements CanvasWallpaper.Scene {
     static final int COUNTRY = 0, CITY = 1;
     private static final float WL = 4.5f, WR = 95.5f, PAD = 6, CAT_X = 70, CAT_Z = 1.05f;
 
@@ -144,17 +144,23 @@ final class CatScene {
 
     // ---------- fotogramma ----------
 
-    /** Il gatto sta facendo un gesto: conviene disegnare più spesso. */
-    boolean lively() {
-        return cat.lively();
+    /** Quando il gatto fa un gesto conviene disegnare più spesso. */
+    @Override
+    public int fps() {
+        return cat.lively() ? 30 : 15;
     }
 
-    void poke(float t) {
+    @Override
+    public void wake(float t) {}
+
+    @Override
+    public void poke(float t) {
         poked = t;
     }
 
     /** hour: ora del giorno; t: secondi di animazione; shift: pagina della home, da -1 a 1. */
-    void draw(Canvas c, int w, int h, float hour, float t, float shift) {
+    @Override
+    public void draw(Canvas c, int w, int h, float hour, float t, float shift) {
         wet = falling();
         int k = (int) (hour * 60f / stepMin);
         boolean size = sky == null || room.getWidth() != w || room.getHeight() != h;
@@ -221,7 +227,8 @@ final class CatScene {
         c.restore();
     }
 
-    void release() {
+    @Override
+    public void release() {
         for (Bitmap b : new Bitmap[]{sky, land, room}) if (b != null) b.recycle();
         sky = land = room = null;
     }
@@ -294,19 +301,21 @@ final class CatScene {
         // luna, con la fase vera (almeno uno spicchio)
         float m = (wet > 0 ? 0.25f : 1f) * ramp(0.35f, 0.9f, night);
         if (m > 0 && !day) {
-            float ph = Math.max(0.16f, Math.min(0.84f, moonPhase())), rad = 7.6f, lit = (float) Math.cos(2 * Math.PI * ph);
+            float rad = 7.6f;
             c.drawCircle(moonX, moonY, 14, raw(Theme.alpha(0xFFE9E4F2, 0.07f * m)));
             c.drawCircle(moonX, moonY, rad, raw(Theme.alpha(0xFFE9E4F2, 0.10f * m)));
-            Path l = new Path();
-            r.set(moonX - rad, moonY - rad, moonX + rad, moonY + rad);
-            l.addArc(r, ph < 0.5f ? -90 : 90, 180);
-            float k = Math.abs(lit) * rad;
-            r.set(moonX - k, moonY - rad, moonX + k, moonY + rad);
-            Path e = new Path();
-            e.addOval(r, Path.Direction.CW);
-            l.op(e, lit > 0 ? Path.Op.DIFFERENCE : Path.Op.UNION);
-            c.drawPath(l, raw(Theme.alpha(0xFFF0EADB, m)));
+            c.drawPath(moon(moonX, moonY, rad), raw(Theme.alpha(0xFFF0EADB, m)));
         }
+    }
+
+    /** Parte illuminata della luna, con la fase vera (almeno uno spicchio). */
+    static Path moon(float x, float y, float rad) {
+        float ph = Math.max(0.16f, Math.min(0.84f, moonPhase())), lit = (float) Math.cos(2 * Math.PI * ph), k = Math.abs(lit) * rad;
+        Path l = new Path(), e = new Path();
+        l.addArc(new RectF(x - rad, y - rad, x + rad, y + rad), ph < 0.5f ? -90 : 90, 180);
+        e.addOval(new RectF(x - k, y - rad, x + k, y + rad), Path.Direction.CW);
+        l.op(e, lit > 0 ? Path.Op.DIFFERENCE : Path.Op.UNION);
+        return l;
     }
 
     /** Nuvole basse e lunghe, appena più chiare del cielo. */

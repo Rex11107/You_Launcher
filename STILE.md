@@ -25,6 +25,7 @@ Regole ricavate da dodici immagini scelte da chi usa You Launcher: sfondi piatti
 2. Il soggetto sta sopra il dock, non dietro.
 3. Grana leggera (2-6%) per dare materia e nascondere le bande nei gradienti.
 4. Le scene animate si muovono piano e per un motivo: vento, ora del giorno, tempo che fa.
+5. Il vento è uno solo per scena: rami, ombre e fasci di luce leggono la stessa funzione, mai movimenti slegati.
 
 ## Figure e movimento
 1. **Prima di tutto Material.** Cerchi, rettangoli tondi, tubi e triangoli smussati, tinte piatte. Niente contorni, tratteggi, texture o ritagli di immagini.

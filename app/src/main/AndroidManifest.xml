@@ -187,6 +187,20 @@
                 android:resource="@xml/live_wallpaper_cat" />
         </service>
 
+        <!-- Mare, foglie, nastri e radura: con il vento; il mare segue l'ora vera -->
+        <service
+            android:name=".NatureWallpaper"
+            android:exported="true"
+            android:label="@string/live_nat_label"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/live_wallpaper_nature" />
+        </service>
+
         <!-- Sfondi animati realistici, disegnati dalla scheda grafica (buco nero, aurora, nebulosa, gradiente) -->
         <service
             android:name=".ShaderWallpaper"

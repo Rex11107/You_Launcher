@@ -29,8 +29,7 @@ final class WallpaperArt {
             case 21: dunes(c, w, h, r); break;
             case 22: glass(c, w, h, r); break;
             case 23: forest(c, w, h, r); break;
-            case 24: lightArcs(c, w, h, r); break;
-            default: leaves(c, w, h, r); break;
+            default: lightArcs(c, w, h, r); break;
         }
     }
 
@@ -60,6 +59,11 @@ final class WallpaperArt {
 
     /** Grana finissima: dà materia ai gradienti e nasconde le bande di colore. */
     static void grain(Canvas c, int w, int h, float strength) {
+        c.drawRect(0, 0, w, h, grainPaint(strength));
+    }
+
+    /** La grana come tinta: le scene animate la preparano una volta e la riusano a ogni fotogramma. */
+    static Paint grainPaint(float strength) {
         final int n = 160;
         int[] px = new int[n * n];
         Random r = new Random(7);
@@ -69,7 +73,7 @@ final class WallpaperArt {
         }
         Paint p = new Paint();
         p.setShader(new BitmapShader(Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
-        c.drawRect(0, 0, w, h, p);
+        return p;
     }
 
     /** Profilo irregolare tra -1 e 1: onde sovrapposte con fasi a caso, sempre più fitte e più basse. */
@@ -437,20 +441,7 @@ final class WallpaperArt {
         }
     }
 
-    /** Foglie: rami botanici stilizzati che entrano dagli angoli. */
-    private static void leaves(Canvas c, int w, int h, Random r) {
-        int[][] pal = {{0xFFF3EDE0, 0xFF6F8F72, 0xFF3F5E4B, 0xFFC98B6B}, {0xFF14231F, 0xFF4E8A72, 0xFF8FC1A0, 0xFFE0B07A}, {0xFFF6E4DC, 0xFFC27A6B, 0xFF7E4A4E, 0xFF8FA58C}};
-        int[] p = pal[r.nextInt(pal.length)];
-        float m = Math.min(w, h);
-        c.drawColor(p[0]);
-        c.drawCircle(w * rnd(r, 0.35f, 0.65f), h * 0.58f, m * 0.34f, fill(Theme.alpha(p[3], 0.35f)));
-        branch(c, w * 1.04f, h * 1.02f, -118f, h * 0.62f, m, p[2], r);
-        branch(c, -w * 0.04f, h * 1.0f, -66f, h * 0.50f, m, p[1], r);
-        branch(c, w * 0.52f, h * 1.05f, -92f, h * 0.42f, m, Theme.blend(p[1], p[3], 0.55f), r);
-        grain(c, w, h, 0.05f);
-    }
-
-    /** Ramo con foglie: usato anche dal gatto alla finestra. */
+    /** Ramo con foglie sul davanzale del gatto (quello dello sfondo "Foglie" è in NatureScene). */
     static void branch(Canvas c, float x, float y, float deg, float len, float m, int col, Random r) {
         Paint stem = new Paint(Paint.ANTI_ALIAS_FLAG);
         stem.setStyle(Paint.Style.STROKE);

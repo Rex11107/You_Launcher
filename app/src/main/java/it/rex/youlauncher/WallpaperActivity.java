@@ -47,6 +47,8 @@ public class WallpaperActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Random rnd = new Random();
     private long[] seeds;
+    /** Variante di Mare, Foglie, Nastri e Radura: la stessa nella pagina dei fissi e in quella degli animati. */
+    private final int[] vars = new int[NatureScene.KINDS];
     private Bitmap[] previews;
     private Adapter adapter;
     private int pw, ph, cardW, cardH;
@@ -70,6 +72,12 @@ public class WallpaperActivity extends Activity {
         seeds = new long[n];
         previews = new Bitmap[n];
         for (int i = 0; i < n; i++) seeds[i] = rnd.nextLong();
+        int natNow = Math.max(0, prefs.getInt(NatureWallpaper.PREF, 0));
+        for (int k = 0; k < vars.length; k++) {
+            // quella in uso si ritrova; le altre partono a caso
+            vars[k] = liveActive(NatureWallpaper.class) && natNow % NatureScene.KINDS == k ? natNow / NatureScene.KINDS : rnd.nextInt(1 << 20);
+            seeds[NatureScene.STYLE[k]] = NatureScene.seed(vars[k]);
+        }
 
         int sw = getResources().getDisplayMetrics().widthPixels;
         int pad = Math.round(16 * dp), gap = Math.round(12 * dp);
@@ -133,12 +141,16 @@ public class WallpaperActivity extends Activity {
         grid.setAdapter(adapter);
         grid.setOnItemClickListener((pa, v, pos, id) -> {
             if (pos == 0) pickImage();
+            else if (NatureScene.kindOf(pos - 1) >= 0) askNature(pos - 1);
             else askTarget(which -> applyGenerated(pos - 1, which));
         });
         grid.setOnItemLongClickListener((pa, v, pos, id) -> {
             if (pos == 0) return false;
-            seeds[pos - 1] = rnd.nextLong();
-            renderPreview(pos - 1);
+            if (NatureScene.kindOf(pos - 1) >= 0) newVariant(NatureScene.kindOf(pos - 1));
+            else {
+                seeds[pos - 1] = rnd.nextLong();
+                renderPreview(pos - 1);
+            }
             return true;
         });
         fixedPage.addView(grid, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -148,10 +160,25 @@ public class WallpaperActivity extends Activity {
         liveGrid = gridView(gap);
         liveGrid.setAdapter(new LiveAdapter());
         liveGrid.setOnItemClickListener((pa, v, pos, id) -> {
-            int cats = CatWallpaper.FILES.length;
-            if (pos < cats) applyAnimated(CatWallpaper.class, CatWallpaper.PREF, pos);
-            else applyAnimated(ShaderWallpaper.class, ShaderWallpaper.PREF, pos - cats);
+            int cats = CatWallpaper.FILES.length, at = pos - vars.length;
+            if (at < 0) applyAnimated(NatureWallpaper.class, NatureWallpaper.PREF, NatureScene.code(pos, vars[pos]));
+            else if (at < cats) applyAnimated(CatWallpaper.class, CatWallpaper.PREF, at);
+            else applyAnimated(ShaderWallpaper.class, ShaderWallpaper.PREF, at - cats);
         });
+        liveGrid.setOnItemLongClickListener((pa, v, pos, id) -> {
+            if (pos >= vars.length) return false;
+            newVariant(pos);
+            return true;
+        });
+        LinearLayout livePage = new LinearLayout(this);
+        livePage.setOrientation(LinearLayout.VERTICAL);
+        TextView liveHint = new TextView(this);
+        liveHint.setText(T.t("Tieni premuto uno dei primi quattro per una nuova variante"));
+        liveHint.setTextColor(th.sub);
+        liveHint.setTypeface(th.bodyFace);
+        liveHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        livePage.addView(liveHint, hl);
+        livePage.addView(liveGrid, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         // 4) i miei: immagini caricate, da sistemare sullo schermo
         myGrid = gridView(gap);
@@ -166,7 +193,7 @@ public class WallpaperActivity extends Activity {
             return true;
         });
 
-        final View[] pages = {monoGrid, fixedPage, liveGrid, myGrid};
+        final View[] pages = {monoGrid, fixedPage, livePage, myGrid};
         final String[] tabNames = {T.t("Monocromatici"), T.t("Fissi"), T.t("Animati"), T.t("I miei")};
         final TextView[] tabViews = new TextView[4];
         for (int t = 0; t < 4; t++) {
@@ -204,12 +231,51 @@ public class WallpaperActivity extends Activity {
         root.requestApplyInsets();
 
         for (int i = 0; i < n; i++) renderPreview(i);
+        for (int k = 0; k < vars.length; k++) renderNature(k);
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
         exec.shutdownNow();
+    }
+
+    private final Bitmap[] nature = new Bitmap[NatureScene.KINDS];
+
+    /** Nuova variante, con altri colori se quello sfondo ne ha più di una serie. Cambia insieme il fisso e l'animato. */
+    private void newVariant(int kind) {
+        int old = NatureScene.code(kind, vars[kind]), next = old;
+        boolean hues = kind == NatureScene.LEAVES || kind == NatureScene.RIBBONS;
+        for (int i = 0; i < 40; i++) {
+            next = NatureScene.code(kind, rnd.nextInt(1 << 20));
+            if (!hues || NatureScene.palette(next) != NatureScene.palette(old)) break;
+        }
+        vars[kind] = next / NatureScene.KINDS;
+        seeds[NatureScene.STYLE[kind]] = NatureScene.seed(vars[kind]);
+        renderPreview(NatureScene.STYLE[kind]);
+        renderNature(kind);
+    }
+
+    private void renderNature(int kind) {
+        final int code = NatureScene.code(kind, vars[kind]);
+        exec.execute(() -> {
+            Bitmap b = NatureWallpaper.still(code, pw, ph);
+            ui.post(() -> {
+                nature[kind] = b;
+                if (liveGrid != null) ((BaseAdapter) liveGrid.getAdapter()).notifyDataSetChanged();
+            });
+        });
+    }
+
+    /** Questi quattro esistono anche in movimento: la prima voce apre la stessa variante animata. */
+    private void askNature(int style) {
+        if (busy) return;
+        final int kind = NatureScene.kindOf(style);
+        String[] items = {T.t("Animato, per home o schermata di blocco"), T.t("Fisso, schermata home"), T.t("Fisso, home e schermata di blocco"), T.t("Fisso, solo schermata di blocco")};
+        Sheet.list(this, th, T.t("Applica sfondo"), items, -1, w -> {
+            if (w == 0) applyAnimated(NatureWallpaper.class, NatureWallpaper.PREF, NatureScene.code(kind, vars[kind]));
+            else applyGenerated(style, w == 1 ? WallpaperManager.FLAG_SYSTEM : w == 3 ? WallpaperManager.FLAG_LOCK : WallpaperManager.FLAG_SYSTEM | WallpaperManager.FLAG_LOCK);
+        });
     }
 
     private void renderPreview(int i) {
@@ -498,7 +564,7 @@ public class WallpaperActivity extends Activity {
     }
 
     private String animatedName(Class<?> svc, int scene) {
-        return T.t(svc == CatWallpaper.class ? CatWallpaper.NAMES[scene] : ShaderWallpaper.NAMES[scene]);
+        return T.t(svc == NatureWallpaper.class ? NatureWallpaper.name(scene) : svc == CatWallpaper.class ? CatWallpaper.NAMES[scene] : ShaderWallpaper.NAMES[scene]);
     }
 
     /**
@@ -552,7 +618,7 @@ public class WallpaperActivity extends Activity {
         } catch (Exception e) {
             try {
                 startActivityForResult(new Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER), REQ_LIVE);
-                toast(T.t(svc == CatWallpaper.class ? "Scegli \"You: gatto alla finestra\" dall'elenco" : "Scegli \"Sfondo animato You\" dall'elenco"));
+                toast(T.t(svc == NatureWallpaper.class ? "Scegli \"You: natura\" dall'elenco" : svc == CatWallpaper.class ? "Scegli \"You: gatto alla finestra\" dall'elenco" : "Scegli \"Sfondo animato You\" dall'elenco"));
             } catch (Exception e2) {
                 pendingSvc = null;
                 prefs.edit().remove(pref + LiveScreen.PICK).apply();
@@ -592,6 +658,7 @@ public class WallpaperActivity extends Activity {
 
     /** Fotogramma fisso della scena, a risoluzione piena (da un thread di lavoro; null se non riesce). */
     private Bitmap renderStill(Class<?> svc, int scene, int w, int h) {
+        if (svc == NatureWallpaper.class) return NatureWallpaper.still(scene, w, h);
         if (svc == CatWallpaper.class) return CatWallpaper.still(scene, w, h);
         return ShaderWallpaper.still(this, scene, w, h, ShaderWallpaper.seed(prefs, scene));
     }
@@ -642,7 +709,7 @@ public class WallpaperActivity extends Activity {
         private final ImageView still;
         private final TextView stillMsg;
         private android.opengl.GLSurfaceView gl;
-        private CatWallpaper.Preview cats;
+        private CanvasWallpaper.Preview drawn;
         private Bitmap stillBmp;
         private int current;
         private float downX;
@@ -675,9 +742,12 @@ public class WallpaperActivity extends Activity {
 
             // pagina 1: la scena in movimento
             FrameLayout live = card(cardW, cardH);
-            if (svc == CatWallpaper.class) {
-                cats = new CatWallpaper.Preview(WallpaperActivity.this, scene);
-                live.addView(cats, new FrameLayout.LayoutParams(cardW, cardH));
+            boolean cat = svc == CatWallpaper.class, day = cat || svc == NatureWallpaper.class && scene % NatureScene.KINDS == NatureScene.SEA;
+            if (cat || svc == NatureWallpaper.class) {
+                CanvasWallpaper.Scene art = cat ? new CatScene(scene) : new NatureScene(scene);
+                if (cat) ((CatScene) art).stepMin = 3f;
+                drawn = new CanvasWallpaper.Preview(WallpaperActivity.this, art, day);
+                live.addView(drawn, new FrameLayout.LayoutParams(cardW, cardH));
             } else {
                 gl = new android.opengl.GLSurfaceView(WallpaperActivity.this);
                 gl.setEGLContextClientVersion(2);
@@ -685,7 +755,7 @@ public class WallpaperActivity extends Activity {
                 gl.setRenderer(new PreviewRenderer(WallpaperActivity.this, scene, th.accent));
                 live.addView(gl, new FrameLayout.LayoutParams(cardW, cardH));
             }
-            page[0] = pageOf(live, T.t(cats != null ? "Qui la giornata scorre veloce: sulla home segue l'ora vera" : "Animato · home o schermata di blocco"));
+            page[0] = pageOf(live, T.t(day ? "Qui la giornata scorre veloce: sulla home segue l'ora vera" : "Animato · home o schermata di blocco"));
 
             // pagina 2: lo stesso sfondo fermo
             FrameLayout fixed = card(cardW, cardH);
@@ -925,7 +995,7 @@ public class WallpaperActivity extends Activity {
                 if (to == 0) gl.onResume();
                 else gl.onPause();
             }
-            if (cats != null) cats.setRunning(to == 0);
+            if (drawn != null) drawn.setRunning(to == 0);
         }
     }
 
@@ -1314,7 +1384,7 @@ public class WallpaperActivity extends Activity {
     }
 
     private class LiveAdapter extends BaseAdapter {
-        private final Bitmap[] shots = new Bitmap[CatWallpaper.FILES.length + ShaderWallpaper.FILES.length];
+        private final Bitmap[] shots = new Bitmap[NatureScene.KINDS + CatWallpaper.FILES.length + ShaderWallpaper.FILES.length];
 
         @Override public int getCount() { return shots.length; }
         @Override public Object getItem(int i) { return i; }
@@ -1322,14 +1392,16 @@ public class WallpaperActivity extends Activity {
 
         @Override
         public View getView(int pos, View convert, ViewGroup parent) {
-            boolean cat = pos < CatWallpaper.FILES.length;
-            int scene = cat ? pos : pos - CatWallpaper.FILES.length;
-            Class<?> svc = cat ? CatWallpaper.class : ShaderWallpaper.class;
-            if (shots[pos] == null) shots[pos] = assetBitmap("live/" + (cat ? CatWallpaper.FILES : ShaderWallpaper.FILES)[scene] + ".jpg");
+            int at = pos - NatureScene.KINDS;
+            boolean nat = at < 0, cat = !nat && at < CatWallpaper.FILES.length;
+            int scene = nat ? NatureScene.code(pos, vars[pos]) : cat ? at : at - CatWallpaper.FILES.length;
+            Class<?> svc = nat ? NatureWallpaper.class : cat ? CatWallpaper.class : ShaderWallpaper.class;
+            if (nat) shots[pos] = nature[pos];
+            else if (shots[pos] == null) shots[pos] = assetBitmap("live/" + (cat ? CatWallpaper.FILES : ShaderWallpaper.FILES)[scene] + ".jpg");
             ImageView iv = new ImageView(WallpaperActivity.this);
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
             if (shots[pos] != null) iv.setImageBitmap(shots[pos]);
-            boolean inUse = liveActive(svc) && prefs.getInt(cat ? CatWallpaper.PREF : ShaderWallpaper.PREF, 0) == scene;
+            boolean inUse = liveActive(svc) && prefs.getInt(nat ? NatureWallpaper.PREF : cat ? CatWallpaper.PREF : ShaderWallpaper.PREF, 0) == scene;
             return card(null, iv, animatedName(svc, scene), inUse, cardH, 0xFFFFFFFF);
         }
     }

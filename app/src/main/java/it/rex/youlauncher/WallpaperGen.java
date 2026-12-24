@@ -62,7 +62,8 @@ final class WallpaperGen {
             case 9: night(c, w, h, r, PAL[7]); break;
             case 14: clovers(c, w, h, r, tones(r, 1)); break;
             case 15: aurora(c, w, h, r, PAL[7]); break;
-            case 1: case 2: case 10: case 11: case 12: case 13: case 26: case 27: case 28: WallpaperPaint.draw(style, c, w, h, r); break;
+            case 12: case 13: case 25: case 27: NatureScene.still(NatureScene.kindOf(style), c, w, h, seed); break;
+            case 1: case 2: case 10: case 11: case 26: case 28: WallpaperPaint.draw(style, c, w, h, r); break;
             default: WallpaperArt.draw(style, c, w, h, r); break;
         }
         return b;

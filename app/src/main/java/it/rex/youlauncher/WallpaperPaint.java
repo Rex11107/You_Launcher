@@ -37,10 +37,7 @@ final class WallpaperPaint {
             case 2: tide(c, w, h, r, LAND[(r.nextInt(3) + 1) % 3]); break;
             case 10: paper(c, w, h, r, LAND[(r.nextInt(LAND.length) + 3) % LAND.length]); break;
             case 11: cuts(c, w, h, r, CUT[r.nextInt(CUT.length)]); break;
-            case 12: ribbon(c, w, h, r); break;
-            case 13: woodcut(c, w, h, r); break;
             case 26: lastLight(c, w, h, r); break;
-            case 27: clearing(c, w, h, r); break;
             default: storm(c, w, h, r); break;
         }
     }
@@ -85,7 +82,7 @@ final class WallpaperPaint {
         return p;
     }
 
-    private static Path land(float[] ys, float w, float h) {
+    static Path land(float[] ys, float w, float h) {
         Path p = line(ys, w);
         p.lineTo(w * 1.05f, h * 1.02f);
         p.lineTo(-w * 0.05f, h * 1.02f);
@@ -117,7 +114,7 @@ final class WallpaperPaint {
     }
 
     /** Macchia di fronde: massa scura, poi pennellate dalla parte della luce (lx, ly). */
-    private static void foliage(Canvas c, float x, float y, float rx, float ry, int dark, int mid, int lit, float lx, float ly, float dab, Random r) {
+    static void foliage(Canvas c, float x, float y, float rx, float ry, int dark, int mid, int lit, float lx, float ly, float dab, Random r) {
         Path mass = new Path();
         mass.addOval(new RectF(x - rx * 0.86f, y - ry * 0.84f, x + rx * 0.86f, y + ry * 0.9f), Path.Direction.CW);
         for (int i = 0; i < 15; i++) {
@@ -141,7 +138,7 @@ final class WallpaperPaint {
     }
 
     /** Una pennellata corta. */
-    private static void dab(Canvas c, float x, float y, float s, float deg, Paint p) {
+    static void dab(Canvas c, float x, float y, float s, float deg, Paint p) {
         c.save();
         c.rotate(deg, x, y);
         c.drawOval(new RectF(x - s, y - s * 0.46f, x + s, y + s * 0.46f), p);
@@ -239,120 +236,6 @@ final class WallpaperPaint {
         WallpaperArt.grain(c, w, h, 0.03f);
     }
 
-    /** Nastri: un fiume che attraversa il foglio, una macchia di colore vivo e un ramo inciso. */
-    private static void ribbon(Canvas c, int w, int h, Random r) {
-        int[][] all = {{0xFF20384C, 0xFF46708A, 0xFFE0705A, 0xFFEDE3CF}, {0xFFEFE6D6, 0xFFA9C2BC, 0xFFDD8A5E, 0xFF2F4A57}, {0xFF33304F, 0xFF6C6796, 0xFFE8A46C, 0xFFF0DFD3}, {0xFF1F3D3A, 0xFF4E7F73, 0xFFE3B455, 0xFFEFE9D2}};
-        int[] p = all[r.nextInt(all.length)];
-        c.drawColor(p[0]);
-        c.save();
-        if (r.nextBoolean()) c.scale(-1, 1, w / 2f, 0);
-        float a = rnd(r, -0.05f, 0.05f);
-        // le due rive non sono parallele: il fiume si apre verso chi guarda
-        c.drawPath(CatArt.blob(w * 0.80f, h * 0.02f, w * 0.83f, h * 0.10f, w * (0.70f + a), h * 0.22f, w * 0.60f, h * 0.34f, w * (0.72f - a), h * 0.45f, w * (0.90f - a), h * 0.56f, w * 0.80f, h * 0.70f,
-                w * 0.76f, h * 0.82f, w * 0.98f, h * 1.06f, w * 0.34f, h * 1.06f, w * 0.40f, h * 0.92f, w * (0.36f + a), h * 0.80f, w * 0.54f, h * 0.68f, w * (0.62f - a), h * 0.56f,
-                w * 0.52f, h * 0.45f, w * (0.45f + a), h * 0.34f, w * 0.60f, h * 0.20f, w * 0.78f, h * 0.10f), fill(p[1]));
-        c.drawPath(CatArt.blob(-w * 0.1f, -h * 0.06f, w * 0.98f, -h * 0.06f, w * 0.88f, h * 0.045f, w * 0.68f, h * 0.10f, w * (0.60f + a), h * 0.20f, w * 0.44f, h * 0.275f, w * 0.24f, h * 0.30f,
-                w * 0.15f, h * (0.38f + a), w * 0.0f, h * 0.41f, -w * 0.14f, h * 0.36f), fill(p[2]));
-        twig(c, w * 1.02f, h * 0.70f, -122, h * 0.36f, p[3], r);
-        c.restore();
-        WallpaperArt.grain(c, w, h, 0.04f);
-    }
-
-    /** Ramo con il tratto irregolare di un'incisione: foglie di misure diverse, non specchiate. */
-    private static void twig(Canvas c, float x, float y, float deg, float len, int col, Random r) {
-        int n = 9;
-        Paint p = fill(col);
-        for (int i = 0; i < n; i++) {
-            float k = i / (float) n, a = deg + 26 * k + rnd(r, -5, 5), s = len / n;
-            float nx = x + s * (float) Math.cos(Math.toRadians(a)), ny = y + s * (float) Math.sin(Math.toRadians(a));
-            c.drawLine(x, y, nx, ny, pen(col, len * (0.019f - 0.012f * k)));
-            x = nx;
-            y = ny;
-            if (i == 0) continue;
-            float side = i % 2 == 0 ? 1 : -1, l = len * rnd(r, 0.15f, 0.25f) * (1.1f - 0.4f * k);
-            petal(c, x, y, a + side * rnd(r, 34, 62), l, l * rnd(r, 0.13f, 0.21f), p, r);
-            if (r.nextInt(3) == 0) petal(c, x, y, a - side * rnd(r, 30, 50), l * 0.55f, l * 0.10f, p, r);
-        }
-        petal(c, x, y, deg + 30, len * 0.17f, len * 0.026f, p, r);
-    }
-
-    private static void petal(Canvas c, float x, float y, float deg, float len, float wide, Paint p, Random r) {
-        Path l = new Path();
-        int n = 12;
-        float bend = rnd(r, -0.16f, 0.16f) * len;
-        for (int s = 0; s < 2; s++) for (int i = 0; i <= n; i++) {
-            float k = s == 0 ? i / (float) n : 1 - i / (float) n;
-            float t = 0.12f + (k < 0.18f ? 0 : (float) Math.sin(Math.PI * Math.pow((k - 0.18) / 0.82, 0.8)));
-            float py = bend * k * k + (s == 0 ? -1 : 1) * wide * t * rnd(r, 0.88f, 1.1f);
-            if (s + i == 0) l.moveTo(0, py);
-            else l.lineTo(len * k, py);
-        }
-        l.close();
-        c.save();
-        c.translate(x, y);
-        c.rotate(deg);
-        c.drawPath(l, p);
-        c.restore();
-    }
-
-    /** Mare: come una xilografia, onde a cresta con contorno a inchiostro, righe interne e spruzzi. */
-    private static void woodcut(Canvas c, int w, int h, Random r) {
-        int paper = 0xFFEBDCBF, ink = 0xFF1D3049, deep = 0xFF28507A, pale = 0xFF9DBFC2, foam = 0xFFF6EDD9;
-        float hz = h * 0.47f;
-        c.drawRect(0, 0, w, h, down(0, hz, 0xFFD9C49C, paper, paper, 0xFFB9B6A6));
-        c.drawCircle(w * rnd(r, 0.55f, 0.72f), hz - w * rnd(r, 0.20f, 0.34f), w * 0.155f, fill(0xFFCB6149));
-        for (int i = 0; i < 6; i++) {
-            float k = i / 5f, amp = h * (0.010f + 0.062f * k * k), len = w * (0.24f + 0.62f * k), base = hz + (h - hz) * (0.02f + 0.80f * (float) Math.pow(k, 1.25));
-            float ph = r.nextFloat(), skew = r.nextInt(2) == 0 ? 0.30f : 0.34f;
-            float[] ys = new float[241];
-            float[] tall = new float[12];
-            for (int t = 0; t < tall.length; t++) tall[t] = rnd(r, 0.5f, 1.25f);
-            for (int x = 0; x <= 240; x++) {
-                float u = x / 240f * w * 1.1f / len + ph, f = u - (float) Math.floor(u);
-                // salita lunga, cresta stretta, discesa ripida: non una sinusoide
-                float v = f < 1 - skew ? (float) Math.pow(f / (1 - skew), 2.4) : (float) Math.pow((1 - f) / skew, 1.7);
-                ys[x] = base - amp * v * tall[(int) u % 12] + amp * 0.10f * (float) Math.sin(u * 9);
-            }
-            for (int s = 0; s < 3; s++) for (int x = 1; x < 240; x++) ys[x] = (ys[x - 1] + 2 * ys[x] + ys[x + 1]) / 4f;   // il taglio della sgorbia arrotonda
-            Path sea = poly(ys, w, h, 0, base, 0);
-            c.drawPath(sea, fill(i % 2 == 0 ? pale : deep));
-            c.save();
-            c.clipPath(sea);
-            for (int s = 1; s <= 4; s++) {
-                float o = amp * (0.10f + 0.42f * s) + h * 0.006f * s;
-                c.drawPath(poly(ys, w, h, o, base, 0.20f * s), fill(s % 2 == 1 ? Theme.blend(deep, ink, 0.15f * k) : i % 2 == 0 ? pale : Theme.blend(deep, pale, 0.45f)));
-            }
-            c.restore();
-            // schiuma sulla cresta e spruzzi
-            Paint f = fill(foam);
-            for (int x = 1; x < 240; x++) {
-                float up = (base - ys[x]) / amp;
-                if (up < 0.42f) continue;
-                float px = -w * 0.05f + x / 240f * w * 1.1f, q = w * (0.0035f + 0.012f * k) * up;
-                if (x % 2 == 0) c.drawCircle(px, ys[x] + q * 0.55f, q * rnd(r, 0.7f, 1.15f), f);
-                if (up > 0.62f && r.nextInt(3) == 0) c.drawCircle(px + rnd(r, -3, 5) * q, ys[x] - q * rnd(r, 1.5f, 6f), q * rnd(r, 0.12f, 0.34f), f);
-            }
-            Path top = new Path();
-            for (int x = 0; x <= 240; x++) {
-                float px = -w * 0.05f + x / 240f * w * 1.1f, up = Math.max(0, (base - ys[x]) / amp - 0.42f), y = ys[x] - w * 0.010f * k * up;
-                if (x == 0) top.moveTo(px, y);
-                else top.lineTo(px, y);
-            }
-            c.drawPath(top, pen(ink, w * (0.0018f + 0.0032f * k)));
-        }
-        WallpaperArt.grain(c, w, h, 0.06f);
-    }
-
-    /** Onda spostata in basso di off e spianata di flat (0-1): le righe interne si distendono con la profondità. */
-    private static Path poly(float[] ys, float w, float h, float off, float base, float flat) {
-        Path p = new Path();
-        p.moveTo(-w * 0.05f, h * 1.02f);
-        for (int x = 0; x < ys.length; x++) p.lineTo(-w * 0.05f + x / (ys.length - 1f) * w * 1.1f, ys[x] + (base - ys[x]) * flat + off);
-        p.lineTo(w * 1.05f, h * 1.02f);
-        p.close();
-        return p;
-    }
-
     // ---------- dipinti ----------
 
     /** Ultima luce: nuvole controluce, boschi, un canale che riflette il cielo e fiori in primo piano. */
@@ -402,7 +285,7 @@ final class WallpaperPaint {
     }
 
     /** Erba alta in primo piano: scura alla base, con qualche filo in luce e i fiori raccolti a gruppi. */
-    private static void meadow(Canvas c, int w, int h, Random r, float y, int dark, int mid, int lit, int[] flowers) {
+    static void meadow(Canvas c, int w, int h, Random r, float y, int dark, int mid, int lit, int[] flowers) {
         float side = r.nextBoolean() ? 1 : -1;
         c.drawPath(land(new float[]{y + h * (0.05f - 0.045f * side), y + h * 0.045f, y + h * 0.07f, y + h * 0.045f, y + h * (0.05f + 0.045f * side)}, w, h), fill(dark));
         for (int row = 0; row < 3; row++) {
@@ -428,56 +311,6 @@ final class WallpaperPaint {
                 c.drawCircle(x, t, z * 0.17f, fill(0xFFFFE9B0));
             }
         }
-    }
-
-    /** Radura: bosco blu-verde in ombra, fasci di luce e un prato acceso solo dove arriva il sole. */
-    private static void clearing(Canvas c, int w, int h, Random r) {
-        float lx = -0.35f, ly = -0.9f, cx = w * rnd(r, 0.42f, 0.62f);
-        c.drawRect(0, 0, w, h, down(0, h * 0.7f, 0xFF0F1F2B, 0xFF17333D, 0xFF24504F));
-        int[][] tone = {{0xFF17333E, 0xFF22505A, 0xFF3F7F7C}, {0xFF132C35, 0xFF245048, 0xFF6FA05A}, {0xFF10252C, 0xFF1F4638, 0xFF85B255}};
-        for (int l = 0; l < 3; l++) for (int i = 0; i < 9; i++) {
-            float x = w * (i / 8f + rnd(r, -0.07f, 0.07f)), gap = 1 - Math.min(1, Math.abs(x - cx) / (w * 0.42f));   // al centro la luce entra
-            float y = h * (0.16f + 0.155f * l + rnd(r, -0.03f, 0.03f)) + h * 0.05f * gap;
-            foliage(c, x, y, w * rnd(r, 0.13f, 0.21f), h * rnd(r, 0.055f, 0.085f), tone[l][0], Theme.blend(tone[l][0], tone[l][1], 0.35f + 0.65f * gap), Theme.blend(tone[l][1], tone[l][2], gap), lx, ly, w * 0.013f, r);
-        }
-        // tronchi dietro, appena più chiari dell'ombra
-        for (int i = 0; i < 6; i++) {
-            float x = w * (0.05f + 0.18f * i + rnd(r, -0.03f, 0.03f));
-            c.drawLine(x, h * 0.50f, x + w * rnd(r, -0.02f, 0.02f), h * 0.66f, pen(i % 2 == 0 ? 0xFF1B3B40 : 0xFF0F242B, w * rnd(r, 0.012f, 0.026f)));
-        }
-        // prato: la macchia chiara è una sola
-        Path ground = land(new float[]{h * 0.655f, h * 0.632f, h * 0.640f, h * 0.622f, h * 0.645f}, w, h);
-        c.drawPath(ground, down(h * 0.62f, h, 0xFF2C5F4C, 0xFF2F6A4C, 0xFF16363A));
-        c.save();
-        c.clipPath(ground);
-        for (int i = 0; i < 5200; i++) {
-            float x = w * rnd(r, -0.02f, 1.02f), y = h * (0.625f + 0.30f * (float) Math.pow(r.nextFloat(), 0.8)), k = (y / h - 0.625f) / 0.30f;
-            float d = (float) Math.hypot((x - cx) / (w * (0.40f + 0.14f * k)), (y - h * 0.715f) / (h * 0.075f)), sun = Math.max(0, 1 - d * d * 0.75f) * rnd(r, 0.75f, 1.1f);
-            int col = Theme.blend(Theme.blend(0xFF23564A, 0xFF1A4140, k), sun > 0.55f ? 0xFFC9D867 : 0xFF7FAE4E, Math.min(1, sun));
-            float len = w * (0.010f + 0.030f * k) * rnd(r, 0.6f, 1.3f);
-            c.drawLine(x, y, x + len * rnd(r, -0.5f, 0.6f), y - len, pen(Theme.alpha(col, 0.8f), w * (0.0028f + 0.0042f * k)));
-        }
-        c.restore();
-        int[] bloom = {0xFFF6EBCB, 0xFFF0A35E, 0xFFE8D25A, 0xFFD98BB0};
-        for (int g = 0; g < 16; g++) {
-            float gx = cx + w * rnd(r, -0.42f, 0.42f), gy = h * rnd(r, 0.665f, 0.80f), z = w * (0.0035f + 0.03f * (gy / h - 0.65f));
-            for (int i = 0; i < 9; i++) dab(c, gx + w * rnd(r, -0.07f, 0.07f), gy + h * rnd(r, -0.008f, 0.008f), z * rnd(r, 0.7f, 1.4f), 0, fill(bloom[g % 4]));
-        }
-        // fasci di luce, tutti dallo stesso punto in alto a sinistra
-        for (int i = 0; i < 5; i++) {
-            float x0 = w * (0.10f + 0.135f * i) + (cx - w * 0.52f), x1 = x0 + w * rnd(r, 0.12f, 0.17f), t = w * rnd(r, 0.02f, 0.055f);
-            Path ray = new Path();
-            ray.moveTo(x0, -h * 0.02f);
-            ray.lineTo(x0 + t, -h * 0.02f);
-            ray.lineTo(x1 + t * 2.6f, h * 0.76f);
-            ray.lineTo(x1, h * 0.76f);
-            ray.close();
-            Paint p = down(0, h * 0.76f, 0x2ED6F0D8, 0x3DE6F2C0, 0x00E6F2C0);
-            p.setMaskFilter(new BlurMaskFilter(w * 0.012f, BlurMaskFilter.Blur.NORMAL));
-            c.drawPath(ray, p);
-        }
-        meadow(c, w, h, r, h * 0.86f, 0xFF0E272C, 0xFF1D4A40, 0xFF7FAE58, new int[]{0xFF9C74B8, 0xFFE8C95A, 0xFFF0EBD8});
-        WallpaperArt.grain(c, w, h, 0.05f);
     }
 
     /** Temporale: cielo di piombo, acqua quasi nera, una riva ancora al sole e una vela. */

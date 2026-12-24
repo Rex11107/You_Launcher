@@ -26,7 +26,10 @@ final class LockWall {
         if (kept != null && id.equals(keptId)) return kept;
         Bitmap b = null;
         try {
-            if (live != null) {
+            if (live != null && live.startsWith("nat")) {
+                b = NatureWallpaper.still(Integer.parseInt(live.substring(3, live.indexOf('@'))), 540, 1212);
+                if (b != null && blurred) b = Glass.blur(b);
+            } else if (live != null) {
                 try (InputStream in = c.getAssets().open(live)) {
                     b = BitmapFactory.decodeStream(in);
                 }
@@ -52,6 +55,11 @@ final class LockWall {
             boolean own = LiveScreen.lockId(c) >= 0;
             WallpaperInfo i = own && android.os.Build.VERSION.SDK_INT >= 34 ? m.getWallpaperInfo(WallpaperManager.FLAG_LOCK) : m.getWallpaperInfo();
             if (i == null || !i.getPackageName().equals(c.getPackageName())) return null;
+            if (i.getServiceName().equals(NatureWallpaper.class.getName())) {
+                int n = Math.max(0, own ? p.getInt(NatureWallpaper.PREF + LiveScreen.LOCK, p.getInt(NatureWallpaper.PREF, 0)) : p.getInt(NatureWallpaper.PREF, 0));
+                // il mare cambia con l'ora: ogni quarto d'ora un fotogramma nuovo
+                return "nat" + n + "@" + (n % NatureScene.KINDS == NatureScene.SEA ? (int) (CatScene.now() * 4) : 0);
+            }
             boolean cat = i.getServiceName().equals(CatWallpaper.class.getName());
             String pref = cat ? CatWallpaper.PREF : ShaderWallpaper.PREF;
             String[] files = cat ? CatWallpaper.FILES : ShaderWallpaper.FILES;

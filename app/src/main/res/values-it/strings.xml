@@ -4,6 +4,8 @@
     <string name="a11y_desc">Permette ai gesti della home di bloccare lo schermo, fare uno screenshot, aprire le app recenti o il menu di spegnimento. Se attivi il blocco rigido del benessere digitale, riporta alla home quando apri un\'app in pausa: per farlo guarda solo quale app è in primo piano. Se attivi la copertina, la disegna sopra la schermata di blocco: PIN e impronta restano di Android; quando scorri in su ripete lo stesso gesto sulla schermata originale, per aprire il PIN. You Launcher non legge il contenuto dello schermo e non raccoglie dati.</string>
     <string name="wallpapers">Sfondi</string>
     <string name="import_layout">Importa in You Launcher</string>
+    <string name="live_nat_label">You: natura</string>
+    <string name="live_nat_desc">Mare, foglie, nastri e radura mossi dal vento. Si scelgono in You Launcher › Sfondi.</string>
     <string name="live_cat_label">You: gatto alla finestra</string>
     <string name="live_cat_desc">Campagna o città, con l\'ora vera. La scena si sceglie in You Launcher › Sfondi.</string>
     <string name="live_real_label">Sfondo animato You</string>
