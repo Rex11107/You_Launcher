@@ -47,13 +47,14 @@ final class Glass {
             }
             int id = WallpaperManager.getInstance(c).getWallpaperId(WallpaperManager.FLAG_SYSTEM);
             c.getSharedPreferences("dot", Context.MODE_PRIVATE).edit().putInt("blurWallId", id).apply();
+            LockWall.save(c, full, id);
             cached = small;
             cachedId = id;
         } catch (Exception ignored) {
         }
     }
 
-    private static Bitmap blur(Bitmap src) {
+    static Bitmap blur(Bitmap src) {
         int w = Math.max(8, src.getWidth() / 16), h = Math.max(8, src.getHeight() / 16);
         Bitmap s = Bitmap.createScaledBitmap(src, w, h, true).copy(Bitmap.Config.ARGB_8888, true);
         int[] px = new int[w * h];

@@ -9627,7 +9627,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     }
 
     private void previewLock(boolean adjust) {
-        safeStart(new Intent(this, LockActivity.class).putExtra("preview", true).putExtra("adjust", adjust));
+        if (!DotAccessibility.active()) needLockService();
+        else if (!DotAccessibility.previewLock(adjust)) toast(T.t("La copertina non si è aperta"));
     }
 
     private void needLockService() {

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Solo il cambio di app in primo piano (nome del pacchetto), nessun accesso ai contenuti dello schermo.
+     canPerformGestures: serve solo alla copertina del blocco, per ripetere lo scorrimento che apre il PIN.
      -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged"
@@ -7,5 +8,6 @@
     android:accessibilityFlags="flagDefault"
     android:canRetrieveWindowContent="false"
     android:canRequestFilterKeyEvents="false"
+    android:canPerformGestures="true"
     android:notificationTimeout="1000"
     android:description="@string/a11y_desc" />

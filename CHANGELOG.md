@@ -2,6 +2,14 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.46
+**Schermata di blocco: impronta e PIN di nuovo raggiungibili**
+- Corretto un difetto grave della 1.0.45: con la copertina attiva l'impronta non rispondeva e il PIN poteva non comparire. Android rifiuta i tocchi sul sensore sotto lo schermo quando un'app copre il blocco in quel modo.
+- La copertina è di nuovo una finestra sopra il blocco vero, ma opaca: quello di Android non traspare. La zona del sensore resta scoperta, alla giusta altezza per Pixel 9a e 10a.
+- Scorrendo in su la copertina ripete il gesto sul blocco di Android e si toglie quando compare il PIN, senza schermate intermedie.
+- Una volta uscita non torna fino al prossimo spegnimento. In ogni caso dubbio si toglie da sola e lascia il blocco di Android: dopo due tocchi a vuoto sul sensore, chiamate, sveglie, menu di spegnimento.
+- Provata su Android 16 in un emulatore, con PIN e impronta. Il sensore sotto lo schermo si può provare solo su un telefono vero.
+
 ## 1.0.45
 **Schermata di blocco: copertina rifatta**
 - Non è più una finestra sovrapposta ma una schermata vera, che Android mostra sopra il blocco. Quella originale resta chiusa: non si vede più in trasparenza e non riceve tocchi.

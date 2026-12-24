@@ -39,7 +39,7 @@ import java.util.Map;
 
 /**
  * Disegno e gesti della copertina di blocco: ora grande, data, meteo, notifiche a schede, musica, torcia e fotocamera.
- * Il segno dell'impronta è solo un'indicazione: a leggere il dito pensa Android.
+ * Il segno dell'impronta sta sulla zona scoperta: a leggere il dito pensa Android.
  * Le schede stanno raccolte in una pila; scorrendo in su si aprono e l'ora si fa piccola. Dal fondo si sblocca.
  */
 final class LockFace extends View {
@@ -52,8 +52,9 @@ final class LockFace extends View {
 
     /** Sfondo: 0 quello del telefono sfocato, 1 colori del tema, 2 foto, 3 quello del telefono com'è (anche animato). */
     static final int BLUR = 0, THEME = 1, PHOTO = 2, WALL = 3;
+    private Bitmap wall;
     /** Spazio lasciato intorno al segno dell'impronta (dp dal centro). */
-    private static final int ROOM = 58;
+    private static final int ROOM = LockCover.HOLE + 12;
 
     private static final class Card {
         StatusBarNotification n;
@@ -65,11 +66,12 @@ final class LockFace extends View {
         float gone;     // 0 presente, 1 tolta
     }
 
-    final boolean blur;
     /** Centro della zona dell'impronta, in parti dell'altezza; 0 = nessuna. */
     float finger;
     /** Dalle impostazioni: il dito sposta la zona dell'impronta. */
     boolean adjust;
+    /** Ultimo dito appoggiato sulla copertina (non sul sensore). */
+    long lastDown;
 
     private final Host host;
     private final SharedPreferences prefs;
@@ -104,8 +106,12 @@ final class LockFace extends View {
         clockStyle = prefs.getInt("lockClock", 0);
         int b = prefs.getInt("lockBg", WALL);
         if (b == PHOTO && prefs.getString("lockPhoto", "").isEmpty()) b = WALL;
+        // la copertina deve coprire tutto: lo sfondo si ridisegna, e se non è disponibile valgono i colori del tema
+        if (b == WALL || b == BLUR) {
+            wall = LockWall.get(c, prefs, b == BLUR);
+            if (wall == null) b = THEME;
+        }
         bg = b;
-        blur = b == BLUR && Build.VERSION.SDK_INT >= 31;
         sensor = fingerprint(c);
         finger = sensor && prefs.getBoolean("lockFpOn", true) ? prefs.getFloat("lockY", spot(c)) : 0;
         boolean dark = b != THEME || !th.light;
@@ -293,6 +299,7 @@ final class LockFace extends View {
     void enter() {
         refresh();
         out = lift = open = scroll = 0;
+        zoom = false;
         if (!live) {
             live = true;
             DotNotifications.lock = new DotNotifications.Listener() {
@@ -321,42 +328,29 @@ final class LockFace extends View {
         inA.start();
     }
 
-    /** Sbloccato: tutto si avvicina e svanisce. */
-    void leave(Runnable end) {
+    private boolean zoom;
+
+    /** opens = sbloccato: tutto si avvicina e svanisce; altrimenti una dissolvenza breve. */
+    void leave(boolean opens, Runnable end) {
         cancel(inA);
         cancel(liftA);
         rest();
+        zoom = opens;
         if (!Motion.systemOn()) {
             end.run();
             return;
         }
         ValueAnimator a = ValueAnimator.ofFloat(0, 1);
-        a.setDuration(200);
+        a.setDuration(opens ? 240 : 130);
         a.setInterpolator(Motion.STANDARD);
         a.addUpdateListener(x -> {
-            // lo sfondo resta fino alla fine: sparire tocca alla schermata intera
             out = (float) x.getAnimatedValue();
             invalidate();
         });
         inA = a;
         a.start();
         // non ci si affida alla fine dell'animazione: la copertina deve andarsene comunque
-        postDelayed(end, 170);
-    }
-
-    /** Schermo spento: alla riaccensione tutto rientra da capo. */
-    void hideAll() {
-        cancel(inA);
-        cancel(liftA);
-        cancel(openA);
-        in = open = lift = scroll = out = 0;
-        rest();
-        invalidate();
-    }
-
-    /** Sblocco annullato: il contenuto torna giù. */
-    void settle() {
-        animateLift(0);
+        postDelayed(end, opens ? 260 : 150);
     }
 
     void rest() {
@@ -466,7 +460,7 @@ final class LockFace extends View {
         if (W == 0 || gone <= 0) return;
         background(cv, W, H, gone);
         int save = cv.save();
-        if (out > 0) cv.scale(1 + out * 0.14f, 1 + out * 0.14f, W / 2f, H * 0.4f);
+        if (zoom) cv.scale(1 + out * 0.14f, 1 + out * 0.14f, W / 2f, H * 0.4f);
         float up = Math.min(1, lift);
         clock(cv, W, H, stage(0) * gone * (1 - up * 0.9f), up);
         cv.translate(0, -up * H * 0.16f);
@@ -482,8 +476,9 @@ final class LockFace extends View {
     private void background(Canvas cv, float W, float H, float a) {
         p.setStyle(Paint.Style.FILL);
         if (bg == BLUR || bg == WALL) {
-            // sotto c'è lo sfondo del telefono: un velo, più scuro in alto e in basso, fa leggere il testo
-            float k = bg == BLUR ? 0.34f : 0;
+            cover(cv, wall, W, H, a);
+            // un velo, più scuro in alto e in basso, fa leggere il testo
+            float k = bg == BLUR ? 0.22f : 0;
             int d = th.palette.tone(Palette.N1, 4);
             p.setColor(0xFF000000);
             p.setShader(new LinearGradient(0, 0, 0, H, new int[]{Theme.alpha(d, (0.42f + k * 0.5f) * a), Theme.alpha(d, (0.1f + k) * a), Theme.alpha(d, (0.5f + k * 0.5f) * a)},
@@ -495,12 +490,7 @@ final class LockFace extends View {
         if (bg == PHOTO) {
             Bitmap b = Photos.get(getContext(), prefs.getString("lockPhoto", ""), Math.round(H * 0.6f), this);
             if (b != null) {
-                float k = Math.max(W / b.getWidth(), H / b.getHeight()), w = b.getWidth() * k, h = b.getHeight() * k;
-                rf.set((W - w) / 2f, (H - h) / 2f, (W + w) / 2f, (H + h) / 2f);
-                p.setColor(0xFFFFFFFF);
-                p.setAlpha(Math.round(255 * a));
-                cv.drawBitmap(b, null, rf, p);
-                p.setAlpha(255);
+                cover(cv, b, W, H, a);
                 p.setShader(new LinearGradient(0, 0, 0, H, new int[]{Theme.alpha(0xFF000000, 0.45f * a), Theme.alpha(0xFF000000, 0.12f * a), Theme.alpha(0xFF000000, 0.5f * a)},
                         new float[]{0, 0.5f, 1}, Shader.TileMode.CLAMP));
                 cv.drawRect(0, 0, W, H, p);
@@ -513,6 +503,15 @@ final class LockFace extends View {
         p.setColor(0xFFFFFFFF);
         p.setAlpha(Math.round(255 * a));
         cv.drawBitmap(back, null, rf, p);
+        p.setAlpha(255);
+    }
+
+    private void cover(Canvas cv, Bitmap b, float W, float H, float a) {
+        float k = Math.max(W / b.getWidth(), H / b.getHeight()), w = b.getWidth() * k, h = b.getHeight() * k;
+        rf.set((W - w) / 2f, (H - h) / 2f, (W + w) / 2f, (H + h) / 2f);
+        p.setColor(0xFFFFFFFF);
+        p.setAlpha(Math.round(255 * a));
+        cv.drawBitmap(b, null, rf, p);
         p.setAlpha(255);
     }
 
@@ -835,6 +834,7 @@ final class LockFace extends View {
         vt.addMovement(e);
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                lastDown = android.os.SystemClock.uptimeMillis();
                 x0 = x;
                 y0 = y;
                 s0 = scroll;
@@ -884,6 +884,13 @@ final class LockFace extends View {
             }
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL: {
+                if (e.getActionMasked() == MotionEvent.ACTION_UP) {
+                    // un tocco rapidissimo può arrivare senza passi intermedi: conta anche l'ultimo punto
+                    MotionEvent m = MotionEvent.obtain(e);
+                    m.setAction(MotionEvent.ACTION_MOVE);
+                    touch(m);
+                    m.recycle();
+                }
                 vt.computeCurrentVelocity(1000);
                 float vx = vt.getXVelocity(), vy = vt.getYVelocity();
                 vt.recycle();

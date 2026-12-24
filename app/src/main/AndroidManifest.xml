@@ -133,18 +133,6 @@
             </intent-filter>
         </service>
 
-        <!-- Copertina della schermata di blocco: sta sopra quella di Android, che chiede PIN, impronta o volto -->
-        <activity
-            android:name=".LockActivity"
-            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|navigation"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:launchMode="singleInstance"
-            android:screenOrientation="portrait"
-            android:showWhenLocked="true"
-            android:taskAffinity=""
-            android:theme="@android:style/Theme.Wallpaper.NoTitleBar" />
-
         <service
             android:name=".DotAccessibility"
             android:exported="true"

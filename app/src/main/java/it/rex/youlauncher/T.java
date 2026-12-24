@@ -59,6 +59,7 @@ final class T {
             "Le più usate, da sole", "The most used, automatically",
             "Nessun evento", "No events",
             "Tocca qui", "Tap here",
+            "La copertina non si è aperta", "The cover didn't open",
             "Quello del telefono, anche animato", "The phone's, live too",
             "Quello del telefono, sfocato", "The phone's, blurred",
             "Segno dell'impronta", "Fingerprint mark",
