@@ -105,7 +105,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private static final int REQ_LOC = 3;
     private static final int REQ_EXPORT = 4;
     private static final int REQ_IMPORT = 5;
-    private static final int REQ_PHOTO = 6;
+    private static final int REQ_PHOTO = 6, REQ_LOCK_PHOTO = 61;
     private static final int REQ_STEPS = 7;
     private static final int REQ_CAL = 8;
     private static final int REQ_CONTACTS = 9;
@@ -5379,6 +5379,18 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             else saveFont(data.getData());
             return;
         }
+        if (req == REQ_LOCK_PHOTO) {
+            if (res != RESULT_OK || data == null || data.getData() == null) return;
+            Uri uri = data.getData();
+            try {
+                getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (Exception ignored) {
+            }
+            Photos.forget(uri.toString());
+            prefs.edit().putString("lockPhoto", uri.toString()).putInt("lockBg", LockFace.PHOTO).apply();
+            refillSettings();
+            return;
+        }
         if (req == REQ_PHOTO) {
             Item it = pendingPhoto;
             pendingPhoto = null;
@@ -9567,6 +9579,61 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         }
     }
 
+    // ---------- copertina della schermata di blocco (prova) ----------
+
+    private void settingsLock(SettingsScreen st) {
+        final boolean on = LockCover.enabled(prefs);
+        st.section(T.t("Schermata di blocco (prova)"));
+        st.toggle(SectionIcons.LOCK, T.t("Copertina You"), T.t("Sopra la schermata di Android, che resta sotto: PIN, impronta e volto non cambiano"), on, v -> {
+            prefs.edit().putBoolean("lockCover", v).remove("lockRun").apply();
+            DotAccessibility.syncLock();
+            refillSettings();
+            if (v && !DotAccessibility.active()) needLockService();
+        });
+        if (!on) return;
+        if (!DotAccessibility.active()) st.warn(SectionIcons.WARN, T.t("Manca il servizio di accessibilità"),
+                T.t("Senza, la copertina non può comparire sopra il blocco"), this::needLockService);
+        if (!DotNotifications.active()) st.warn(Draw.BELL, T.t("Accesso alle notifiche spento"),
+                T.t("Serve per mostrare notifiche e musica sulla copertina"), () -> safeStart(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")));
+        intRow(st, Draw.SUN, T.t("Orologio"), "lockClock", 0, new String[]{T.t("Su una riga"), T.t("Su due righe, più grande")}, new int[]{0, 1});
+        int bg = prefs.getInt("lockBg", LockFace.GLASS);
+        String[] bn = {T.t("Vetro: la schermata di Android sfocata"), T.t("Colori del tema"), T.t("Una foto")};
+        st.row(SectionIcons.WALL, T.t("Sfondo"), bn[Math.max(0, Math.min(2, bg))], () -> Sheet.list(this, th, T.t("Sfondo"), bn, bg, w -> {
+            if (w == LockFace.PHOTO) {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
+                try {
+                    startActivityForResult(i, REQ_LOCK_PHOTO);
+                } catch (Exception e) {
+                    toast(T.t("Impossibile aprire la galleria"));
+                }
+                return;
+            }
+            prefs.edit().putInt("lockBg", w).apply();
+            refillSettings();
+        }));
+        st.toggle(Draw.BELL, T.t("Mostra il testo delle notifiche"), T.t("Spento: a telefono bloccato si vedono solo l'app e il numero"),
+                prefs.getBoolean("lockText", false), v -> prefs.edit().putBoolean("lockText", v).apply());
+        final boolean fp = prefs.getBoolean("lockFpOn", true);
+        st.row(SectionIcons.PIN, T.t("Zona dell'impronta"), fp ? T.t("Lasciata libera per il sensore sotto lo schermo") : T.t("Nessuna: il sensore è altrove"),
+                () -> Sheet.list(this, th, T.t("Zona dell'impronta"), new String[]{T.t("Regola la posizione"), T.t("Nessuna: il sensore è altrove")}, fp ? 0 : 1, w -> {
+                    prefs.edit().putBoolean("lockFpOn", w == 0).apply();
+                    refillSettings();
+                    if (w == 0) ui.postDelayed(() -> previewLock(true), Motion.EXIT + 80);
+                }));
+        st.row(SectionIcons.PLAY, T.t("Anteprima"), T.t("Scorri in su per chiuderla"), () -> previewLock(false));
+    }
+
+    private void previewLock(boolean adjust) {
+        if (!DotAccessibility.active()) needLockService();
+        else if (!DotAccessibility.previewLock(adjust)) toast(T.t("La copertina non si è aperta"));
+    }
+
+    private void needLockService() {
+        Sheet.confirm(this, th, T.t("Serve il servizio di accessibilità"),
+                T.t("Attiva You Launcher in Accessibilità → App scaricate. Se la voce è bloccata, apri Info app di You Launcher, menu ⋮, \"Consenti impostazioni con limitazioni\" e riprova."),
+                T.t("Apri"), () -> safeStart(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+    }
+
     private void settingsLook(SettingsScreen st) {
         String mode = prefs.getString("mode", "auto");
         String icons = prefs.getString("icons", IconFactory.AUTO);
@@ -9632,6 +9699,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 });
         st.toggle(SectionIcons.STATUS, T.t("Nascondi la barra di stato"), T.t("Riappare scorrendo dal bordo in alto"),
                 prefs.getBoolean("hideStatus", false), on -> toggle("hideStatus", !on));
+        settingsLock(st);
         st.section(T.t("Icone"));
         st.row(SectionIcons.SHAPES, T.t("Stile delle icone"), IconFactory.INVERSE.equals(icons) ? T.t("Invertite")
                 : IconFactory.COLOR.equals(icons) ? T.t("A colori (originali)")

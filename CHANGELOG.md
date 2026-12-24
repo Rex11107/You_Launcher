@@ -2,6 +2,14 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.44
+**Schermata di blocco: copertina di prova**
+- Impostazioni → Aspetto e icone → "Schermata di blocco (prova)", spenta di base. Ora grande su una o due righe, data, meteo, sveglia, batteria, notifiche a schede, musica, torcia e fotocamera.
+- È disegnata sopra la schermata di Android dal servizio di accessibilità. PIN, impronta e volto restano di Android; la zona del sensore sotto lo schermo resta libera e si può regolare.
+- Le notifiche stanno in una pila: scorri in su per aprirle, di lato per scartarle, toccale per aprirle dopo lo sblocco. Il testo resta nascosto finché non lo attivi.
+- Sfondo: vetro (la schermata di Android sfocata), colori del tema o una foto.
+- Si toglie da sola per chiamate, sveglie, menu di spegnimento e app che si mostrano sopra il blocco. Con TalkBack non compare.
+
 ## 1.0.43
 **Contenitori di app rifatti**
 - Aspetto proprio per ogni contenitore: cosa mostra (quattro app, nove, ventaglio, una in evidenza, simbolo, copertina), dodici forme, colori del tema, solo bordo o trasparente. Il fondo ora si stacca dalla scheda e con due o tre app le icone sono più grandi.

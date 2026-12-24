@@ -30,6 +30,10 @@ public class DotNotifications extends NotificationListenerService {
 
     private static DotNotifications instance;
     private static Listener listener;
+    /** Copertina della schermata di blocco, mentre è visibile. */
+    static Listener lock;
+    /** Una chiamata o una sveglia chiede tutto lo schermo. */
+    static volatile boolean urgent;
     private static final Handler UI = new Handler(Looper.getMainLooper());
 
     /** Notifiche visibili per pacchetto (solo quelle che l'utente vede, non i servizi in corso). */
@@ -58,6 +62,13 @@ public class DotNotifications extends NotificationListenerService {
     static List<StatusBarNotification> of(String pkg) {
         List<StatusBarNotification> l = byPkg.get(pkg);
         return l == null ? new ArrayList<>() : new ArrayList<>(l);
+    }
+
+    /** Tutte le notifiche visibili (senza quelle fisse). */
+    static List<StatusBarNotification> all() {
+        List<StatusBarNotification> out = new ArrayList<>();
+        for (List<StatusBarNotification> l : byPkg.values()) out.addAll(l);
+        return out;
     }
 
     /** Messaggi (chat, SMS, email) di tutte le app, dal più recente. */
@@ -134,6 +145,7 @@ public class DotNotifications extends NotificationListenerService {
     public void onListenerDisconnected() {
         instance = null;
         byPkg = new HashMap<>();
+        urgent = false;
         try {
             if (msm != null) msm.removeOnActiveSessionsChangedListener(sessions);
         } catch (Exception ignored) {
@@ -217,12 +229,14 @@ public class DotNotifications extends NotificationListenerService {
 
     private void rebuild() {
         Map<String, List<StatusBarNotification>> m = new HashMap<>();
+        boolean call = false;
         try {
             StatusBarNotification[] all = getActiveNotifications();
             readOngoing(all);
             if (all != null) {
                 for (StatusBarNotification n : all) {
                     Notification no = n.getNotification();
+                    call |= no.fullScreenIntent != null && (Notification.CATEGORY_CALL.equals(no.category) || Notification.CATEGORY_ALARM.equals(no.category));
                     if (n.isOngoing() || (no.flags & Notification.FLAG_GROUP_SUMMARY) != 0) continue;
                     List<StatusBarNotification> l = m.get(n.getPackageName());
                     if (l == null) m.put(n.getPackageName(), l = new ArrayList<>());
@@ -232,12 +246,14 @@ public class DotNotifications extends NotificationListenerService {
         } catch (Exception ignored) {
         }
         byPkg = m;
+        urgent = call;
         notifyChanged();
     }
 
     private static void notifyChanged() {
         UI.post(() -> {
             if (listener != null) listener.onNotificationsChanged();
+            if (lock != null) lock.onNotificationsChanged();
         });
     }
 
@@ -318,6 +334,7 @@ public class DotNotifications extends NotificationListenerService {
         }
         UI.post(() -> {
             if (listener != null) listener.onMediaChanged();
+            if (lock != null) lock.onMediaChanged();
         });
     }
 
