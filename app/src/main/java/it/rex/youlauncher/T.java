@@ -59,6 +59,7 @@ final class T {
             "Le più usate, da sole", "The most used, automatically",
             "Nessun evento", "No events",
             "Tocca qui", "Tap here",
+            "Solleva il dito e riappoggialo", "Lift your finger and touch again",
             "Attesa prima del PIN", "Wait before the PIN",
             "Media, un secondo", "Medium, one second",
             "Lunga, se si vede ancora Android", "Long, if Android still shows",

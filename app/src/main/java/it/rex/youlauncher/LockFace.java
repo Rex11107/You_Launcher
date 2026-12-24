@@ -297,12 +297,12 @@ final class LockFace extends View {
     private boolean live;
     /** Il PIN di Android non è ancora comparso: la copertina resta davanti e lo dice. */
     boolean waiting;
-    private long waitAt;
+    private long waitAt, againAt;
 
     void enter() {
         refresh();
         waiting = false;
-        waitAt = 0;
+        waitAt = againAt = 0;
         out = lift = open = scroll = 0;
         zoom = false;
         if (!live) {
@@ -475,6 +475,7 @@ final class LockFace extends View {
         cv.restoreToCount(save);
         buttons(cv, W, H, stage(2) * a);
         if (finger > 0) finger(cv, W / 2f, finger * H, stage(1) * gone * (1 - up));
+        if (finger > 0) again(cv, W, finger * H + 60 * dp, gone * (1 - up));
         if (adjust) panel(cv, W, H);
         if (waiting && up >= 1) waiting(cv, W, H, gone);
     }
@@ -738,6 +739,20 @@ final class LockFace extends View {
         p.setColor(Theme.alpha(fg, a * 0.85f));
         rf.set(W / 2f - 56 * dp, H - 13 * dp, W / 2f + 56 * dp, H - 9 * dp);
         cv.drawRoundRect(rf, 2 * dp, 2 * dp, p);
+    }
+
+    /** Il sensore non ha letto: si chiede di riappoggiare il dito, senza cambiare schermata. */
+    void again() {
+        againAt = android.os.SystemClock.uptimeMillis();
+        invalidate();
+    }
+
+    private void again(Canvas cv, float W, float y, float a) {
+        float t = (android.os.SystemClock.uptimeMillis() - againAt) / 1000f;
+        if (againAt == 0 || t > 2.6f) return;
+        float k = Math.max(0, Math.min(1, Math.min(t / 0.18f, (2.6f - t) / 0.3f)));
+        text(cv, T.t("Solleva il dito e riappoggialo"), W / 2f, y, 14 * dp, bold, Theme.alpha(fg, a * k), 0, W - 60 * dp);
+        postInvalidateOnAnimation();
     }
 
     /** Tre punti che respirano uno dopo l'altro; compaiono solo se l'attesa si nota. */

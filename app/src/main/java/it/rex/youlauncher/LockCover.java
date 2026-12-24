@@ -59,9 +59,7 @@ final class LockCover {
     /** Già tolta da quando lo schermo si è acceso: non torna fino al prossimo spegnimento, qualunque avviso arrivi in ritardo. */
     private boolean done;
     private int outside;
-    /** Finestre trasparenti già sullo schermo, e quando è arrivata l'ultima. */
-    private int ready;
-    private long readyAt;
+    private WindowManager.LayoutParams faceLp;
     /** Si sta già andando verso il PIN. */
     private boolean exiting;
     /** Notifica da aprire appena il telefono è sbloccato, in qualunque modo lo sia. */
@@ -167,6 +165,7 @@ final class LockCover {
             // arriva prima dell'avviso "schermo acceso": la copertina è pronta un attimo prima
             if (st == Display.STATE_ON) wake();
             else if (shown) sleep();
+            else ahead.run();
         }
     };
 
@@ -207,9 +206,17 @@ final class LockCover {
         preview = false;
         detach();
         if (allowed()) attach();
+        ahead.run();
+        ui.postDelayed(ahead, 300);
     }
 
     private void wake() {
+        rise();
+        if (!shown) veil(false);        // chiamata, sveglia, always-on o telefono sbloccato: non si copre nulla
+    }
+
+    private void rise() {
+        ui.removeCallbacks(ahead);
         if (stopped || shown || done || !allowed() || displayState() != Display.STATE_ON) return;
         android.os.PowerManager pm = (android.os.PowerManager) srv.getSystemService(Context.POWER_SERVICE);
         if (pm != null && !pm.isInteractive()) return;       // schermo acceso solo per l'always-on
@@ -276,7 +283,9 @@ final class LockCover {
             WindowManager.LayoutParams lp = params(false);
             lp.width = W;
             lp.height = H;
-            face.setVisibility(View.INVISIBLE);
+            // già disegnata ma trasparente: per mostrarla basta un attimo
+            lp.alpha = 0;
+            faceLp = lp;
             wm.addView(face, lp);
             attached = true;
             float dp = srv.getResources().getDisplayMetrics().density;
@@ -300,16 +309,6 @@ final class LockCover {
         if (w <= 0 || h <= 0) return;
         final boolean first = pads.isEmpty();
         View v = new View(srv) {
-            private boolean seen;
-
-            @Override
-            protected void onDraw(android.graphics.Canvas c) {
-                if (seen) return;
-                seen = true;
-                ready++;
-                readyAt = android.os.SystemClock.uptimeMillis();
-            }
-
             @Override
             public boolean dispatchTouchEvent(MotionEvent e) {
                 if (e.getActionMasked() == MotionEvent.ACTION_OUTSIDE) {
@@ -324,8 +323,8 @@ final class LockCover {
                 return true;
             }
         };
-        v.setVisibility(View.INVISIBLE);
         WindowManager.LayoutParams lp = params(true);
+        lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;       // finché la copertina non c'è
         lp.x = x;
         lp.y = y;
         lp.width = w;
@@ -334,16 +333,18 @@ final class LockCover {
         pads.add(v);
     }
 
-    /** Un dito sul sensore. Se dopo due tentativi il telefono è ancora bloccato, si mostra Android, che dice cosa non va. */
+    /** Un dito sul sensore. Se dopo tre tentativi il telefono è ancora bloccato, si mostra Android, che dice cosa non va. */
     private void touchedHole() {
-        final long mine = shownAt, at = android.os.SystemClock.uptimeMillis();
-        // le nostre finestre non erano ancora tutte pronte: il tocco può essere andato al blocco di Android, sotto la copertina
-        final boolean early = ready < pads.size() || at - readyAt < 800;
+        final long mine = shownAt;
+        // appena acceso lo schermo Android non legge ancora il sensore: quel tocco non conta come tentativo
+        final boolean early = android.os.SystemClock.uptimeMillis() - shownAt < 1500;
         ui.postDelayed(() -> {
             if (!shown || exiting || preview || face == null || shownAt != mine) return;
             if (android.os.SystemClock.uptimeMillis() - face.lastDown < 1300) return;    // era un tocco sulle nostre finestre
-            log("dito sul sensore senza sblocco: " + (outside + 1));
-            if (++outside >= 2 || early) hide(false);
+            if (!early) outside++;
+            log("dito sul sensore senza sblocco: " + outside);
+            if (outside >= 3) hide(false);
+            else face.again();
         }, 1200);
     }
 
@@ -358,7 +359,6 @@ final class LockCover {
             all.add(face);
         }
         pads.clear();
-        ready = 0;
         face = null;
         for (View v : all) {
             try {
@@ -366,6 +366,26 @@ final class LockCover {
             } catch (Exception ignored) {
             }
         }
+    }
+
+    /** Finestra già pronta: si vede o no. */
+    private void veil(boolean on) {
+        if (face == null || !attached || faceLp.alpha == (on ? 1 : 0)) return;
+        faceLp.alpha = on ? 1 : 0;
+        try {
+            wm.updateViewLayout(face, faceLp);
+        } catch (Exception ignored) {
+        }
+    }
+
+    /**
+     * A schermo del tutto spento e telefono bloccato la copertina si mette già davanti: all'accensione è la prima cosa
+     * che si vede. Con l'always-on (schermo acceso a metà) resta trasparente, per non coprirlo.
+     */
+    private final Runnable ahead = this::prepare;
+
+    private void prepare() {
+        if (!shown) veil(attached && !done && displayState() == Display.STATE_OFF && km.isKeyguardLocked() && !busy());
     }
 
     private void show() {
@@ -379,8 +399,15 @@ final class LockCover {
         ui.postDelayed(() -> {
             if (shownAt == mine) prefs.edit().remove("lockRun").apply();
         }, 1500);
-        face.setVisibility(View.VISIBLE);
-        for (View v : pads) v.setVisibility(View.VISIBLE);
+        veil(true);
+        for (View v : pads) {
+            WindowManager.LayoutParams lp = (WindowManager.LayoutParams) v.getLayoutParams();
+            lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+            try {
+                wm.updateViewLayout(v, lp);
+            } catch (Exception ignored) {
+            }
+        }
         face.enter();
         if (!preview) ui.postDelayed(watch, 250);
     }

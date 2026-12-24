@@ -2,6 +2,12 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.48
+**Schermata di blocco: niente più salti alla schermata di Android con l'impronta**
+- Toccando il sensore appena acceso lo schermo, la copertina non si toglie più: Android in quel momento non legge ancora il dito, e ora compare "Solleva il dito e riappoggialo".
+- La copertina è pronta prima che lo schermo si accenda, invece di comparire dopo quella di Android.
+- La schermata di Android torna da sola dopo tre tentativi a vuoto sul sensore, non più due.
+
 ## 1.0.47
 **Schermata di blocco: il PIN senza passare dalla schermata di Android**
 - Con il volto registrato Android aspetta prima di mostrare il PIN, e intanto si vedeva la sua schermata. Ora la copertina resta davanti fino ad allora, con tre punti e "Apro il PIN…". Se il volto sblocca prima, si apre subito.
