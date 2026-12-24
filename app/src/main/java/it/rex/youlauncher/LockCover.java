@@ -43,7 +43,7 @@ import java.util.List;
  */
 final class LockCover {
     /** Mezzo lato della zona lasciata libera per il sensore (dp). */
-    static final int HOLE = 46;
+    static final int HOLE = 58;
     private static LockCover now;
 
     private final AccessibilityService srv;
@@ -403,8 +403,21 @@ final class LockCover {
 
     // ---------- azioni ----------
 
-    /** Qualunque cosa succeda, entro questo tempo la copertina se ne va e resta la schermata di Android. */
-    private static final int LIMIT = 1800;
+    /** Qualunque cosa succeda, entro questo tempo più l'attesa la copertina se ne va e resta la schermata di Android. */
+    private static final int LIMIT = 2200;
+    /** Attese dopo il gesto: automatica, breve, media, lunga. */
+    private static final int[] WAIT = {0, 260, 1000, 1700};
+
+    /**
+     * Con il volto registrato Android aspetta prima di mostrare il PIN, per lasciare tempo al riconoscimento, e intanto
+     * tiene la sua schermata: la copertina resta davanti fino ad allora. Se il volto sblocca prima, si apre subito.
+     */
+    private int hold() {
+        int w = Math.max(0, Math.min(WAIT.length - 1, prefs.getInt("lockWait", 0)));
+        if (w == 0) w = Build.VERSION.SDK_INT >= 29 && srv.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_FACE) ? 2 : 1;
+        return WAIT[w];
+    }
+
     private final Runnable fallback = () -> hide(false);
 
     /** Verso il PIN: si ripete lo scorrimento sulla schermata di Android, nascosta dalla copertina, e poi ci si toglie. */
@@ -417,7 +430,9 @@ final class LockCover {
         log("verso il PIN");
         exiting = true;
         next = then;
-        ui.postDelayed(fallback, LIMIT);
+        final int hold = hold();
+        ui.postDelayed(fallback, LIMIT + hold);
+        face.waiting = hold > WAIT[1];
         // prima si tolgono di mezzo le finestre che raccolgono i tocchi: il gesto deve arrivare ad Android
         for (View v : pads) v.setVisibility(View.GONE);
         ui.postDelayed(this::swipe, 70);
@@ -429,15 +444,18 @@ final class LockCover {
         try {
             float W = face.getWidth(), H = face.getHeight();
             Path p = new Path();
-            // parte sotto il sensore, al centro, dove non ci sono pulsanti
-            p.moveTo(W / 2f, H * 0.88f);
-            p.lineTo(W / 2f, H * 0.2f);
-            sent = srv.dispatchGesture(new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(p, 0, 170)).build(),
+            // di lato: passando sul sensore, Android lo prenderebbe per un dito e annullerebbe lo scorrimento
+            float x = W * 0.27f;
+            p.moveTo(x, H * 0.88f);
+            p.lineTo(x, H * 0.2f);
+            sent = srv.dispatchGesture(new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(p, 0, 300)).build(),
                     new AccessibilityService.GestureResultCallback() {
                         @Override
                         public void onCompleted(GestureDescription g) {
                             log("gesto fatto");
-                            ui.postDelayed(fallback, 260);          // il PIN ha il tempo di comparire
+                            if (!exiting) return;
+                            ui.removeCallbacks(fallback);
+                            ui.postDelayed(fallback, hold());       // il PIN ha il tempo di comparire
                         }
 
                         @Override

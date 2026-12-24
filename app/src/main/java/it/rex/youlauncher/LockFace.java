@@ -54,7 +54,7 @@ final class LockFace extends View {
     static final int BLUR = 0, THEME = 1, PHOTO = 2, WALL = 3;
     private Bitmap wall;
     /** Spazio lasciato intorno al segno dell'impronta (dp dal centro). */
-    private static final int ROOM = LockCover.HOLE + 12;
+    private static final int ROOM = LockCover.HOLE + 2;
 
     private static final class Card {
         StatusBarNotification n;
@@ -295,9 +295,14 @@ final class LockFace extends View {
     }
 
     private boolean live;
+    /** Il PIN di Android non è ancora comparso: la copertina resta davanti e lo dice. */
+    boolean waiting;
+    private long waitAt;
 
     void enter() {
         refresh();
+        waiting = false;
+        waitAt = 0;
         out = lift = open = scroll = 0;
         zoom = false;
         if (!live) {
@@ -462,7 +467,7 @@ final class LockFace extends View {
         int save = cv.save();
         if (zoom) cv.scale(1 + out * 0.14f, 1 + out * 0.14f, W / 2f, H * 0.4f);
         float up = Math.min(1, lift);
-        clock(cv, W, H, stage(0) * gone * (1 - up * 0.9f), up);
+        clock(cv, W, H, stage(0) * gone * (1 - up * (waiting ? 1 : 0.9f)), up);
         cv.translate(0, -up * H * 0.16f);
         float a = gone * (1 - up);
         for (int i = cards.size() - 1; i >= 0 && !adjust; i--) drawCard(cv, i, W, a);
@@ -471,6 +476,7 @@ final class LockFace extends View {
         buttons(cv, W, H, stage(2) * a);
         if (finger > 0) finger(cv, W / 2f, finger * H, stage(1) * gone * (1 - up));
         if (adjust) panel(cv, W, H);
+        if (waiting && up >= 1) waiting(cv, W, H, gone);
     }
 
     private void background(Canvas cv, float W, float H, float a) {
@@ -732,6 +738,21 @@ final class LockFace extends View {
         p.setColor(Theme.alpha(fg, a * 0.85f));
         rf.set(W / 2f - 56 * dp, H - 13 * dp, W / 2f + 56 * dp, H - 9 * dp);
         cv.drawRoundRect(rf, 2 * dp, 2 * dp, p);
+    }
+
+    /** Tre punti che respirano uno dopo l'altro; compaiono solo se l'attesa si nota. */
+    private void waiting(Canvas cv, float W, float H, float a) {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (waitAt == 0) waitAt = now;
+        float t = (now - waitAt) / 1000f, in = Math.max(0, Math.min(1, (t - 0.1f) / 0.2f));
+        p.setStyle(Paint.Style.FILL);
+        for (int i = 0; i < 3; i++) {
+            float k = Motion.systemOn() ? 0.5f + 0.5f * (float) Math.sin(t * 7 - i * 0.9f) : 0.5f;
+            p.setColor(Theme.alpha(i == 1 ? acc : fg, a * in * (0.55f + 0.45f * k)));
+            cv.drawCircle(W / 2f + (i - 1) * 22 * dp, H * 0.44f, (4.5f + 2.5f * k) * dp, p);
+        }
+        text(cv, T.t("Apro il PIN…"), W / 2f, H * 0.44f + 40 * dp, 15 * dp, bold, Theme.alpha(fg, a * in), 0, W - 60 * dp);
+        postInvalidateOnAnimation();
     }
 
     /** Segno dell'impronta: archi concentrici dentro un cerchio tenue. */

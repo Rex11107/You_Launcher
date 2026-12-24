@@ -9623,6 +9623,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                     refillSettings();
                     if (w == 0) ui.postDelayed(() -> previewLock(true), Motion.EXIT + 80);
                 }));
+        intRow(st, SectionIcons.LOCK, T.t("Attesa prima del PIN"), "lockWait", 0,
+                new String[]{T.t("Automatica"), T.t("Breve"), T.t("Media, un secondo"), T.t("Lunga, se si vede ancora Android")}, new int[]{0, 1, 2, 3});
         st.row(SectionIcons.PLAY, T.t("Anteprima"), T.t("Scorri in su per chiuderla"), () -> previewLock(false));
     }
 

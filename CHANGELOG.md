@@ -2,6 +2,14 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.47
+**Schermata di blocco: il PIN senza passare dalla schermata di Android**
+- Con il volto registrato Android aspetta prima di mostrare il PIN, e intanto si vedeva la sua schermata. Ora la copertina resta davanti fino ad allora, con tre punti e "Apro il PIN…". Se il volto sblocca prima, si apre subito.
+- Nuova voce "Attesa prima del PIN": automatica, breve, media o lunga.
+- Il gesto che apre il PIN non passa più sopra il sensore: Android a volte lo scambiava per un dito e lo annullava.
+- Zona libera intorno al sensore più larga: conta anche un dito appoggiato sul bordo.
+- Provata anche con un sensore sotto lo schermo simulato nell'emulatore.
+
 ## 1.0.46
 **Schermata di blocco: impronta e PIN di nuovo raggiungibili**
 - Corretto un difetto grave della 1.0.45: con la copertina attiva l'impronta non rispondeva e il PIN poteva non comparire. Android rifiuta i tocchi sul sensore sotto lo schermo quando un'app copre il blocco in quel modo.
