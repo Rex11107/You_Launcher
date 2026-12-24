@@ -23,7 +23,6 @@ import android.graphics.drawable.Drawable;
 import android.hardware.camera2.CameraManager;
 import android.os.BatteryManager;
 import android.os.Build;
-import android.os.SystemClock;
 import android.service.notification.StatusBarNotification;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
@@ -40,6 +39,7 @@ import java.util.Map;
 
 /**
  * Disegno e gesti della copertina di blocco: ora grande, data, meteo, notifiche a schede, musica, torcia e fotocamera.
+ * Il segno dell'impronta è solo un'indicazione: a leggere il dito pensa Android.
  * Le schede stanno raccolte in una pila; scorrendo in su si aprono e l'ora si fa piccola. Dal fondo si sblocca.
  */
 final class LockFace extends View {
@@ -50,8 +50,10 @@ final class LockFace extends View {
         void done();
     }
 
-    /** Sfondo: 0 vetro (la schermata di Android sfocata), 1 colori del tema, 2 foto. */
-    static final int GLASS = 0, THEME = 1, PHOTO = 2;
+    /** Sfondo: 0 quello del telefono sfocato, 1 colori del tema, 2 foto, 3 quello del telefono com'è (anche animato). */
+    static final int BLUR = 0, THEME = 1, PHOTO = 2, WALL = 3;
+    /** Spazio lasciato intorno al segno dell'impronta (dp dal centro). */
+    private static final int ROOM = 58;
 
     private static final class Card {
         StatusBarNotification n;
@@ -63,12 +65,11 @@ final class LockFace extends View {
         float gone;     // 0 presente, 1 tolta
     }
 
-    final boolean glass;
+    final boolean blur;
     /** Centro della zona dell'impronta, in parti dell'altezza; 0 = nessuna. */
     float finger;
     /** Dalle impostazioni: il dito sposta la zona dell'impronta. */
     boolean adjust;
-    long lastDown;
 
     private final Host host;
     private final SharedPreferences prefs;
@@ -90,7 +91,6 @@ final class LockFace extends View {
 
     // movimento: 0 → 1
     private float in, out, open, lift, scroll;
-    private boolean leavingUp;
     private ValueAnimator inA, openA, liftA;
 
     LockFace(Context c, SharedPreferences prefs, Host host) {
@@ -102,32 +102,24 @@ final class LockFace extends View {
         slop = ViewConfiguration.get(c).getScaledTouchSlop();
         h24 = prefs.getBoolean("h24", true);
         clockStyle = prefs.getInt("lockClock", 0);
-        int b = prefs.getInt("lockBg", GLASS);
-        if (b == PHOTO && prefs.getString("lockPhoto", "").isEmpty()) b = GLASS;
-        // il vetro ha bisogno della sfocatura di sistema (spenta, per esempio, con il risparmio energetico)
-        if (b == GLASS && !blurOk(c)) b = THEME;
+        int b = prefs.getInt("lockBg", WALL);
+        if (b == PHOTO && prefs.getString("lockPhoto", "").isEmpty()) b = WALL;
         bg = b;
-        glass = b == GLASS;
+        blur = b == BLUR && Build.VERSION.SDK_INT >= 31;
         sensor = fingerprint(c);
-        finger = sensor && prefs.getBoolean("lockFpOn", true) ? prefs.getFloat("lockFp", spot(c)) : 0;
+        finger = sensor && prefs.getBoolean("lockFpOn", true) ? prefs.getFloat("lockY", spot(c)) : 0;
         boolean dark = b != THEME || !th.light;
         Palette q = th.palette;
         fg = dark ? q.tone(Palette.A1, 95) : q.tone(Palette.A1, 15);
         sub = Theme.alpha(fg, 0.78f);
         acc = q.tone(Palette.A1, dark ? 80 : 40);
-        card = Theme.alpha(Theme.blend(q.tone(Palette.N2, dark ? 13 : 98), q.tone(Palette.A1, dark ? 15 : 95), 0.5f), b == THEME ? 0.8f : 0.72f);
+        card = Theme.alpha(Theme.blend(q.tone(Palette.N2, dark ? 13 : 98), q.tone(Palette.A1, dark ? 15 : 95), 0.5f), b == THEME ? 0.8f : b == BLUR ? 0.6f : 0.74f);
         onCard = q.tone(Palette.N1, dark ? 93 : 12);
         subCard = q.tone(Palette.N2, dark ? 78 : 35);
         Typeface base = Fonts.custom != null ? Fonts.custom : Fonts.light;
         clockFace = Build.VERSION.SDK_INT >= 28 ? Typeface.create(base, 500, false) : base;
         bold = th.labelFace;
         refresh();
-    }
-
-    private static boolean blurOk(Context c) {
-        if (Build.VERSION.SDK_INT < 31) return false;
-        android.view.WindowManager w = (android.view.WindowManager) c.getSystemService(Context.WINDOW_SERVICE);
-        return w != null && w.isCrossWindowBlurEnabled();
     }
 
     @SuppressWarnings("deprecation")
@@ -151,7 +143,8 @@ final class LockFace extends View {
             if (v != null && v.length >= 3 && v[1] > h * 0.4f && v[1] < h) return v[1] / h;
         } catch (Exception ignored) {
         }
-        return 0.8f;
+        // Pixel 9a e 10a non lo dichiarano alle app: l'icona sta tra il 69 e il 78% dell'altezza
+        return "tegu".equals(Build.DEVICE) || "stallion".equals(Build.DEVICE) ? 0.735f : 0.76f;
     }
 
     // ---------- dati ----------
@@ -300,7 +293,6 @@ final class LockFace extends View {
     void enter() {
         refresh();
         out = lift = open = scroll = 0;
-        leavingUp = false;
         if (!live) {
             live = true;
             DotNotifications.lock = new DotNotifications.Listener() {
@@ -329,28 +321,42 @@ final class LockFace extends View {
         inA.start();
     }
 
-    /** opens = sbloccato: tutto si avvicina e svanisce; altrimenti una dissolvenza breve. */
-    void leave(boolean opens, Runnable end) {
+    /** Sbloccato: tutto si avvicina e svanisce. */
+    void leave(Runnable end) {
         cancel(inA);
         cancel(liftA);
-        leavingUp = opens;
         rest();
         if (!Motion.systemOn()) {
-            out = 1;
             end.run();
             return;
         }
         ValueAnimator a = ValueAnimator.ofFloat(0, 1);
-        a.setDuration(opens ? 260 : 140);
+        a.setDuration(200);
         a.setInterpolator(Motion.STANDARD);
         a.addUpdateListener(x -> {
+            // lo sfondo resta fino alla fine: sparire tocca alla schermata intera
             out = (float) x.getAnimatedValue();
             invalidate();
         });
         inA = a;
         a.start();
         // non ci si affida alla fine dell'animazione: la copertina deve andarsene comunque
-        postDelayed(end, opens ? 280 : 160);
+        postDelayed(end, 170);
+    }
+
+    /** Schermo spento: alla riaccensione tutto rientra da capo. */
+    void hideAll() {
+        cancel(inA);
+        cancel(liftA);
+        cancel(openA);
+        in = open = lift = scroll = out = 0;
+        rest();
+        invalidate();
+    }
+
+    /** Sblocco annullato: il contenuto torna giù. */
+    void settle() {
+        animateLift(0);
     }
 
     void rest() {
@@ -407,7 +413,7 @@ final class LockFace extends View {
     /** Bordo inferiore della zona delle schede: sopra il sensore, o sopra i pulsanti. */
     private float floor() {
         float H = getHeight();
-        return finger > 0 ? Math.min(H - 116 * dp, finger * H - (LockCover.HOLE + 12) * dp) : H - 128 * dp;
+        return finger > 0 ? Math.min(H - 116 * dp, finger * H - (ROOM) * dp) : H - 128 * dp;
     }
 
     private float mediaTop() {
@@ -458,9 +464,9 @@ final class LockFace extends View {
     protected void onDraw(Canvas cv) {
         float W = getWidth(), H = getHeight(), gone = 1 - out;
         if (W == 0 || gone <= 0) return;
-        background(cv, W, H, Math.min(1, in * 3.2f) * gone);
+        background(cv, W, H, gone);
         int save = cv.save();
-        if (leavingUp) cv.scale(1 + out * 0.14f, 1 + out * 0.14f, W / 2f, H * 0.4f);
+        if (out > 0) cv.scale(1 + out * 0.14f, 1 + out * 0.14f, W / 2f, H * 0.4f);
         float up = Math.min(1, lift);
         clock(cv, W, H, stage(0) * gone * (1 - up * 0.9f), up);
         cv.translate(0, -up * H * 0.16f);
@@ -475,10 +481,15 @@ final class LockFace extends View {
 
     private void background(Canvas cv, float W, float H, float a) {
         p.setStyle(Paint.Style.FILL);
-        if (bg == GLASS) {
-            // dietro c'è la schermata di Android sfocata: un velo la calma e fa leggere il testo
-            p.setColor(Theme.alpha(th.palette.tone(Palette.N1, 6), 0.62f * a));
+        if (bg == BLUR || bg == WALL) {
+            // sotto c'è lo sfondo del telefono: un velo, più scuro in alto e in basso, fa leggere il testo
+            float k = bg == BLUR ? 0.34f : 0;
+            int d = th.palette.tone(Palette.N1, 4);
+            p.setColor(0xFF000000);
+            p.setShader(new LinearGradient(0, 0, 0, H, new int[]{Theme.alpha(d, (0.42f + k * 0.5f) * a), Theme.alpha(d, (0.1f + k) * a), Theme.alpha(d, (0.5f + k * 0.5f) * a)},
+                    new float[]{0, 0.52f, 1}, Shader.TileMode.CLAMP));
             cv.drawRect(0, 0, W, H, p);
+            p.setShader(null);
             return;
         }
         if (bg == PHOTO) {
@@ -724,7 +735,7 @@ final class LockFace extends View {
         cv.drawRoundRect(rf, 2 * dp, 2 * dp, p);
     }
 
-    /** Segno dell'impronta: archi concentrici dentro un cerchio tenue. Il sensore vero è sotto, e resta libero. */
+    /** Segno dell'impronta: archi concentrici dentro un cerchio tenue. */
     private void finger(Canvas cv, float x, float y, float a) {
         if (a <= 0.01f) return;
         float r = 32 * dp;
@@ -748,22 +759,57 @@ final class LockFace extends View {
         p.setStyle(Paint.Style.FILL);
     }
 
+    /** Regolazione del segno: si trascina ovunque, senza coprirlo col dito, oppure un passo alla volta. */
     private void panel(Canvas cv, float W, float H) {
-        float t = H * 0.4f, h = 132 * dp;
-        plate(cv, 24 * dp, t, W - 24 * dp, t + h, 28 * dp, 1);
-        text(cv, T.t("Zona dell'impronta"), W / 2f, t + 32 * dp, 18 * dp, bold, onCard, 0, W - 80 * dp);
-        text(cv, T.t("Trascina il segno sopra il sensore"), W / 2f, t + 56 * dp, 13.5f * dp, th.bodyFace, subCard, 0, W - 80 * dp);
-        rf.set(W / 2f - 62 * dp, t + 74 * dp, W / 2f + 62 * dp, t + 116 * dp);
-        p.setColor(acc);
-        cv.drawRoundRect(rf, 21 * dp, 21 * dp, p);
-        text(cv, T.t("Fatto"), W / 2f, t + 100 * dp, 15 * dp, bold, th.palette.tone(Palette.A1, th.light && bg == THEME ? 100 : 20), 0, 0);
+        float t = panelTop(), l = 24 * dp;
+        plate(cv, l, t, W - l, t + 176 * dp, 28 * dp, 1);
+        text(cv, T.t("Segno dell'impronta"), W / 2f, t + 32 * dp, 18 * dp, bold, onCard, 0, W - 80 * dp);
+        text(cv, T.t("Trascina in un punto qualsiasi, o usa i pulsanti"), W / 2f, t + 56 * dp, 13.5f * dp, th.bodyFace, subCard, 0, W - 80 * dp);
+        int on = th.palette.tone(Palette.A1, th.light && bg == THEME ? 100 : 20);
+        for (int i = 0; i < 4; i++) {
+            float x = panelX(i), y = t + (i < 2 ? 92 : 144) * dp, w = 64 * dp;
+            rf.set(x - w, y - 20 * dp, x + w, y + 20 * dp);
+            p.setColor(i == 3 ? acc : Theme.alpha(acc, 0.2f));
+            cv.drawRoundRect(rf, 20 * dp, 20 * dp, p);
+            text(cv, i == 0 ? T.t("Più su") : i == 1 ? T.t("Più giù") : i == 2 ? T.t("Automatica") : T.t("Fatto"), x, y + 5 * dp, 14.5f * dp, bold, i == 3 ? on : onCard, 0, w * 2 - 16 * dp);
+        }
+    }
+
+    private float panelTop() {
+        return getHeight() * 0.34f;
+    }
+
+    private float panelX(int i) {
+        return getWidth() / 2f + (i % 2 == 0 ? -70 : 70) * dp;
+    }
+
+    private void panelTap(float x, float y) {
+        for (int i = 0; i < 4; i++) {
+            if (Math.abs(x - panelX(i)) > 66 * dp || Math.abs(y - panelTop() - (i < 2 ? 92 : 144) * dp) > 23 * dp) continue;
+            if (i == 3) {
+                host.done();
+                return;
+            }
+            if (i == 2) {
+                finger = spot(getContext());
+                prefs.edit().remove("lockY").apply();
+            } else moveFinger(finger + (i == 0 ? -2f : 2f) * dp / getHeight());
+            performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+            invalidate();
+            return;
+        }
+    }
+
+    private void moveFinger(float y) {
+        finger = Math.max(0.5f, Math.min(0.92f, y));
+        prefs.edit().putFloat("lockY", finger).apply();
     }
 
     // ---------- gesti ----------
 
     private static final int IDLE = 0, UNLOCK = 1, LIST = 2, SIDE = 3, SHADE = 4, RING = 5;
     private int mode, pressed = -1;
-    private float x0, y0, s0, o0;
+    private float x0, y0, s0, o0, f0;
     private Card held;
     private VelocityTracker vt;
 
@@ -782,32 +828,34 @@ final class LockFace extends View {
         return -1;
     }
 
-    /** Riceve i tocchi dalle finestre trasparenti, in coordinate dello schermo. */
+    /** Tutti i tocchi della schermata. */
     void touch(MotionEvent e) {
         float x = e.getX(), y = e.getY(), H = getHeight(), W = getWidth();
         if (vt == null) vt = VelocityTracker.obtain();
         vt.addMovement(e);
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                lastDown = SystemClock.uptimeMillis();
                 x0 = x;
                 y0 = y;
                 s0 = scroll;
                 o0 = open;
                 cancel(liftA);
-                mode = adjust && Math.abs(y - finger * H) < 70 * dp ? RING : IDLE;
+                mode = IDLE;
+                f0 = finger;
                 held = at(x, y);
                 pressed = button(x, y);
                 invalidate();
                 break;
             case MotionEvent.ACTION_MOVE: {
                 float dx = x - x0, dy = y - y0;
-                if (mode == RING) {
-                    finger = Math.max(0.5f, Math.min(0.92f, y / H));
+                if (adjust) {
+                    if (mode != RING && Math.abs(dy) < slop) return;
+                    mode = RING;
+                    // il segno segue il dito a metà velocità: più preciso
+                    moveFinger(f0 + dy * 0.5f / H);
                     invalidate();
                     return;
                 }
-                if (adjust) return;
                 if (mode == IDLE) {
                     if (Math.hypot(dx, dy) < slop) return;
                     pressed = -1;
@@ -845,11 +893,11 @@ final class LockFace extends View {
                 mode = IDLE;
                 pressed = -1;
                 invalidate();
-                if (was == RING) prefs.edit().putFloat("lockFp", finger).putBoolean("lockFpOn", true).apply();
-                else if (adjust) {
-                    if (up && Math.abs(x - W / 2f) < 80 * dp && Math.abs(y - H * 0.4f - 95 * dp) < 34 * dp) host.done();
+                if (adjust) {
+                    if (up && was != RING) panelTap(x, y);
                 } else if (was == UNLOCK) {
-                    if (up && (lift > 0.3f || vy < -900 * dp)) go(null);
+                    // il sistema può prendersi il gesto partito dal bordo: se si stava già salendo, vale come sblocco
+                    if (lift > (up ? 0.22f : 0.05f) || up && vy < -700 * dp) go(null);
                     else animateLift(0);
                 } else if (was == SHADE) {
                     if (up && y - y0 > 60 * dp) host.shade();

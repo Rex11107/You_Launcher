@@ -9596,10 +9596,13 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         if (!DotNotifications.active()) st.warn(Draw.BELL, T.t("Accesso alle notifiche spento"),
                 T.t("Serve per mostrare notifiche e musica sulla copertina"), () -> safeStart(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")));
         intRow(st, Draw.SUN, T.t("Orologio"), "lockClock", 0, new String[]{T.t("Su una riga"), T.t("Su due righe, più grande")}, new int[]{0, 1});
-        int bg = prefs.getInt("lockBg", LockFace.GLASS);
-        String[] bn = {T.t("Vetro: la schermata di Android sfocata"), T.t("Colori del tema"), T.t("Una foto")};
-        st.row(SectionIcons.WALL, T.t("Sfondo"), bn[Math.max(0, Math.min(2, bg))], () -> Sheet.list(this, th, T.t("Sfondo"), bn, bg, w -> {
-            if (w == LockFace.PHOTO) {
+        final int[] bv = {LockFace.WALL, LockFace.BLUR, LockFace.THEME, LockFace.PHOTO};
+        String[] bn = {T.t("Quello del telefono, anche animato"), T.t("Quello del telefono, sfocato"), T.t("Colori del tema"), T.t("Una foto")};
+        int bi = 0;
+        for (int i = 0; i < bv.length; i++) if (bv[i] == prefs.getInt("lockBg", LockFace.WALL)) bi = i;
+        final int bg = bi;
+        st.row(SectionIcons.WALL, T.t("Sfondo"), bn[bg], () -> Sheet.list(this, th, T.t("Sfondo"), bn, bg, w -> {
+            if (bv[w] == LockFace.PHOTO) {
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
                 try {
                     startActivityForResult(i, REQ_LOCK_PHOTO);
@@ -9608,14 +9611,14 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 }
                 return;
             }
-            prefs.edit().putInt("lockBg", w).apply();
+            prefs.edit().putInt("lockBg", bv[w]).apply();
             refillSettings();
         }));
         st.toggle(Draw.BELL, T.t("Mostra il testo delle notifiche"), T.t("Spento: a telefono bloccato si vedono solo l'app e il numero"),
                 prefs.getBoolean("lockText", false), v -> prefs.edit().putBoolean("lockText", v).apply());
         final boolean fp = prefs.getBoolean("lockFpOn", true);
-        st.row(SectionIcons.PIN, T.t("Zona dell'impronta"), fp ? T.t("Lasciata libera per il sensore sotto lo schermo") : T.t("Nessuna: il sensore è altrove"),
-                () -> Sheet.list(this, th, T.t("Zona dell'impronta"), new String[]{T.t("Regola la posizione"), T.t("Nessuna: il sensore è altrove")}, fp ? 0 : 1, w -> {
+        st.row(SectionIcons.PIN, T.t("Segno dell'impronta"), fp ? T.t("Sopra il sensore sotto lo schermo") : T.t("Nascosto"),
+                () -> Sheet.list(this, th, T.t("Segno dell'impronta"), new String[]{T.t("Regola la posizione"), T.t("Nascosto")}, fp ? 0 : 1, w -> {
                     prefs.edit().putBoolean("lockFpOn", w == 0).apply();
                     refillSettings();
                     if (w == 0) ui.postDelayed(() -> previewLock(true), Motion.EXIT + 80);
@@ -9624,8 +9627,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     }
 
     private void previewLock(boolean adjust) {
-        if (!DotAccessibility.active()) needLockService();
-        else if (!DotAccessibility.previewLock(adjust)) toast(T.t("La copertina non si è aperta"));
+        safeStart(new Intent(this, LockActivity.class).putExtra("preview", true).putExtra("adjust", adjust));
     }
 
     private void needLockService() {

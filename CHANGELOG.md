@@ -2,6 +2,14 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.45
+**Schermata di blocco: copertina rifatta**
+- Non è più una finestra sovrapposta ma una schermata vera, che Android mostra sopra il blocco. Quella originale resta chiusa: non si vede più in trasparenza e non riceve tocchi.
+- È già pronta quando lo schermo si accende. Scorrendo in su si passa direttamente al PIN, senza schermate intermedie; annullando si torna alla copertina.
+- Il segno dell'impronta è solo un'indicazione e resta fermo: il dito lo legge Android. Posizione di partenza corretta per Pixel 9a e 10a, regolabile trascinando in un punto qualsiasi o con i pulsanti.
+- Sfondo: quello del telefono (anche animato), sfocato, colori del tema o una foto.
+- Lo schermo si spegne dopo 15 secondi senza tocchi.
+
 ## 1.0.44
 **Schermata di blocco: copertina di prova**
 - Impostazioni → Aspetto e icone → "Schermata di blocco (prova)", spenta di base. Ora grande su una o due righe, data, meteo, sveglia, batteria, notifiche a schede, musica, torcia e fotocamera.

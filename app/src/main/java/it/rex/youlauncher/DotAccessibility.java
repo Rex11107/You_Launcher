@@ -17,7 +17,7 @@ import java.util.concurrent.Executors;
  * Servizio di accessibilità: serve per le azioni dei gesti che un launcher non può fare da solo
  * (bloccare lo schermo, screenshot, app recenti, menu di spegnimento) e, solo se l'utente attiva il
  * "blocco rigido", per riportare alla home quando si apre un'app in pausa (focus o limite raggiunto).
- * Se l'utente la attiva, disegna anche la copertina della schermata di blocco (LockCover).
+ * Se l'utente la attiva, apre anche la copertina della schermata di blocco (LockCover).
  * Legge solo il nome del pacchetto dell'app in primo piano, mai il contenuto dello schermo.
  */
 public class DotAccessibility extends AccessibilityService {
@@ -54,18 +54,6 @@ public class DotAccessibility extends AccessibilityService {
         DotAccessibility s = instance;
         if (s == null) return;
         LockCover.sync(s);
-        try {
-            // con la copertina accesa i cambi di finestra servono subito (chiamate, sveglie, menu di spegnimento)
-            android.accessibilityservice.AccessibilityServiceInfo i = s.getServiceInfo();
-            i.notificationTimeout = LockCover.enabled(s.getSharedPreferences("dot", Context.MODE_PRIVATE)) ? 0 : 1000;
-            s.setServiceInfo(i);
-        } catch (Exception ignored) {
-        }
-    }
-
-    static boolean previewLock(boolean adjust) {
-        DotAccessibility s = instance;
-        return s != null && LockCover.preview(s, adjust);
     }
 
     @Override
@@ -89,7 +77,6 @@ public class DotAccessibility extends AccessibilityService {
         CharSequence cs = event.getPackageName();
         if (cs == null) return;
         String pkg = cs.toString();
-        LockCover.onWindow(pkg, event.getClassName());
         if (pkg.equals(lastPkg)) return; // stessa app: già controllata
         lastPkg = pkg;
         if (pkg.equals(getPackageName())) return;
