@@ -26,6 +26,21 @@ class FolderTile extends View {
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final RectF rf = new RectF();
     float lastX, lastY;
+    /** Sta nel cassetto: il fondo tonale si stacca dalle schede invece di seguire i widget della home. */
+    boolean drawer;
+    private String lookData;
+    private org.json.JSONObject lookBase;
+    private FolderLook look;
+
+    /** Aspetto scelto, riletto solo quando cambia. */
+    FolderLook look() {
+        if (look == null || lookData != item.data || lookBase != FolderLook.base) {
+            lookData = item.data;
+            lookBase = FolderLook.base;
+            look = FolderLook.of(item.data);
+        }
+        return look;
+    }
 
     @Override
     public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info) {
@@ -170,7 +185,17 @@ class FolderTile extends View {
     }
 
     private int bg() {
+        if (own()) return look().color(th);
         return item.tone == 1 ? th.tileAlt : item.tone == 2 ? th.accent : th.tile;
+    }
+
+    /** Il fondo viene dall'aspetto del contenitore e non dal tono generale dei widget. */
+    private boolean own() {
+        return drawer || look().tint != FolderLook.TONAL;
+    }
+
+    private int ink() {
+        return own() ? look().ink(th) : item.tone == 1 ? th.onTileAlt : item.tone == 2 ? th.onAccent : th.onTile;
     }
 
     private final android.graphics.Path clip = new android.graphics.Path();
@@ -194,6 +219,56 @@ class FolderTile extends View {
         cv.restore();
     }
 
+    private void icon(Canvas cv, String key, float cx, float cy, float size) {
+        Bitmap b = src.iconFor(key, Math.round(size));
+        if (b == null) return;
+        rf.set(cx - size / 2f, cy - size / 2f, cx + size / 2f, cy + size / 2f);
+        cv.drawBitmap(b, null, rf, p);
+    }
+
+    /** Anteprima delle app nella cartella 1×1, dentro un quadrato di lato s. Con poche app le icone crescono. */
+    private void preview(Canvas cv, List<String> a, float cx, float cy, float s, FolderLook lk) {
+        int n = a.size();
+        if (n == 0) return;
+        if (n == 1) {
+            icon(cv, a.get(0), cx, cy, s * 0.82f);
+        } else if (lk.view == FolderLook.FAN) {
+            // fino a tre icone sovrapposte: la prima davanti, con un bordo del colore del fondo che le stacca
+            int k = Math.min(3, n);
+            float d = s * (k == 2 ? 0.7f : 0.62f), step = (s * 1.08f - d) / (k - 1), x0 = cx - step * (k - 1) / 2f;
+            int bg = bg();
+            for (int i = k - 1; i >= 0; i--) {
+                float x = x0 + step * i;
+                if (bg != 0) {
+                    p.setColor(0xFF000000 | bg);
+                    cv.drawCircle(x, cy, d * 0.5f + s * 0.035f, p);
+                    p.setColor(0xFFFFFFFF);
+                }
+                icon(cv, a.get(i), x, cy, d);
+            }
+        } else if (lk.view == FolderLook.FIRST) {
+            // la prima app grande, le altre piccole intorno all'angolo
+            float big = s * 0.66f, sm = s * 0.33f, l = cx - s / 2f, t = cy - s / 2f;
+            icon(cv, a.get(0), l + big / 2f, t + big / 2f, big);
+            float[][] at = {{0.85f, 0.85f}, {0.87f, 0.46f}, {0.46f, 0.87f}};
+            for (int i = 1; i < Math.min(4, n); i++) icon(cv, a.get(i), l + s * at[i - 1][0], t + s * at[i - 1][1], sm);
+        } else if (n == 2) {
+            float d = s * 0.56f, o = s * 0.235f;
+            icon(cv, a.get(0), cx - o, cy - o, d);
+            icon(cv, a.get(1), cx + o, cy + o, d);
+        } else if (n == 3) {
+            float d = s * 0.49f;
+            icon(cv, a.get(0), cx, cy - s * 0.25f, d);
+            icon(cv, a.get(1), cx - s * 0.265f, cy + s * 0.21f, d);
+            icon(cv, a.get(2), cx + s * 0.265f, cy + s * 0.21f, d);
+        } else {
+            int cols = lk.view == FolderLook.NINE && n > 4 ? 3 : 2, cap = cols * cols;
+            float cell = s / cols;
+            for (int i = 0; i < Math.min(cap, n); i++)
+                icon(cv, a.get(i), cx - s / 2f + (i % cols + 0.5f) * cell, cy - s / 2f + (i / cols + 0.5f) * cell, cell * 0.88f);
+        }
+    }
+
     private final java.util.Set<String> seenPkgs = new java.util.HashSet<>(); // riusato a ogni disegno
 
     @Override
@@ -203,25 +278,35 @@ class FolderTile extends View {
         p.setStyle(Paint.Style.FILL);
         boolean circle = item.w == 1 && item.h == 1;
         float rad = circle ? m / 2f : Theme.radius(m, getResources().getDisplayMetrics().density);
-        if (th.glass && item.tone == 0) drawGlass(cv, W, H, rad);
-        p.setColor(bg());
-        if (circle) cv.drawCircle(W / 2f, H / 2f, m / 2f, p);
-        else {
-            rf.set(0, 0, W, H);
-            cv.drawRoundRect(rf, Theme.radius(m, getResources().getDisplayMetrics().density), Theme.radius(m, getResources().getDisplayMetrics().density), p);
+        FolderLook lk = look();
+        float dp = getResources().getDisplayMetrics().density;
+        boolean own = own();
+        android.graphics.Path face = null;
+        if (lk.shape >= 0) face = Shapes.path(lk.shape, W, H, 0);
+        if (th.glass && item.tone == 0 && !own && face == null) drawGlass(cv, W, H, rad);
+        rf.set(0, 0, W, H);
+        int bg = bg();
+        p.setColor(bg);
+        if (bg != 0) {
+            if (face != null) cv.drawPath(face, p);
+            else cv.drawRoundRect(rf, rad, rad, p);
         }
-        if (th.stroke != 0 && item.tone == 0) {
+        boolean line = lk.tint == FolderLook.OUTLINE;
+        if (line || th.stroke != 0 && item.tone == 0 && !own) {
+            float sw = Math.max(1f, line ? dp * 1.5f : dp);
             p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(Math.max(1f, getResources().getDisplayMetrics().density));
-            p.setColor(th.stroke);
-            if (circle) cv.drawCircle(W / 2f, H / 2f, m / 2f - 1, p);
+            p.setStrokeWidth(sw);
+            p.setColor(line ? Theme.alpha(th.onTile, 0.45f) : th.stroke);
+            if (face != null) cv.drawPath(Shapes.path(lk.shape, W, H, sw / 2f), p);
             else {
-                rf.set(1, 1, W - 1, H - 1);
-                cv.drawRoundRect(rf, Theme.radius(m, getResources().getDisplayMetrics().density), Theme.radius(m, getResources().getDisplayMetrics().density), p);
+                rf.set(sw / 2f, sw / 2f, W - sw / 2f, H - sw / 2f);
+                cv.drawRoundRect(rf, rad, rad, p);
             }
             p.setStyle(Paint.Style.FILL);
         }
         p.setColor(0xFFFFFFFF);
+        // quanto spazio resta dentro la forma
+        float room = lk.shape >= 0 ? Math.max(0.56f, 0.84f - Shapes.inset(lk.shape)) : circle ? 0.62f : 0.84f;
 
         List<String> a = apps(item);
         String cov = cover(item);
@@ -233,15 +318,19 @@ class FolderTile extends View {
                 rf.set(W / 2f - icon / 2f, H / 2f - icon / 2f, W / 2f + icon / 2f, H / 2f + icon / 2f);
                 cv.drawBitmap(b, null, rf, p);
             }
-            int fg = item.tone == 1 ? th.onTileAlt : item.tone == 2 ? th.onAccent : th.onTile;
+            int fg = ink();
             float cs = m * (circle ? 0.13f : 0.1f);
             float ccx = circle ? W / 2f + m * 0.33f : W - m * 0.14f, ccy = circle ? H / 2f + m * 0.33f : H - m * 0.14f;
-            p.setColor(item.tone == 2 ? th.onAccent : th.accent);
+            boolean strong = item.tone == 2 || lk.tint == FolderLook.ACCENT;
+            p.setColor(strong ? th.onAccent : th.accent);
             cv.drawCircle(ccx, ccy, cs, p);
             Draw.big(cv, th, String.valueOf(a.size()), ccx, ccy, cs * 0.9f, cs * 1.6f,
-                    item.tone == 2 ? th.accent : th.onAccent, "", fg, 0, p, true);
+                    strong ? th.accent : th.onAccent, "", fg, 0, p, true);
             p.setColor(0xFFFFFFFF);
-        } else {
+        } else if (lk.view == FolderLook.SYMBOL && (circle || item.w == item.h)) {
+            Draw.icon(cv, SectionIcons.get(lk.icon), W / 2f, H / 2f, m * room * (circle ? 0.86f : 0.6f), p, ink(), ink(), false);
+        } else if (circle) preview(cv, a, W / 2f, H / 2f, m * room, lk);
+        else {
             // cartella larga: una griglia di app tutte toccabili (fino a 16 con 4 colonne);
             // cartella normale: 4 icone in un quadrato 2×2. L'ultima casella mostra "+N" se non ci stanno tutte.
             int cols, cap;
@@ -257,20 +346,20 @@ class FolderTile extends View {
                 icon = cell * 0.72f;
                 more = true;
             } else {
-                float area = circle ? m * 0.62f : m * 0.84f;
+                float area = m * room;
                 cols = 2;
                 cap = 4;
                 cell = area / 2f;
                 x0 = (W - area) / 2f;
                 y0 = (H - area) / 2f;
-                icon = cell * (circle ? 0.86f : 0.82f);
-                more = !circle;
+                icon = cell * 0.82f;
+                more = true;
             }
             for (int i = 0; i < Math.min(cap, a.size()); i++) {
                 float cx = x0 + (i % cols) * cell + cell / 2f;
                 float cy = y0 + (i / cols) * cell + cell / 2f; // i / cols intero: è la riga
                 if (more && i == cap - 1 && a.size() > cap) {
-                    int fg = item.tone == 1 ? th.onTileAlt : item.tone == 2 ? th.onAccent : th.onTile;
+                    int fg = ink();
                     Draw.big(cv, th, "+" + (a.size() - cap + 1), cx, cy, icon * 0.32f, icon, fg, "+",
                             item.tone == 2 ? th.onAccent : th.accent, 0, p, true);
                     continue;

@@ -2,6 +2,16 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.43
+**Contenitori di app rifatti**
+- Aspetto proprio per ogni contenitore: cosa mostra (quattro app, nove, ventaglio, una in evidenza, simbolo, copertina), dodici forme, colori del tema, solo bordo o trasparente. Il fondo ora si stacca dalla scheda e con due o tre app le icone sono più grandi.
+- Misura nelle sezioni: normale, grande (2×2) o fascia a tutta larghezza, con le app che si aprono direttamente.
+- Si aprono dall'icona, dal basso o a tutto schermo, con i pulsanti per aggiungere app, cambiare aspetto e aprire il menu.
+- Le app si riordinano trascinandole dentro la scheda; trascinate fuori escono dal contenitore.
+- Nuove voci: "Nuovo contenitore" nel menu della sezione, "Aggiungi o togli app", ordine delle app, "Applica a tutti". L'aspetto generale è in Impostazioni → App.
+- Gli stessi aspetti valgono per le cartelle della home. In ordine alfabetico e a pagine i contenitori possono comparire tra le app.
+- Le schede dietro le app, aggiunte nella 1.0.42, ora si chiamano "Riquadri" per non confonderle con i contenitori.
+
 ## 1.0.42
 **Widget: il look vale per tutti**
 - "Material You" e "Puntini" restano attivi anche con fondo trasparente, a contrasto, d'accento o vetro e con un colore o un carattere scelto: prima in quei casi si spegnevano.

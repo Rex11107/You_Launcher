@@ -40,8 +40,17 @@ final class FolderPopup {
         void addApps();
         /** Falso per le sezioni del cassetto: niente nome da cambiare e niente app da aggiungere. */
         default boolean editable() { return true; }
-        /** A tutto schermo invece che in una scheda al centro. */
-        default boolean full() { return false; }
+        /** Dove si apre: al centro, dal basso o a tutto schermo (vedi FolderLook). */
+        default int where() { return FolderLook.CENTER; }
+        /** Colore della scheda; 0 = quello normale. */
+        default int color() { return 0; }
+        /** Menu del contenitore e suo aspetto. */
+        default void menu() {}
+        default void look() {}
+        /** Nuovo ordine deciso trascinando. */
+        default void reorder(List<String> keys) {}
+        /** App trascinata fuori dalla scheda. */
+        default void takeOut(String key) {}
     }
 
     static Dialog show(Activity a, Theme th, View anchor, String title, List<String> keys, Host h) {
@@ -55,16 +64,17 @@ final class FolderPopup {
 
         int sw = a.getResources().getDisplayMetrics().widthPixels;
         int sh = a.getResources().getDisplayMetrics().heightPixels;
-        final boolean full = h.full(), edit = h.editable();
-        int cardW = full ? sw - px(dp, 16) : Math.min(sw - px(dp, 40), px(dp, 420));
+        final boolean full = h.where() == FolderLook.FULL, low = h.where() == FolderLook.BOTTOM, edit = h.editable();
+        int cardW = full ? sw - px(dp, 16) : low ? Math.min(sw - px(dp, 24), px(dp, 560)) : Math.min(sw - px(dp, 40), px(dp, 420));
         final int n = keys.size();
-        final int cols = full ? AppSections.cols() : n <= 4 ? Math.max(2, n) : n <= 9 ? 3 : 4;
+        final int cols = full ? AppSections.cols() : low ? 4 : n <= 4 ? Math.max(2, n) : n <= 9 ? 3 : 4;
 
         final LinearLayout card = new LinearLayout(a);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setClickable(true);
+        card.setClipChildren(false);
         card.setPadding(px(dp, 16), px(dp, 22), px(dp, 16), px(dp, 16));
-        int color = th.glassUi ? Theme.alpha(0xFF000000 | th.surfaceHigh, 0.88f) : 0xFF000000 | th.surfaceHigh;
+        int solid = h.color() != 0 ? h.color() : 0xFF000000 | th.surfaceHigh, color = th.glassUi ? Theme.alpha(solid, 0.88f) : solid;
         card.setBackground(cardBg(th, color, px(dp, 36)));
         card.setElevation(px(dp, 6));
 
@@ -84,7 +94,7 @@ final class FolderPopup {
         card.addView(name, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
         TextView sub = new TextView(a);
-        sub.setText(n + T.n(n, " app", " app") + (edit ? " · " + T.t("tocca il nome per rinominare") : ""));
+        sub.setText(n + T.n(n, " app", " app") + (edit ? " · " + T.t("trascina per riordinare") : ""));
         sub.setTextColor(th.sub);
         sub.setTypeface(th.bodyFace);
         sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
@@ -96,18 +106,32 @@ final class FolderPopup {
         card.addView(sub, sl);
 
         // griglia delle app
-        LinearLayout rows = new LinearLayout(a);
-        rows.setOrientation(LinearLayout.VERTICAL);
         int cellW = (cardW - px(dp, 32)) / cols;
         int iconS = Math.min(Math.round(px(dp, 58) * AppTile.SCALE), Math.round(cellW * 0.74f));
-        LinearLayout row = null;
-        for (int i = 0; i < n; i++) {
-            if (i % cols == 0) {
-                row = new LinearLayout(a);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                rows.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT));
+        final String subText = sub.getText().toString();
+        final Grid rows = new Grid(a, cols, edit);
+        rows.keys.addAll(keys);
+        rows.drag = new Grid.Drag() {
+            private boolean out(float rawY) {
+                int[] l = new int[2];
+                card.getLocationOnScreen(l);
+                return rawY < l[1] - px(dp, 12) || rawY > l[1] + card.getHeight() + px(dp, 12);
             }
+
+            @Override
+            public void move(float rawY) {
+                sub.setText(out(rawY) ? T.t("Rilascia per toglierla dal contenitore") : T.t("Lasciala dove vuoi, o trascinala fuori"));
+            }
+
+            @Override
+            public void end(String key, boolean moved, boolean changed, float rawY) {
+                sub.setText(subText);
+                if (!moved) close(d, card, () -> h.longPress(key));
+                else if (out(rawY)) close(d, card, () -> h.takeOut(key));
+                else if (changed) h.reorder(new java.util.ArrayList<>(rows.keys));
+            }
+        };
+        for (int i = 0; i < n; i++) {
             final String key = keys.get(i);
             LinearLayout cell = new LinearLayout(a);
             cell.setOrientation(LinearLayout.VERTICAL);
@@ -151,23 +175,21 @@ final class FolderPopup {
             });
             cell.setOnLongClickListener(v -> {
                 v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
-                close(d, card, () -> h.longPress(key));
+                // col dito giù si trascina; dal menu di TalkBack si aprono subito le opzioni
+                if (!rows.lift(cell)) close(d, card, () -> h.longPress(key));
                 return true;
             });
-            row.addView(cell, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        }
-        if (row != null) {
-            for (int i = n % cols; i != 0 && i < cols; i++) {
-                row.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1f));
-            }
+            rows.addView(cell);
         }
         ScrollView sv = new ScrollView(a);
         sv.setVerticalScrollBarEnabled(false);
         sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
         sv.addView(rows);
+        sv.setClipChildren(false);        // un'app trascinata può uscire dalla scheda
         int rowsN = (n + cols - 1) / cols;
         int estimate = rowsN * (iconS + px(dp, 50));
         int maxH = Math.round(sh * (full ? 0.76f : 0.52f));
+        if (estimate > maxH) sv.setClipChildren(true);
         card.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 full || estimate > maxH ? maxH : ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -177,7 +199,7 @@ final class FolderPopup {
         add.setGravity(Gravity.CENTER);
         add.setPadding(px(dp, 18), 0, px(dp, 22), 0);
         GradientDrawable ab = new GradientDrawable();
-        ab.setColor(0xFF000000 | th.secondaryContainer);
+        ab.setColor(h.color() != 0 ? Theme.alpha(th.onTile, 0.18f) : 0xFF000000 | th.secondaryContainer);
         ab.setCornerRadius(px(dp, 24));
         add.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(Theme.alpha(th.onSecondaryContainer, 0.16f)), ab, null));
@@ -192,12 +214,19 @@ final class FolderPopup {
         at.setPadding(px(dp, 8), 0, 0, 0);
         add.addView(at);
         add.setOnClickListener(v -> close(d, card, () -> h.addApps()));
+        LinearLayout foot = new LinearLayout(a);
+        foot.setGravity(Gravity.CENTER);
+        foot.addView(round(a, th, dp, SectionIcons.PALETTE, T.t("Aspetto del contenitore"), () -> close(d, card, h::look)));
         LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(dp, 48));
-        al.gravity = Gravity.CENTER_HORIZONTAL;
-        al.topMargin = px(dp, 10);
-        if (edit) card.addView(add, al);
+        al.leftMargin = al.rightMargin = px(dp, 8);
+        foot.addView(add, al);
+        foot.addView(round(a, th, dp, SectionIcons.MORE, T.t("Altre opzioni"), () -> close(d, card, h::menu)));
+        LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        fl.topMargin = px(dp, 10);
+        if (edit) card.addView(foot, fl);
 
-        FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(cardW, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(cardW, ViewGroup.LayoutParams.WRAP_CONTENT, low ? Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL : Gravity.CENTER);
+        if (low) cl.bottomMargin = px(dp, 28);
         root.addView(card, cl);
         root.setOnClickListener(v -> close(d, card, null));
 
@@ -232,6 +261,13 @@ final class FolderPopup {
                     px = an[0] + anchor.getWidth() / 2f - cn[0];
                     py = an[1] + anchor.getHeight() / 2f - cn[1];
                 }
+                if (low) {
+                    // sale dal basso, a portata di pollice
+                    card.setTranslationY(card.getHeight() * 0.6f);
+                    card.animate().alpha(1f).translationY(0).setDuration(Math.round(Motion.ENTER * 1.2f))
+                            .setInterpolator(Motion.spring(0.8f)).start();
+                    return true;
+                }
                 card.setPivotX(px);
                 card.setPivotY(py);
                 card.setScaleX(0.25f);
@@ -244,6 +280,172 @@ final class FolderPopup {
         });
         d.show();
         return d;
+    }
+
+    private static View round(Activity a, Theme th, float dp, String[] icon, String desc, Runnable run) {
+        ImageView b = new ImageView(a);
+        b.setImageBitmap(SectionIcons.bitmap(icon, px(dp, 22), th.onTile, th.onTile, 0));
+        b.setScaleType(ImageView.ScaleType.CENTER);
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(Theme.alpha(th.onTile, 0.1f));
+        b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Theme.alpha(th.onTile, 0.16f)), g, null));
+        b.setContentDescription(desc);
+        b.setOnClickListener(v -> run.run());
+        b.setLayoutParams(new LinearLayout.LayoutParams(px(dp, 48), px(dp, 48)));
+        return b;
+    }
+
+    /** Griglia in cui le app si spostano trascinandole: le altre scorrono al nuovo posto. */
+    static final class Grid extends ViewGroup {
+        interface Drag {
+            void move(float rawY);
+            void end(String key, boolean moved, boolean changed, float rawY);
+        }
+
+        /** Le app nell'ordine attuale. */
+        final List<String> keys = new java.util.ArrayList<>();
+        Drag drag;
+        private final List<View> order = new java.util.ArrayList<>();
+        private final int cols, slop;
+        private final boolean movable;
+        private int rowH;
+        private View lifted;
+        private boolean down, moved, changed;
+        private float x0, y0, rawX, rawY;
+
+        Grid(android.content.Context c, int cols, boolean movable) {
+            super(c);
+            this.cols = cols;
+            this.movable = movable;
+            slop = android.view.ViewConfiguration.get(c).getScaledTouchSlop();
+            setClipChildren(false);
+        }
+
+        @Override
+        public void onViewAdded(View v) {
+            super.onViewAdded(v);
+            order.add(v);
+        }
+
+        @Override
+        protected void onMeasure(int ws, int hs) {
+            int w = MeasureSpec.getSize(ws), n = getChildCount();
+            rowH = 0;
+            for (int i = 0; i < n; i++) {
+                View c = getChildAt(i);
+                c.measure(MeasureSpec.makeMeasureSpec(w / cols, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+                rowH = Math.max(rowH, c.getMeasuredHeight());
+            }
+            setMeasuredDimension(w, rowH * ((n + cols - 1) / cols));
+        }
+
+        /** Una riga con poche app si centra, così due app non restano appoggiate a sinistra. */
+        private float slotX(int i) {
+            int n = getChildCount(), cw = getWidth() / cols;
+            return i % cols * cw + (n < cols ? (cols - n) * cw / 2f : 0);
+        }
+
+        @Override
+        protected void onLayout(boolean ch, int l, int t, int r, int b) {
+            for (int i = 0; i < getChildCount(); i++) {
+                View c = getChildAt(i);
+                int x = Math.round(slotX(i)), y = i / cols * rowH;
+                c.layout(x, y, x + c.getMeasuredWidth(), y + c.getMeasuredHeight());
+            }
+        }
+
+        /** Alza un'app sotto il dito; falso se non c'è un dito sullo schermo. */
+        boolean lift(View v) {
+            if (!down || !movable) return false;
+            lifted = v;
+            moved = changed = false;
+            getParent().requestDisallowInterceptTouchEvent(true);
+            v.setElevation(12);
+            v.animate().scaleX(1.14f).scaleY(1.14f).setDuration(Motion.POP).setInterpolator(Motion.pop()).start();
+            return true;
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+            int a = e.getActionMasked();
+            rawX = e.getRawX();
+            rawY = e.getRawY();
+            if (a == android.view.MotionEvent.ACTION_DOWN) {
+                down = true;
+                x0 = rawX;
+                y0 = rawY;
+            }
+            if (lifted != null) {
+                if (a == android.view.MotionEvent.ACTION_MOVE) follow();
+                else if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) {
+                    // al figlio arriva un annullamento: il dito che si alza non deve aprire l'app
+                    android.view.MotionEvent c = android.view.MotionEvent.obtain(e);
+                    c.setAction(android.view.MotionEvent.ACTION_CANCEL);
+                    super.dispatchTouchEvent(c);
+                    c.recycle();
+                    down = false;
+                    drop(a == android.view.MotionEvent.ACTION_UP);
+                }
+                return true;
+            }
+            if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) down = false;
+            return super.dispatchTouchEvent(e) || a == android.view.MotionEvent.ACTION_DOWN;
+        }
+
+        private void follow() {
+            if (!moved && Math.hypot(rawX - x0, rawY - y0) < slop) return;
+            moved = true;
+            // lo spostamento parte dal posto in cui l'app era stata disposta all'inizio
+            lifted.setTranslationX(startX() + rawX - x0);
+            lifted.setTranslationY(startY() + rawY - y0);
+            drag.move(rawY);
+            float cx = lifted.getX() + lifted.getWidth() / 2f, cy = lifted.getY() + rowH / 2f;
+            if (cy < -rowH * 0.4f || cy > getHeight() + rowH * 0.4f) return;
+            int c = Math.max(0, Math.min(cols - 1, (int) ((cx - slotX(0)) / (getWidth() / cols)))), r = Math.max(0, (int) (cy / rowH));
+            int to = Math.min(order.size() - 1, r * cols + c), from = order.indexOf(lifted);
+            if (to == from) return;
+            order.remove(from);
+            order.add(to, lifted);
+            keys.add(to, keys.remove(from));
+            changed = true;
+            performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+            for (int i = 0; i < order.size(); i++) if (order.get(i) != lifted) settle(order.get(i), i);
+        }
+
+        private float sx, sy;
+        private View startOf;
+
+        private float startX() {
+            if (startOf != lifted) {
+                startOf = lifted;
+                sx = lifted.getTranslationX();
+                sy = lifted.getTranslationY();
+            }
+            return sx;
+        }
+
+        private float startY() {
+            return sy;
+        }
+
+        private void settle(View v, int slot) {
+            v.animate().translationX(slotX(slot) - v.getLeft()).translationY(slot / cols * rowH - v.getTop())
+                    .setDuration(Motion.FADE).setInterpolator(Motion.STANDARD).start();
+        }
+
+        private void drop(boolean commit) {
+            View v = lifted;
+            lifted = null;
+            startOf = null;
+            int i = order.indexOf(v);
+            v.setElevation(0);
+            v.animate().scaleX(1f).scaleY(1f).translationX(slotX(i) - v.getLeft()).translationY(i / cols * rowH - v.getTop())
+                    .setDuration(Motion.POP).setInterpolator(Motion.pop()).start();
+            getParent().requestDisallowInterceptTouchEvent(false);
+            if (commit) drag.end(keys.get(i), moved, changed, rawY);
+            else if (changed) drag.end(keys.get(i), true, true, y0);
+        }
     }
 
     private static void close(Dialog d, View card, Runnable after) {

@@ -23,7 +23,7 @@ final class DrawerLook {
     /** Tutte le impostazioni che fanno parte di uno stile: chiave e tipo (s testo, i intero, f decimale). */
     static final String[][] KEYS = {{"drawerStyle", "s"}, {"drawerCols", "i"}, {"drawerIcon", "f"}, {"drawerNames", "i"}, {"drawerBgL", "i"}, {"drawerShape", "i"},
             {"drawerGlance", "i"}, {"drawerCards", "i"}, {"drawerSecOpen", "i"}, {"drawerTint", "i"}, {"drawerEnter", "i"}, {"drawerTop", "i"}, {"drawerBar", "i"},
-            {"drawerBox", "i"}, {"drawerGap", "i"}, {"drawerTopR", "i"}, {"drawerBotR", "i"}};
+            {"drawerBox", "i"}, {"drawerGap", "i"}, {"drawerTopR", "i"}, {"drawerBotR", "i"}, {"drawerFolders", "i"}};
     static final String[] STYLES = {"pixel", "pages", "library", "sections"};
 
     // a prima vista: cosa mostra il riquadro di una sezione chiusa (0 = quattro app)
@@ -37,6 +37,8 @@ final class DrawerLook {
 
     String style = "pixel";
     int cols, names = 2, shape, glance, cards = 2, open, tint, enter, top, bar, box, gap;
+    /** 1 = i contenitori di app compaiono anche in ordine alfabetico e a pagine. */
+    int folders;
     float icon = 1f;
 
     /** Aspetto in uso. */
@@ -97,7 +99,7 @@ final class DrawerLook {
         d.style = styleOf(p.getString("drawerStyle", "pixel"));
         d.set(p.getInt("drawerCols", 0), p.getFloat("drawerIcon", 1f), p.getInt("drawerNames", 2), p.getInt("drawerShape", 0), p.getInt("drawerGlance", 0),
                 p.getInt("drawerCards", 2), p.getInt("drawerSecOpen", 0), p.getInt("drawerTint", 0), p.getInt("drawerEnter", 0), p.getInt("drawerTop", 0), p.getInt("drawerBar", 0),
-                p.getInt("drawerBox", 0), p.getInt("drawerGap", 0), p.getInt("drawerTopR", 40), p.getInt("drawerBotR", 16));
+                p.getInt("drawerBox", 0), p.getInt("drawerGap", 0), p.getInt("drawerTopR", 40), p.getInt("drawerBotR", 16), p.getInt("drawerFolders", 0));
         return d;
     }
 
@@ -106,7 +108,7 @@ final class DrawerLook {
         d.style = styleOf(v.optString("drawerStyle", "pixel"));
         d.set(v.optInt("drawerCols", 0), (float) v.optDouble("drawerIcon", 1), v.optInt("drawerNames", 2), v.optInt("drawerShape", 0), v.optInt("drawerGlance", 0),
                 v.optInt("drawerCards", 2), v.optInt("drawerSecOpen", 0), v.optInt("drawerTint", 0), v.optInt("drawerEnter", 0), v.optInt("drawerTop", 0), v.optInt("drawerBar", 0),
-                v.optInt("drawerBox", 0), v.optInt("drawerGap", 0), v.optInt("drawerTopR", 40), v.optInt("drawerBotR", 16));
+                v.optInt("drawerBox", 0), v.optInt("drawerGap", 0), v.optInt("drawerTopR", 40), v.optInt("drawerBotR", 16), v.optInt("drawerFolders", 0));
         return d;
     }
 
@@ -117,7 +119,7 @@ final class DrawerLook {
     }
 
     private void set(int cols, float icon, int names, int shape, int glance, int cards, int open, int tint, int enter, int top, int bar,
-                     int box, int gap, int topR, int botR) {
+                     int box, int gap, int topR, int botR, int folders) {
         this.cols = in(cols, 7);
         this.icon = Math.max(0.75f, Math.min(1.4f, icon));
         this.names = in(names, 2);
@@ -131,6 +133,7 @@ final class DrawerLook {
         this.top = in(top, 1);
         this.bar = in(bar, 2);
         this.box = in(box, 5);
+        this.folders = in(folders, 1);
         this.gap = in(gap, 2);
     }
 
@@ -177,7 +180,7 @@ final class DrawerLook {
     }
 
     private String sign() {
-        return style + cols + "," + Math.round(icon * 100) + "," + names + "," + shape + "," + glance + cards + open + tint + enter + top + bar + box + gap;
+        return style + cols + "," + Math.round(icon * 100) + "," + names + "," + shape + "," + glance + cards + open + tint + enter + top + bar + box + gap + folders;
     }
 
     // ---------- forme e colori ----------

@@ -1331,6 +1331,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         AppSections.COLS = d.cols;
         AppSections.ICON = d.icon;
         AppSections.NAMES = d.names;
+        FolderLook.base = FolderLook.parse(prefs.getString("folderLook", ""));
     }
 
     @Override
@@ -1349,7 +1350,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 @Override public void rename() {}
                 @Override public void addApps() {}
                 @Override public boolean editable() { return false; }
-                @Override public boolean full() { return how == DrawerLook.FULL; }
+                @Override public int where() { return how == DrawerLook.FULL ? FolderLook.FULL : FolderLook.CENTER; }
             });
             return;
         }
@@ -1608,7 +1609,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         Sections.Section s = sections.list.get(idx);
         boolean work = "work".equals(s.cat) && hasWorkProfile();
         String[] base = {T.t("Rinomina"), T.t("Cambia icona"), T.t("Sposta a sinistra"), T.t("Sposta a destra"), T.t("Nuova sezione"), T.t("Elimina sezione"),
-                T.t("Forma delle icone")};
+                T.t("Forma delle icone"), T.t("Nuovo contenitore")};
         String[] opts = base;
         if (work) {
             opts = Arrays.copyOf(base, base.length + 1);
@@ -1617,6 +1618,9 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         Sheet.list(this, th, T.t(s.name), opts, -1, w -> {
             switch (w) {
                 case 7:
+                    newEntry(s);
+                    break;
+                case 8:
                     setWorkPaused(!workPaused());
                     break;
                 case 6:
@@ -1726,6 +1730,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         if (f == null || !f.isFolder()) return;
         int page = pager.getCurrent();
         Item it = new Item("folder", 0, 0, 1, 1, 0, page);
+        if (f.look != null) it.data = f.look.toString(); // la copia tiene anche l'aspetto
         FolderTile.set(it, f.name, new ArrayList<>(f.apps));
         closeDrawer();
         addItem(it, page, 0, 0);
@@ -1779,32 +1784,124 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     }
 
     @Override
-    public void folderClick(Sections.Section s, Sections.Entry f) {
-        final List<AppEntry> apps = new ArrayList<>();
-        Set<String> h = hidden();
-        for (String k : f.apps) {
-            AppEntry a = appsByKey.get(k);
-            if (a != null && !h.contains(k)) apps.add(a);
-        }
-        if (!drawerFree()) {
-            final Collator col = Collator.getInstance(T.loc());
-            Collections.sort(apps, (x, y) -> col.compare(x.label, y.label));
-        }
-        Sheet.grid(this, th, f.name, apps.size(),
-                i -> iconFor(apps.get(i).key, px(54)), i -> apps.get(i).label,
-                i -> launch(apps.get(i), null),
-                i -> folderAppMenu(s, f, apps.get(i)),
-                T.t("Tocca per aprire · tieni premuto per altre opzioni"));
+    public void folderClick(Sections.Entry f, View icon) {
+        openEntry(f, icon);
     }
 
-    private void folderAppMenu(Sections.Section s, Sections.Entry f, AppEntry a) {
+    /** Apre un contenitore del cassetto. */
+    private void openEntry(Sections.Entry f, View icon) {
+        if (!f.isFolder()) return;
+        final List<String> keys = new ArrayList<>();
+        Set<String> hid = hidden();
+        for (String k : f.apps) if (appsByKey.containsKey(k) && !hid.contains(k)) keys.add(k);
+        final FolderLook lk = FolderLook.of(f.look);
+        FolderPopup.show(this, th, icon, T.t(f.name), lk.sorted(keys, drawerFree(), this), new FolderPopup.Host() {
+            @Override public Bitmap icon(String key, int size) { return iconFor(key, size); }
+            @Override public String label(String key) { return labelFor(key); }
+            @Override public boolean isNew(String key) { return isNewApp(key); }
+            @Override public void open(String key, View icon) { launch(appsByKey.get(key), null); }
+            @Override public void rename() { renameEntry(f); }
+            @Override public void addApps() { editEntryApps(f); }
+            @Override public int where() { return lk.open; }
+            @Override public int color() { return lk.tint == FolderLook.TONAL ? 0 : lk.sheet(th); }
+            @Override public void menu() { folderMenu(f, null); }
+            @Override public void look() { folderEditor(entryRef(f)); }
+            @Override public void longPress(String key) {
+                AppEntry a = appsByKey.get(key);
+                if (a != null) folderAppMenu(f, a);
+            }
+            @Override public void takeOut(String key) { takeOutOfEntry(f, key); }
+            @Override public void reorder(List<String> next) {
+                // le app nascoste restano nel contenitore, in fondo
+                for (String k : f.apps) if (!next.contains(k)) next.add(k);
+                f.apps = next;
+                putLook(f, FolderLook.ORDER, FolderLook.HAND);
+                saveSections(secView.current());
+            }
+        });
+    }
+
+    private static void putLook(Sections.Entry f, String k, Object v) {
+        try {
+            if (f.look == null) f.look = new JSONObject();
+            f.look.put(k, v);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void takeOutOfEntry(Sections.Entry f, String key) {
+        Sections.Section s = sections.sectionOfEntry(f);
+        if (s == null) return;
+        sections.moveTo(key, s, f, true);
+        saveSections(secView.current());
+        toast(labelFor(key) + T.t(" tolta dal contenitore"));
+    }
+
+    private void renameEntry(Sections.Entry f) {
+        Sheet.input(this, th, T.t("Nome del contenitore"), T.t("es. Social"), T.t(f.name), n -> {
+            f.name = n.isEmpty() ? "Contenitore" : n;
+            saveSections(secView.current());
+        });
+    }
+
+    /** Sceglie le app del contenitore: quelle nuove arrivano dalle altre sezioni, quelle tolte tornano accanto. */
+    private void editEntryApps(Sections.Entry f) {
+        if (!f.isFolder()) return;
+        final List<String> cur = new ArrayList<>(f.apps);
+        final Set<String> pkgs = new HashSet<>();
+        for (String k : cur) pkgs.add(Sections.pkgOf(k));
+        pickApps(T.t("App nel contenitore"), pkgs, sel -> {
+            Sections.Section s = sections.sectionOfEntry(f);
+            if (s == null || !f.isFolder()) return;
+            boolean any = false;
+            for (AppEntry a : allApps) {
+                String p = a.component.getPackageName();
+                if (!sel.contains(p) || pkgs.contains(p) || f.apps.contains(a.key)) continue;
+                pkgs.add(p);
+                sections.removeKey(a.key);
+                sections.remember(a.key, s);
+                f.apps.add(a.key);
+                any = true;
+            }
+            for (String k : cur) {
+                if (sel.contains(Sections.pkgOf(k))) continue;
+                sections.moveTo(k, s, f, true);
+                any = true;
+            }
+            if (any) saveSections(secView.current());
+        });
+    }
+
+    /** Nuovo contenitore: si scelgono le app, poi il nome. */
+    private void newEntry(Sections.Section s) {
+        pickApps(T.t("Nuovo contenitore"), new HashSet<>(), sel -> {
+            final List<String> keys = new ArrayList<>();
+            Set<String> done = new HashSet<>();
+            for (AppEntry a : allApps) if (sel.contains(a.component.getPackageName()) && done.add(a.component.getPackageName())) keys.add(a.key);
+            if (keys.isEmpty()) return;
+            if (keys.size() == 1) {
+                toast(T.t("Servono almeno due app"));
+                return;
+            }
+            Sheet.input(this, th, T.t("Nome del contenitore"), T.t("es. Social"), "", n -> {
+                Sections.Entry e = new Sections.Entry();
+                e.name = n.isEmpty() ? "Contenitore" : n;
+                e.apps = keys;
+                for (String k : keys) {
+                    sections.removeKey(k);
+                    sections.remember(k, s);
+                }
+                s.entries.add(e);
+                saveSections(secView.current());
+            });
+        });
+    }
+
+    private void folderAppMenu(Sections.Entry f, AppEntry a) {
         String[] opts = {T.t("Togli dal contenitore"), T.t("Cambia sezione"), T.t("Aggiungi alla home"), T.t("Info app"), T.t("Disinstalla")};
         Sheet.list(this, th, a.label, opts, -1, w -> {
             switch (w) {
-                case 0:
-                    sections.moveTo(a.key, s, f, true);
-                    saveSections(secView.current());
-                    break;
+                case 0: takeOutOfEntry(f, a.key); break;
                 case 1: moveAppToSection(a); break;
                 case 2:
                     closeDrawer();
@@ -1817,42 +1914,307 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     }
 
     @Override
-    public void folderDrag(Sections.Section s, Sections.Entry f, View icon) {
+    public void folderDrag(Sections.Entry f, View icon) {
         dragEntry = f;
         beginDrag(SRC_DFOLDER, null, null, icon);
         if (dragSrc != SRC_DFOLDER) dragEntry = null;
     }
 
     @Override
-    public void folderLongPress(Sections.Section s, Sections.Entry f) {
-        folderMenu(s, f);
+    public void folderLongPress(Sections.Entry f) {
+        folderMenu(f, null);
     }
 
-    private Dialog folderMenu(Sections.Section s, Sections.Entry f) {
-        String[] opts = {T.t("Rinomina"), T.t("Cambia sezione"), T.t("Copia sulla home"), T.t("Sciogli contenitore")};
-        return Sheet.list(this, th, f.name, opts, -1, w -> {
-            switch (w) {
-                case 0:
-                    Sheet.input(this, th, T.t("Nome del contenitore"), T.t("es. Social"), f.name, n -> {
-                        f.name = n.isEmpty() ? T.t("Contenitore") : n;
-                        saveSections(secView.current());
-                    });
-                    break;
-                case 1:
-                    pickSection(T.t("Cambia sezione"), to -> {
-                        Sections.Section from = sections.sectionOfEntry(f);
-                        if (from != null) sections.moveEntry(f, from, to);
-                        saveSections(secView.current());
-                    });
-                    break;
-                case 2:
-                    copyFolderToHome(f);
-                    break;
-                default:
-                    sections.dissolve(s, f);
-                    saveSections(secView.current());
-            }
+    private Bitmap menuIcon(String[] icon) {
+        return SectionIcons.bitmap(icon, px(26), th.onTile, th.accent, 0);
+    }
+
+    private Dialog folderMenu(Sections.Entry f, View icon) {
+        final List<String> names = new ArrayList<>();
+        final List<Bitmap> icons = new ArrayList<>();
+        final List<Runnable> acts = new ArrayList<>();
+        names.add(T.t("Apri il contenitore"));
+        icons.add(menuIcon(SectionIcons.GRID));
+        acts.add(() -> openEntry(f, icon));
+        names.add(T.t("Rinomina"));
+        icons.add(menuIcon(SectionIcons.FONT));
+        acts.add(() -> renameEntry(f));
+        names.add(T.t("Aspetto e apertura"));
+        icons.add(menuIcon(SectionIcons.PALETTE));
+        acts.add(() -> folderEditor(entryRef(f)));
+        names.add(T.t("Aggiungi o togli app"));
+        icons.add(menuIcon(SectionIcons.PLUS));
+        acts.add(() -> editEntryApps(f));
+        names.add(T.t("Cambia sezione"));
+        icons.add(menuIcon(SectionIcons.PAGES));
+        acts.add(() -> {
+            final Sections.Section from = sections.sectionOfEntry(f);
+            pickSection(T.t("Cambia sezione"), from, to -> {
+                if (from != null) sections.moveEntry(f, from, to);
+                saveSections(secView.current());
+            });
         });
+        names.add(T.t("Copia sulla home"));
+        icons.add(menuIcon(SectionIcons.HOME));
+        acts.add(() -> copyFolderToHome(f));
+        names.add(T.t("Sciogli contenitore"));
+        icons.add(menuIcon(SectionIcons.CLOSE));
+        acts.add(() -> {
+            Sections.Section s = sections.sectionOfEntry(f);
+            if (s == null) return;
+            sections.dissolve(s, f);
+            saveSections(secView.current());
+        });
+        return Sheet.list(this, th, T.t(f.name), names.toArray(new String[0]), icons.toArray(new Bitmap[0]), -1, w -> acts.get(w).run(), null);
+    }
+
+    // ---------- aspetto dei contenitori e delle cartelle ----------
+
+    /** Ciò che l'editor modifica: un contenitore del cassetto, una cartella della home o l'aspetto generale. */
+    private interface FolderRef {
+        JSONObject data();
+        void save(JSONObject o);
+        List<String> apps();
+        String title();
+        /** 0 cassetto, 1 home, 2 aspetto generale. */
+        int kind();
+    }
+
+    private FolderRef entryRef(Sections.Entry f) {
+        return new FolderRef() {
+            @Override public JSONObject data() { return f.look == null ? new JSONObject() : f.look; }
+            @Override public void save(JSONObject o) {
+                f.look = o.length() == 0 ? null : o;
+                saveSections(secView.current());
+            }
+            @Override public List<String> apps() { return f.isFolder() ? f.apps : new ArrayList<>(); }
+            @Override public String title() { return T.t(f.name); }
+            @Override public int kind() { return 0; }
+        };
+    }
+
+    private FolderRef itemRef(Item it) {
+        return new FolderRef() {
+            @Override public JSONObject data() { return FolderLook.parse(it.data); }
+            @Override public void save(JSONObject o) {
+                it.data = o.toString();
+                saveLayout();
+                if (it.view != null) it.view.invalidate();
+            }
+            @Override public List<String> apps() { return FolderTile.apps(it); }
+            @Override public String title() { return FolderTile.name(it); }
+            @Override public int kind() { return 1; }
+        };
+    }
+
+    private FolderRef baseRef() {
+        return new FolderRef() {
+            @Override public JSONObject data() { return FolderLook.parse(prefs.getString("folderLook", "")); }
+            @Override public void save(JSONObject o) {
+                prefs.edit().putString("folderLook", o.toString()).apply();
+                foldersChanged();
+            }
+            @Override public List<String> apps() {
+                List<String> l = new ArrayList<>();
+                for (AppEntry a : allApps) if (l.size() < 9) l.add(a.key);
+                return l;
+            }
+            @Override public String title() { return T.t("Aspetto dei contenitori"); }
+            @Override public int kind() { return 2; }
+        };
+    }
+
+    private void foldersChanged() {
+        FolderLook.base = FolderLook.parse(prefs.getString("folderLook", ""));
+        for (Item it : items) if ("folder".equals(it.type) && it.view != null) it.view.invalidate();
+        rebuildDrawer();
+    }
+
+    /** Porta l'aspetto scelto a tutti: diventa quello generale e i singoli perdono le loro scelte (non la copertina). */
+    private void lookForAll(JSONObject from) {
+        JSONObject b = new JSONObject();
+        FolderLook now = FolderLook.of(from);
+        try {
+            b.put(FolderLook.VIEW, now.view).put(FolderLook.SHAPE, now.shape).put(FolderLook.TINT, now.tint).put(FolderLook.SIZE, now.size)
+                    .put(FolderLook.OPEN, now.open).put(FolderLook.ORDER, FolderLook.of(new JSONObject()).order).put(FolderLook.ICON, now.icon);
+        } catch (Exception ignored) {
+        }
+        prefs.edit().putString("folderLook", b.toString()).apply();
+        for (Sections.Section s : sections.list) for (Sections.Entry e : s.entries) if (e.look != null) dropLook(e.look);
+        sections.save();
+        for (Item it : items) {
+            if (!"folder".equals(it.type)) continue;
+            JSONObject o = FolderLook.parse(it.data);
+            dropLook(o);
+            it.data = o.toString();
+        }
+        saveLayout();
+        foldersChanged();
+        toast(T.t("Aspetto applicato a tutti i contenitori"));
+    }
+
+    /** Il simbolo e l'ordine deciso a mano restano del singolo contenitore. */
+    private static void dropLook(JSONObject o) {
+        for (String k : FolderLook.KEYS) if (!k.equals(FolderLook.ICON) && !k.equals(FolderLook.ORDER)) o.remove(k);
+    }
+
+    private void folderEditor(FolderRef ref) {
+        final JSONObject o = FolderLook.parse(ref.data().toString());
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, 0, 0, px(12));
+        final FrameLayout stage = new FrameLayout(this);
+        GradientDrawable back = new GradientDrawable(GradientDrawable.Orientation.TL_BR, th.light
+                ? new int[]{th.palette.tone(Palette.A1, 95), th.palette.tone(Palette.A3, 95)}
+                : new int[]{th.palette.tone(Palette.A1, 20), th.palette.tone(Palette.A3, 14)});
+        back.setCornerRadius(px(28));
+        stage.setBackground(back);
+        box.addView(stage, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(168)));
+        LinearLayout strips = new LinearLayout(this);
+        strips.setOrientation(LinearLayout.VERTICAL);
+        box.addView(strips);
+        final List<Runnable> marks = new ArrayList<>();
+        final Dialog[] d = new Dialog[1];
+        final Runnable[] fill = new Runnable[1];
+        final Runnable show = () -> {
+            // anteprima vera, con le app e la misura scelte
+            stage.removeAllViews();
+            FolderLook lk = FolderLook.of(o);
+            int size = ref.kind() == 1 ? FolderLook.NORMAL : lk.size;
+            Item it = new Item("folder", 0, 0, size == FolderLook.BIG ? 2 : size == FolderLook.BAND ? 4 : 1, size == FolderLook.BIG ? 2 : 1, 0, 0);
+            it.data = o.toString();
+            FolderTile.set(it, ref.title(), lk.sorted(ref.apps(), ref.kind() == 1 || drawerFree(), this));
+            FolderTile ft = new FolderTile(this, it, this, th);
+            ft.drawer = ref.kind() != 1;
+            stage.addView(ft, new FrameLayout.LayoutParams(px(size == FolderLook.BAND ? 296 : size == FolderLook.BIG ? 136 : 104),
+                    px(size == FolderLook.BAND ? 84 : size == FolderLook.BIG ? 136 : 104), Gravity.CENTER));
+            ft.setScaleX(0.9f);
+            ft.setScaleY(0.9f);
+            ft.animate().scaleX(1f).scaleY(1f).setDuration(Motion.POP).setInterpolator(Motion.pop()).start();
+        };
+        final Runnable changed = () -> {
+            ref.save(FolderLook.parse(o.toString()));
+            show.run();
+            for (Runnable m : marks) m.run();
+        };
+        final Runnable refill = () -> {
+            changed.run();
+            fill[0].run();
+        };
+        fill[0] = () -> {
+            strips.removeAllViews();
+            marks.clear();
+            FolderLook lk = FolderLook.of(o);
+            boolean cover = ref.kind() != 2 && !o.optString("c", "").isEmpty();
+            LinearLayout r = strip(strips, T.t("A prima vista"));
+            String[] vn = FolderLook.viewNames();
+            for (int i = 0; i < vn.length; i++) {
+                final int v = i;
+                stripChip(r, vn[i], null, () -> o.optString("c", "").isEmpty() && FolderLook.of(o).view == v, marks, () -> {
+                    o.remove("c");
+                    o.remove("co");
+                    setLook(o, FolderLook.VIEW, v);
+                    refill.run();
+                });
+            }
+            if (ref.kind() != 2 && !ref.apps().isEmpty()) stripChip(r, T.t("Copertina con un'app"), null, () -> !o.optString("c", "").isEmpty(), marks, () -> {
+                if (o.optString("c", "").isEmpty()) setLook(o, "c", ref.apps().get(0));
+                refill.run();
+            });
+            if (cover) {
+                r = strip(strips, T.t("App di copertina"));
+                for (String k : ref.apps()) stripDot(r, iconFor(k, px(36)), labelFor(k), () -> k.equals(o.optString("c", "")), marks, () -> {
+                    setLook(o, "c", k);
+                    changed.run();
+                });
+                r = strip(strips, T.t("Al tocco"));
+                stripChip(r, T.t("Apre il contenitore"), null, () -> !o.optBoolean("co", false), marks, () -> {
+                    o.remove("co");
+                    changed.run();
+                });
+                stripChip(r, T.t("Apre l'app"), null, () -> o.optBoolean("co", false), marks, () -> {
+                    setLook(o, "co", true);
+                    changed.run();
+                    toast(ref.kind() == 1 ? T.t("Per aprire la cartella scorri in su sull'icona") : T.t("Per aprire il contenitore tienilo premuto"));
+                });
+            } else if (lk.view == FolderLook.SYMBOL) {
+                r = strip(strips, T.t("Simbolo"));
+                for (String[] ch : SectionIcons.CHOICES) {
+                    final String id = ch[0];
+                    stripDot(r, SectionIcons.bitmap(SectionIcons.get(id), px(36), th.onTile, th.accent, 0), ch[1], () -> id.equals(FolderLook.of(o).icon), marks, () -> {
+                        setLook(o, FolderLook.ICON, id);
+                        changed.run();
+                    });
+                }
+            }
+            r = strip(strips, T.t("Forma"));
+            for (int i = Shapes.AUTO; i < Shapes.COUNT; i++) {
+                final int v = i;
+                if (i == Shapes.AUTO) stripChip(r, T.t("Automatica"), null, () -> FolderLook.of(o).shape == v, marks, () -> {
+                    setLook(o, FolderLook.SHAPE, v);
+                    changed.run();
+                });
+                else stripDot(r, Shapes.sample(i, px(36), th.accent), Shapes.name(i), () -> FolderLook.of(o).shape == v, marks, () -> {
+                    setLook(o, FolderLook.SHAPE, v);
+                    changed.run();
+                });
+            }
+            r = strip(strips, T.t("Colore"));
+            String[] tn = {ref.kind() == 1 ? T.t("Come i widget") : T.t("Tonale"), T.t("Primario"), T.t("Secondario"), T.t("Terziario"), T.t("Trasparente"), T.t("Solo il bordo"), T.t("Accento")};
+            for (int v : new int[]{FolderLook.TONAL, FolderLook.PRIMARY, FolderLook.SECONDARY, FolderLook.TERTIARY, FolderLook.ACCENT, FolderLook.OUTLINE, FolderLook.CLEAR}) {
+                Runnable tap = () -> {
+                    setLook(o, FolderLook.TINT, v);
+                    changed.run();
+                };
+                JSONObject t = new JSONObject();
+                setLook(t, FolderLook.TINT, v);
+                int c = FolderLook.of(t).color(th);
+                if (c == 0 || v == FolderLook.TONAL) stripChip(r, tn[v], null, () -> FolderLook.of(o).tint == v, marks, tap);
+                else stripDot(r, colorDot(c), tn[v], () -> FolderLook.of(o).tint == v, marks, tap);
+            }
+            if (ref.kind() != 1) lookStrip(strips, T.t("Misura nelle sezioni"), o, FolderLook.SIZE, new String[]{T.t("Normale"), T.t("Grande: app toccabili"), T.t("Fascia a tutta larghezza")}, marks, changed);
+            lookStrip(strips, T.t("Si apre"), o, FolderLook.OPEN, new String[]{T.t("Al centro, dall'icona"), T.t("Dal basso"), T.t("A tutto schermo")}, marks, changed);
+            if (ref.kind() != 1) lookStrip(strips, T.t("Ordine delle app"), o, FolderLook.ORDER, new String[]{T.t("Come il cassetto"), T.t("A mano"), T.t("Più usate")}, marks, changed);
+            r = strip(strips, T.t("Altro"));
+            if (ref.kind() == 2) stripChip(r, T.t("Ripristina"), null, () -> false, marks, () -> {
+                FolderLook.clear(o);
+                refill.run();
+            });
+            else {
+                stripChip(r, T.t("Applica a tutti"), null, () -> false, marks, () -> {
+                    if (d[0] != null) d[0].dismiss();
+                    lookForAll(o);
+                });
+                if (FolderLook.own(o)) stripChip(r, T.t("Torna all'aspetto generale"), null, () -> false, marks, () -> {
+                    FolderLook.clear(o);
+                    refill.run();
+                });
+            }
+        };
+        show.run();
+        fill[0].run();
+        d[0] = Sheet.custom(this, th, ref.title(), box);
+    }
+
+    private static void setLook(JSONObject o, String k, Object v) {
+        try {
+            o.put(k, v);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void lookStrip(LinearLayout box, String title, JSONObject o, String key, String[] names, List<Runnable> marks, Runnable changed) {
+        LinearLayout r = strip(box, title);
+        for (int i = 0; i < names.length; i++) {
+            final int v = i;
+            stripChip(r, names[i], null, () -> {
+                FolderLook l = FolderLook.of(o);
+                return v == (key.equals(FolderLook.SIZE) ? l.size : key.equals(FolderLook.OPEN) ? l.open : l.order);
+            }, marks, () -> {
+                setLook(o, key, v);
+                changed.run();
+            });
+        }
     }
 
     // ---------- pagina a sinistra ----------
@@ -3503,6 +3865,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private void openFolder(Item folder) {
         List<String> keys = new ArrayList<>();
         for (String k : FolderTile.apps(folder)) if (appsByKey.containsKey(k)) keys.add(k);
+        final FolderLook lk = FolderLook.of(folder.data);
         FolderPopup.show(this, th, folder.view, FolderTile.name(folder), keys, new FolderPopup.Host() {
             @Override public Bitmap icon(String key, int size) { return iconFor(key, size); }
             @Override public String label(String key) { return labelFor(key); }
@@ -3510,6 +3873,17 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             @Override public void open(String key, View icon) { launch(appsByKey.get(key), icon); }
             @Override public void rename() { renameFolder(folder); }
             @Override public void addApps() { editFolderApps(folder); }
+            @Override public int where() { return lk.open; }
+            @Override public int color() { return lk.tint == FolderLook.TONAL ? 0 : lk.sheet(th); }
+            @Override public void menu() { onItemMenu(folder); }
+            @Override public void look() { folderEditor(itemRef(folder)); }
+            @Override public void takeOut(String key) { takeOutOfFolder(folder, key); }
+            @Override public void reorder(List<String> next) {
+                for (String k : FolderTile.apps(folder)) if (!next.contains(k)) next.add(k);
+                FolderTile.set(folder, FolderTile.name(folder), next);
+                saveLayout();
+                if (folder.view != null) folder.view.invalidate();
+            }
             @Override public void longPress(String key) {
                 AppEntry a = appsByKey.get(key);
                 if (a == null) return;
@@ -3932,35 +4306,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         return rx >= l[0] && rx < l[0] + v.getWidth() && ry >= l[1] && ry < l[1] + v.getHeight();
     }
 
-    private void folderLook(Item f) {
-        boolean cov = !FolderTile.cover(f).isEmpty();
-        boolean opens = !FolderTile.coverApp(f).isEmpty();
-        Sheet.list(this, th, T.t("Aspetto della cartella"),
-                new String[]{T.t("Anteprima delle app"), T.t("Copertina con un'app…"), T.t("Copertina che apre l'app…")},
-                !cov ? 0 : opens ? 2 : 1, w -> {
-                    if (w == 0) {
-                        FolderTile.setCover(f, "");
-                        saveLayout();
-                        if (f.view != null) f.view.invalidate();
-                        return;
-                    }
-                    final boolean open = w == 2;
-                    List<String> keys = FolderTile.apps(f);
-                    String[] names = new String[keys.size()];
-                    Bitmap[] icons = new Bitmap[keys.size()];
-                    for (int i = 0; i < keys.size(); i++) {
-                        names[i] = labelFor(keys.get(i));
-                        icons[i] = iconFor(keys.get(i), px(36));
-                    }
-                    Sheet.list(this, th, T.t("Copertina"), names, icons, keys.indexOf(FolderTile.cover(f)), x -> {
-                        FolderTile.setCover(f, keys.get(x), open);
-                        saveLayout();
-                        if (f.view != null) f.view.invalidate();
-                        if (open) toast(T.t("Tocca per aprire ") + names[x] + T.t(", scorri in su per la cartella"));
-                    }, null);
-                });
-    }
-
     private String itemTitle(Item it) {
         if (it.isApp() || "shortcut".equals(it.type)) return labelFor(it.data);
         if (it.isSys()) return "Widget";
@@ -3980,8 +4325,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                     labels.add(T.t("Apri la cartella"));
                     acts.add(() -> openFolder(it));
                 }
-                labels.add(T.t("Aspetto della cartella"));
-                acts.add(() -> folderLook(it));
+                labels.add(T.t("Aspetto e apertura"));
+                acts.add(() -> folderEditor(itemRef(it)));
                 break;
             case "photo": {
                 labels.add(T.t("Cambia foto"));
@@ -7823,8 +8168,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         cancel.recycle();
         // nel cassetto il menù compare subito; se il dito si sposta si chiude e parte il trascinamento
         if (src == SRC_DFOLDER && dragEntry != null) {
-            Sections.Section fs = sections.sectionOfEntry(dragEntry);
-            if (fs != null) dragMenu = folderMenu(fs, dragEntry);
+            dragMenu = folderMenu(dragEntry, dragSourceView);
         }
         if (src == SRC_DRAWER && key != null) {
             AppEntry a = appsByKey.get(key);
@@ -9521,8 +9865,10 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private void settingsApps(SettingsScreen st) {
         st.section(T.t("Cassetto delle app"));
         st.custom(drawerStyles());
-        st.row(SectionIcons.PALETTE, T.t("Personalizza il cassetto"), T.t("Contenitori, forma, colori, colonne, icone, nomi e modo di apertura"),
+        st.row(SectionIcons.PALETTE, T.t("Personalizza il cassetto"), T.t("Riquadri, forma, colori, colonne, icone, nomi e modo di apertura"),
                 () -> drawerEditor(-1));
+        st.row(SectionIcons.GRID, T.t("Aspetto dei contenitori"), T.t("Forma, colore, cosa mostrano, misura e apertura di contenitori e cartelle"),
+                () -> folderEditor(baseRef()));
         st.toggle(SectionIcons.BADGE, T.t("Segna le app nuove"),
                 T.t("Un punto accanto al nome delle app installate da poco, finché non le apri"),
                 prefs.getBoolean("newDot", true), on -> {
@@ -9845,8 +10191,9 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             }
             if (sec) intStrip(strips, T.t("Barra delle sezioni"), "drawerBar", 0, new String[]{T.t("Simboli e nomi"), T.t("Solo simboli"), T.t("Solo nomi")}, null, marks, changed);
             if ("pixel".equals(lk.style)) intStrip(strips, T.t("A prima vista"), "drawerTop", 0, new String[]{T.t("App suggerite in cima"), T.t("Solo l'elenco")}, null, marks, changed);
-            intStrip(strips, T.t("Contenitori"), "drawerBox", 0, DrawerLook.boxNames(lk.style), null, marks, changed);
-            r = strip(strips, T.t("Forma dei contenitori"));
+            if (!lib && !sec) intStrip(strips, T.t("Contenitori di app"), "drawerFolders", 0, new String[]{T.t("Nascosti: solo app"), T.t("Mostrati tra le app")}, null, marks, changed);
+            intStrip(strips, T.t("Riquadri"), "drawerBox", 0, DrawerLook.boxNames(lk.style), null, marks, changed);
+            r = strip(strips, T.t("Forma dei riquadri"));
             for (int i = 0; i <= DrawerLook.CUSTOM; i++) {
                 final int id = i;
                 stripDot(r, drawerShape(i), DrawerLook.shapeNames()[i], () -> prefs.getInt("drawerShape", 0) == id, marks, () -> {
@@ -9862,8 +10209,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 intStrip(strips, T.t("Angoli in alto"), "drawerTopR", 40, rn, rv, marks, changed);
                 intStrip(strips, T.t("Angoli in basso"), "drawerBotR", 16, rn, rv, marks, changed);
             }
-            intStrip(strips, T.t("Colore dei contenitori"), "drawerTint", 0, new String[]{T.t("Tonale"), T.t("Tre colori del tema"), T.t("Trasparente"), T.t("Solo il bordo")}, null, marks, changed);
-            intStrip(strips, T.t("Spazio tra i contenitori"), "drawerGap", 0, new String[]{T.t("Normale"), T.t("Stretto"), T.t("Ampio")}, null, marks, changed);
+            intStrip(strips, T.t("Colore dei riquadri"), "drawerTint", 0, new String[]{T.t("Tonale"), T.t("Tre colori del tema"), T.t("Trasparente"), T.t("Solo il bordo")}, null, marks, changed);
+            intStrip(strips, T.t("Spazio tra i riquadri"), "drawerGap", 0, new String[]{T.t("Normale"), T.t("Stretto"), T.t("Ampio")}, null, marks, changed);
             intStrip(strips, T.t("Apertura del cassetto"), "drawerEnter", 0, DrawerLook.enterNames(), null, marks, changed);
             intStrip(strips, T.t("Colonne"), "drawerCols", 0, new String[]{T.t("Come la home"), "4", "5", "6", "7"}, new int[]{0, 4, 5, 6, 7}, marks, changed);
             r = strip(strips, T.t("Icone"));

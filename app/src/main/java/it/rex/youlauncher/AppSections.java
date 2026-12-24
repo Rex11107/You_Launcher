@@ -21,6 +21,7 @@ import android.widget.TextView;
 import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -35,9 +36,9 @@ class AppSections extends LinearLayout {
         List<HomeActivity.AppEntry> apps();
         void launchKey(String key, View v);
         void appLongPress(String key, View icon);
-        void folderClick(Sections.Section s, Sections.Entry f);
-        void folderLongPress(Sections.Section s, Sections.Entry f);
-        void folderDrag(Sections.Section s, Sections.Entry f, View icon);
+        void folderClick(Sections.Entry f, View icon);
+        void folderLongPress(Sections.Entry f);
+        void folderDrag(Sections.Entry f, View icon);
         void sectionMenu(int index);
         void allMenu();
         void newSection();
@@ -333,9 +334,28 @@ class AppSections extends LinearLayout {
         return apps;
     }
 
+    /** Voci dell'elenco alfabetico: le app e, se scelto, i contenitori al posto delle app che raccolgono. */
+    private List<Sections.Entry> mixed(Set<String> hidden) {
+        List<HomeActivity.AppEntry> apps = sortedApps(hidden);
+        if (look().folders == 0 || model == null) return entries(apps);
+        Set<String> inside = new HashSet<>();
+        List<Sections.Entry> out = new ArrayList<>();
+        for (Sections.Section s : model.list) {
+            for (Sections.Entry e : Sections.visible(s, hidden, false, host)) {
+                if (!e.isFolder()) continue;
+                out.add(e);
+                inside.addAll(e.apps);
+            }
+        }
+        for (Sections.Entry e : entries(apps)) if (!inside.contains(e.app)) out.add(e);
+        final Collator coll = Collator.getInstance(T.loc());
+        Collections.sort(out, (x, y) -> coll.compare(x.isFolder() ? T.t(x.name) : host.labelFor(x.app), y.isFolder() ? T.t(y.name) : host.labelFor(y.app)));
+        return out;
+    }
+
     /** Stile "A pagine": l'elenco alfabetico diviso in pagine da scorrere di lato, come su One UI. */
     private void addPagedPages(Set<String> hidden) {
-        List<HomeActivity.AppEntry> apps = sortedApps(hidden);
+        List<Sections.Entry> apps = mixed(hidden);
         int cols = cols();
         int avail = getHeight() > 0 ? getHeight() : Math.round(getResources().getDisplayMetrics().heightPixels * 0.7f);
         int cellH = Math.min(px(54 * AppTile.SCALE), Math.round((getResources().getDisplayMetrics().widthPixels - px(40))
@@ -358,7 +378,7 @@ class AppSections extends LinearLayout {
             col.addView(searchPill());
             List<Cell> list = new ArrayList<>();
             int from = pg * per, to = Math.min(apps.size(), from + per);
-            fillApps(col, entries(apps.subList(from, to)), null, list, mode, pg);
+            fillApps(col, apps.subList(from, to), null, list, mode, pg);
             // numero di pagina in fondo
             TextView num = new TextView(getContext());
             num.setText((pg + 1) + " / " + pagedCount);
@@ -607,7 +627,7 @@ class AppSections extends LinearLayout {
             }
             Sections.Entry e = new Sections.Entry();
             e.app = keys.get(i);
-            line.addView(cell(e, null), new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            line.addView(cell(e, null, 1), new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
         for (int i = keys.size() % cols; i != 0 && i < cols; i++) line.addView(new View(getContext()), new LayoutParams(0, 1, 1f));
         LayoutParams lp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -681,7 +701,7 @@ class AppSections extends LinearLayout {
             if (mode == DrawerLook.NONE) divider(col);
         }
 
-        fillApps(col, entries(apps), null, list, mode, 2);
+        fillApps(col, mixed(hidden), null, list, mode, 2);
         cells.add(list);
         scrolls.add(sv);
         pager.addView(sv);
@@ -753,13 +773,12 @@ class AppSections extends LinearLayout {
         while (at < list.size()) {
             int end = list.size();
             LinearLayout to = col;
-            if (mode == DrawerLook.PER_ROW) end = Math.min(end, at + cols);
-            else if (mode == DrawerLook.PER_LETTER) {
+            if (mode == DrawerLook.PER_LETTER) {
                 String l = letter(list.get(at));
                 end = at + 1;
                 while (end < list.size() && letter(list.get(end)).equals(l)) end++;
             }
-            if (mode > DrawerLook.NONE && mode != DrawerLook.PER_APP) to = container(col, mode == DrawerLook.SINGLE ? tone : group++);
+            if (mode == DrawerLook.SINGLE || mode == DrawerLook.PER_LETTER) to = container(col, mode == DrawerLook.SINGLE ? tone : group++);
             if (mode == DrawerLook.PER_LETTER) {
                 TextView h = smallText(letter(list.get(at)), look().tint == 1 ? look().ink(th, group - 1) : th.accent);
                 h.setTypeface(th.labelFace);
@@ -767,32 +786,75 @@ class AppSections extends LinearLayout {
                 h.setPadding(px(18), px(4), px(18), 0);
                 to.addView(h);
             }
-            LinearLayout row = null;
-            for (int i = at; i < end; i++) {
-                int c = (i - at) % cols;
-                if (c == 0) {
-                    row = new LinearLayout(getContext());
-                    row.setOrientation(HORIZONTAL);
-                    LayoutParams rl = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                    if (mode == DrawerLook.PER_APP) rl.bottomMargin = px(look().gap());
-                    to.addView(row, rl);
-                }
-                Cell cell = cell(list.get(i), sec);
-                out.add(cell);
-                LayoutParams lp = new LayoutParams(0, mode == DrawerLook.PER_APP ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                if (mode == DrawerLook.PER_APP) {
-                    cell.setBackground(cardBg(c));
-                    lp.leftMargin = lp.rightMargin = px(Math.max(1, look().gap() / 2f - 1));
-                }
-                row.addView(cell, lp);
-            }
-            for (int i = (end - at) % cols; i != 0 && i < cols; i++) {
-                // Space e non View: con i riquadri alti quanto la riga, una View vuota la allungherebbe fino in fondo
-                LayoutParams lp = new LayoutParams(0, mode == DrawerLook.PER_APP ? ViewGroup.LayoutParams.MATCH_PARENT : 1, 1f);
-                if (mode == DrawerLook.PER_APP) lp.leftMargin = lp.rightMargin = px(Math.max(1, look().gap() / 2f - 1));
-                row.addView(new android.widget.Space(getContext()), lp);
+            List<Sections.Entry> left = new ArrayList<>(list.subList(at, end));
+            while (!left.isEmpty()) {
+                LinearLayout row = new LinearLayout(getContext());
+                row.setOrientation(HORIZONTAL);
+                LayoutParams rl = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                if (mode == DrawerLook.PER_APP) rl.bottomMargin = px(look().gap());
+                (mode == DrawerLook.PER_ROW ? container(col, group++) : to).addView(row, rl);
+                int size = sec == null ? FolderLook.NORMAL : size(left.get(0));
+                if (size == FolderLook.BAND) put(row, left.remove(0), sec, out, mode, 0, cols, cols);
+                else if (size == FolderLook.BIG && cols > 2) bigRow(row, left, sec, out, mode, cols);
+                else if (size == FolderLook.BIG) put(row, left.remove(0), sec, out, mode, 0, cols, 2);
+                else smallRow(row, left, sec, out, mode, 0, cols);
             }
             at = end;
+        }
+    }
+
+    private static int size(Sections.Entry e) {
+        return e.isFolder() ? FolderLook.of(e.look).size : FolderLook.NORMAL;
+    }
+
+    /** Aggiunge alla riga una cella larga span colonne. first = colonna di partenza (per i colori). */
+    private void put(LinearLayout row, Sections.Entry e, Sections.Section sec, List<Cell> out, int mode, int first, int span, int wide) {
+        Cell cell = cell(e, sec, wide);
+        out.add(cell);
+        LayoutParams lp = new LayoutParams(0, mode == DrawerLook.PER_APP ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT, span);
+        if (mode == DrawerLook.PER_APP) {
+            cell.setBackground(cardBg(first));
+            lp.leftMargin = lp.rightMargin = px(Math.max(1, look().gap() / 2f - 1));
+        }
+        row.addView(cell, lp);
+    }
+
+    /** Riempie una riga con le prossime voci di misura normale; quelle grandi aspettano la riga dopo, senza lasciare buchi. */
+    private void smallRow(LinearLayout row, List<Sections.Entry> left, Sections.Section sec, List<Cell> out, int mode, int first, int cols) {
+        int c = 0;
+        for (int i = 0; i < left.size() && c < cols; ) {
+            if (sec != null && size(left.get(i)) != FolderLook.NORMAL) i++;
+            else put(row, left.remove(i), sec, out, mode, first + c++, 1, 1);
+        }
+        for (; c < cols; c++) {
+            // Space e non View: con i riquadri alti quanto la riga, una View vuota la allungherebbe fino in fondo
+            LayoutParams lp = new LayoutParams(0, mode == DrawerLook.PER_APP ? ViewGroup.LayoutParams.MATCH_PARENT : 1, 1f);
+            if (mode == DrawerLook.PER_APP) lp.leftMargin = lp.rightMargin = px(Math.max(1, look().gap() / 2f - 1));
+            row.addView(new android.widget.Space(getContext()), lp);
+        }
+    }
+
+    /** Contenitore grande (2×2) con accanto due righe di app, o un altro contenitore grande. */
+    private void bigRow(LinearLayout row, List<Sections.Entry> left, Sections.Section sec, List<Cell> out, int mode, int cols) {
+        put(row, left.remove(0), sec, out, mode, 0, 2, 2);
+        boolean small = false;
+        for (Sections.Entry e : left) small |= size(e) == FolderLook.NORMAL;
+        int at = 2;
+        while (!small && at + 2 <= cols && !left.isEmpty() && size(left.get(0)) == FolderLook.BIG) {
+            put(row, left.remove(0), sec, out, mode, at, 2, 2);
+            at += 2;
+        }
+        if (at >= cols) return;
+        LinearLayout side = new LinearLayout(getContext());
+        side.setOrientation(VERTICAL);
+        row.addView(side, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, cols - at));
+        for (int r = 0; r < 2 && small; r++) {
+            LinearLayout line = new LinearLayout(getContext());
+            line.setOrientation(HORIZONTAL);
+            LayoutParams ll = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (r == 0 && mode == DrawerLook.PER_APP) ll.bottomMargin = px(look().gap());
+            side.addView(line, ll);
+            smallRow(line, left, sec, out, mode, at, cols - at);
         }
     }
 
@@ -902,7 +964,8 @@ class AppSections extends LinearLayout {
         return r;
     }
 
-    private Cell cell(Sections.Entry e, Sections.Section sec) {
+    /** Cella di un'app o di un contenitore; wide = colonne occupate (2 = contenitore grande, tutte = fascia). */
+    private Cell cell(Sections.Entry e, Sections.Section sec, int wide) {
         Cell c = new Cell(getContext(), e);
         c.setOrientation(VERTICAL);
         c.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -912,23 +975,36 @@ class AppSections extends LinearLayout {
         int maxS = Math.round((getResources().getDisplayMetrics().widthPixels - px(40)) / (float) cols() * 0.78f);
         int s = Math.min(px(54 * AppTile.SCALE * ICON), maxS);
         if (e.isFolder()) {
-            Item fake = new Item("folder", 0, 0, 1, 1, 0, 0);
+            Item fake = new Item("folder", 0, 0, wide, wide == 2 ? 2 : 1, 0, 0);
             List<String> vis = new ArrayList<>();
             Set<String> hidden = host.hiddenKeys();
             for (String k : e.apps) if (!hidden.contains(k)) vis.add(k);
-            if (alpha) {
-                final Collator col = Collator.getInstance(T.loc());
-                Collections.sort(vis, (x, y) -> col.compare(host.labelFor(x), host.labelFor(y)));
-            }
-            FolderTile.set(fake, e.name, vis);
-            icon = new FolderTile(getContext(), fake, host, th);
-            icon.setClickable(false);
-            c.setOnClickListener(v -> host.folderClick(sec, e));
-            final View fIcon = icon;
-            c.setOnLongClickListener(v -> {
-                host.folderDrag(sec, e, fIcon);
+            if (e.look != null) fake.data = e.look.toString();
+            FolderTile.set(fake, e.name, FolderLook.of(e.look).sorted(vis, !alpha, host));
+            final FolderTile ft = new FolderTile(getContext(), fake, host, th);
+            ft.drawer = true;
+            icon = ft;
+            final Runnable tap = () -> {
+                // le icone di un contenitore grande si aprono da sole; la copertina può aprire la sua app
+                int i = wide > 1 ? ft.tappedIndex() : -1;
+                List<String> in = FolderTile.apps(fake);
+                String cover = FolderTile.coverApp(fake);
+                if (i >= 0 && i < in.size()) host.launchKey(in.get(i), ft);
+                else if (!cover.isEmpty()) host.launchKey(cover, ft);
+                else host.folderClick(e, ft);
+            };
+            OnLongClickListener hold = v -> {
+                if (sec == null) host.folderLongPress(e);
+                else host.folderDrag(e, ft);
                 return true;
-            });
+            };
+            icon.setClickable(false);
+            if (wide > 1) {
+                ft.setOnClickListener(v -> tap.run());
+                ft.setOnLongClickListener(hold);
+                c.setOnClickListener(v -> host.folderClick(e, ft));
+            } else c.setOnClickListener(v -> tap.run());
+            c.setOnLongClickListener(hold);
         } else {
             ImageView iv = new ImageView(getContext());
             iv.setImageBitmap(host.iconFor(e.app, s));
@@ -945,7 +1021,12 @@ class AppSections extends LinearLayout {
             });
         }
         c.icon = icon;
-        c.addView(icon, new LayoutParams(s, s));
+        if (wide > 1) {
+            float colW = (getResources().getDisplayMetrics().widthPixels - px(40)) / (float) cols();
+            int w = Math.round(colW * wide) - px(20);
+            // grande: quadrato, alto come due righe di app; fascia: una riga di icone a tutta larghezza
+            c.addView(icon, wide == 2 ? new LayoutParams(Math.min(w, Math.round(s * 2.6f)), Math.min(w, Math.round(s * 2.6f))) : new LayoutParams(w, Math.round(s * 1.35f)));
+        } else c.addView(icon, new LayoutParams(s, s));
         TextView tv = new TextView(getContext());
         if (!e.isFolder() && host.isNewApp(e.app)) {
             android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder("\u25CF " + host.labelFor(e.app));

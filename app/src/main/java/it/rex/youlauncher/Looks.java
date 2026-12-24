@@ -18,7 +18,7 @@ final class Looks {
     static final String[] KEYS = {"mode", "accentC", "material", "smoothCorners", "font", "wall", "wallDim", "tiltLight",
             "icons", "iconPack", "iconShape", "iconShapes", "iconScale", "dimIcons", "labels", "labelSize", "labelColor", "indicator",
             "dockBg", "dockAlpha", "dockRadius", "widgetShape", "widgetCatShapes", "widgetFont", "widgetColor", "widgetScale", "widgetLabels",
-            "drawerStyle", "drawerBgL", "drawerIcon", "drawerNames", "drawerShape", "drawerGlance", "drawerCards", "drawerSecOpen", "drawerTint", "drawerEnter", "drawerTop", "drawerBar", "drawerBox", "drawerGap", "drawerTopR", "drawerBotR", "widgetHue", "widgetSkin", "widgetPress", "panelBgL", "panelCard", "panelRadius", "panelText",
+            "drawerStyle", "drawerBgL", "drawerIcon", "drawerNames", "drawerShape", "drawerGlance", "drawerCards", "drawerSecOpen", "drawerTint", "drawerEnter", "drawerTop", "drawerBar", "drawerBox", "drawerGap", "drawerTopR", "drawerBotR", "drawerFolders", "folderLook", "widgetHue", "widgetSkin", "widgetPress", "panelBgL", "panelCard", "panelRadius", "panelText",
             "badgeStyle", "badgeSize", "badgePos", "badgeColor"};
     /** Aspetto del singolo widget. */
     static final String[] ITEM = {"skin", "style", "color", "font", "shape", "size"};

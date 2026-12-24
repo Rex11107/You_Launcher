@@ -21,6 +21,7 @@ final class Sections {
         String app;          // app singola (chiave)
         String name;         // contenitore: nome
         List<String> apps;   // contenitore: chiavi delle app
+        JSONObject look;     // contenitore: aspetto proprio (vedi FolderLook) e copertina; null = quello generale
 
         boolean isFolder() {
             return apps != null;
@@ -65,6 +66,7 @@ final class Sections {
                             en.apps = new ArrayList<>();
                             JSONArray l = x.getJSONArray("l");
                             for (int k = 0; k < l.length(); k++) en.apps.add(l.getString(k));
+                            en.look = x.optJSONObject("k");
                         } else {
                             en.app = x.optString("a", "");
                             if (en.app.isEmpty()) continue;
@@ -96,6 +98,7 @@ final class Sections {
                         JSONArray l = new JSONArray();
                         for (String k : en.apps) l.put(k);
                         x.put("l", l);
+                        if (en.look != null && en.look.length() > 0) x.put("k", en.look);
                     } else x.put("a", en.app);
                     e.put(x);
                 }
@@ -185,6 +188,7 @@ final class Sections {
                         e.app = keep.get(0);
                         e.apps = null;
                         e.name = null;
+                        e.look = null;
                         changed = true;
                     }
                 } else if (!installed.contains(e.app) || !placed.add(e.app)) {
@@ -246,6 +250,7 @@ final class Sections {
                         e.app = e.apps.get(0);
                         e.apps = null;
                         e.name = null;
+                        e.look = null;
                     }
                 }
             }
