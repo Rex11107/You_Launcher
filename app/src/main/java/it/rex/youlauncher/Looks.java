@@ -20,6 +20,11 @@ final class Looks {
             "dockBg", "dockAlpha", "dockRadius", "widgetShape", "widgetCatShapes", "widgetFont", "widgetColor", "widgetScale", "widgetLabels",
             "drawerStyle", "drawerBgL", "drawerIcon", "drawerNames", "drawerShape", "drawerGlance", "drawerCards", "drawerSecOpen", "drawerTint", "drawerEnter", "drawerTop", "drawerBar", "drawerBox", "drawerGap", "drawerTopR", "drawerBotR", "drawerFolders", "folderLook", "widgetHue", "widgetSkin", "widgetPress", "panelBgL", "panelCard", "panelRadius", "panelText",
             "badgeStyle", "badgeSize", "badgePos", "badgeColor"};
+    /** I temi pronti non toccano queste: pacchetto di icone e cassetto sono scelte a parte. */
+    static boolean kept(String k) {
+        return "iconPack".equals(k) || k.startsWith("drawer");
+    }
+
     /** Aspetto del singolo widget. */
     static final String[] ITEM = {"skin", "style", "color", "font", "shape", "size"};
 
@@ -89,12 +94,13 @@ final class Looks {
     /** Applica il tema alle impostazioni e ai widget (che poi vanno salvati con la disposizione). */
     static void apply(SharedPreferences p, List<Item> leaves, JSONObject look) {
         SharedPreferences.Editor e = p.edit();
-        for (String k : KEYS) e.remove(k);
+        boolean preset = !look.has("widgets") && look.has("all");
+        for (String k : KEYS) if (!preset || !kept(k)) e.remove(k);
         JSONObject data = look.optJSONObject("prefs");
         if (data != null) {
             for (String k : KEYS) {
                 JSONObject o = data.optJSONObject(k);
-                if (o == null) continue;
+                if (o == null || preset && kept(k)) continue;
                 String t = o.optString("t");
                 if (!Backup.typeOk(k, t)) continue;
                 switch (t) {
@@ -155,12 +161,12 @@ final class Looks {
 
     // ---------- temi pronti ----------
 
-    private static JSONObject make(String id, String name, int tone, Object... kv) {
+    private static JSONObject make(String id, String name, String info, int tone, Object... kv) {
         JSONObject o = new JSONObject();
         try {
             JSONObject data = new JSONObject();
             for (int i = 0; i + 1 < kv.length; i += 2) put(data, (String) kv[i], kv[i + 1]);
-            o.put("id", id).put("name", name).put("prefs", data).put("all", tone);
+            o.put("id", id).put("name", name).put("info", info).put("prefs", data).put("all", tone);
         } catch (Exception ignored) {
         }
         return o;
@@ -168,13 +174,13 @@ final class Looks {
 
     static JSONObject[] ready() {
         return new JSONObject[]{
-                make("p_pixel", T.t("Di base"), 0),
-                make("p_glass", T.t("Vetro notturno"), 4, "mode", "dark", "material", "glass", "drawerBgL", 60, "panelBgL", 60,
+                make("p_pixel", T.t("Di base"), T.t("Colori dello sfondo e carattere di sistema"), 0),
+                make("p_glass", T.t("Vetro notturno"), T.t("Sempre scuro, superfici e dock traslucidi"), 4, "mode", "dark", "material", "glass", "panelBgL", 60,
                         "dockBg", true, "dockAlpha", 40, "indicator", 1),
-                make("p_paper", T.t("Editoriale"), 3, "font", "@elegant", "panelCard", 2, "panelRadius", 12, "indicator", 2,
+                make("p_paper", T.t("Editoriale"), T.t("Carattere elegante, widget neutri, angoli più netti"), 3, "font", "@elegant", "panelCard", 2, "panelRadius", 12, "indicator", 2,
                         "dockRadius", 14, "iconShape", 2),
-                make("p_retro", T.t("Rétro"), 0, "font", "@retro", "accentC", 0xFFE8732A, "iconShape", 8, "indicator", 1, "dockBg", true),
-                make("p_min", T.t("Essenziale"), 3, "font", "@thin", "labels", false, "drawerNames", 1, "panelCard", 3, "indicator", 3)
+                make("p_retro", T.t("Rétro"), T.t("Arancio, carattere rétro, sfondo del dock"), 0, "font", "@retro", "accentC", 0xFFE8732A, "iconShape", 8, "indicator", 1, "dockBg", true),
+                make("p_min", T.t("Essenziale"), T.t("Carattere sottile, niente nomi sotto le app, widget neutri"), 3, "font", "@thin", "labels", false, "panelCard", 3, "indicator", 3)
         };
     }
 

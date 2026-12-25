@@ -96,6 +96,19 @@ final class BatteryProbe {
         }
     };
 
+    /** Capacità della batteria in mAh, da quanto contiene adesso e dalla percentuale; 0 se il telefono non lo dice. */
+    static float capacity(Context c) {
+        BatteryManager b = (BatteryManager) c.getSystemService(Context.BATTERY_SERVICE);
+        if (b == null) return 0;
+        return capacity(b.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER), b.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY));
+    }
+
+    static float capacity(int microAh, int percent) {
+        if (microAh <= 0 || percent < 10 || percent > 100) return 0;
+        float mah = microAh / 10f / percent;
+        return mah < 1500 || mah > 15000 ? 0 : mah;
+    }
+
     static float[] means(float[] sum, int[] n) {
         float[] m = new float[3];
         for (int p = 0; p < ORDER.length; p++) {

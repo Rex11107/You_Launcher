@@ -232,6 +232,15 @@ final class Sheet {
     }
 
     static Dialog confirm(Activity a, Theme th, String title, String message, String ok, Runnable onOk) {
+        return message(a, th, title, message, ok, true, onOk);
+    }
+
+    /** Solo da leggere: un pulsante per chiudere, niente da annullare. */
+    static Dialog info(Activity a, Theme th, String title, String message) {
+        return message(a, th, title, message, "OK", false, () -> { });
+    }
+
+    private static Dialog message(Activity a, Theme th, String title, String message, String ok, boolean cancel, Runnable onOk) {
         float dp = a.getResources().getDisplayMetrics().density;
         Dialog d = base(a);
         LinearLayout box = panel(a, th, title);
@@ -242,7 +251,7 @@ final class Sheet {
         msg.setTextColor(th.sub);
         msg.setPadding(px(dp, 14), 0, px(dp, 14), px(dp, 8));
         box.addView(msg);
-        box.addView(buttons(a, th, dp, d, ok, () -> {
+        box.addView(buttons(a, th, dp, cancel ? d : null, ok, () -> {
             d.dismiss();
             onOk.run();
         }));
@@ -487,7 +496,7 @@ final class Sheet {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.END);
         row.setPadding(0, px(dp, 14), px(dp, 4), 0);
-        row.addView(pill(a, th, dp, T.t("Annulla"), false, v -> d.dismiss()));
+        if (d != null) row.addView(pill(a, th, dp, T.t("Annulla"), false, v -> d.dismiss()));
         View okv = pill(a, th, dp, ok, true, v -> onOk.run());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -542,10 +551,27 @@ final class Sheet {
 
     /** Pannello con contenuto libero, scorrevole: alto quanto serve, al massimo il 72% dello schermo. */
     static Dialog custom(Activity a, Theme th, String title, View content) {
+        return custom(a, th, title, null, 0, content);
+    }
+
+    /** Come sopra, con una parte alta fixedH che resta ferma mentre il resto scorre (es. un'anteprima). */
+    static Dialog custom(Activity a, Theme th, String title, View fixed, int fixedH, View content) {
         float dp = a.getResources().getDisplayMetrics().density;
         Dialog d = base(a);
         LinearLayout box = panel(a, th, title);
-        final int max = (int) (a.getResources().getDisplayMetrics().heightPixels * 0.72f);
+        int all = (int) (a.getResources().getDisplayMetrics().heightPixels * 0.72f);
+        if (fixed != null && all - fixedH < px(dp, 200)) {
+            // schermo basso: ferma ruberebbe tutto lo spazio, quindi scorre anche lei
+            LinearLayout both = new LinearLayout(a);
+            both.setOrientation(LinearLayout.VERTICAL);
+            both.addView(fixed, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, fixedH));
+            both.addView(content);
+            content = both;
+        } else if (fixed != null) {
+            box.addView(fixed, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, fixedH));
+            all -= fixedH;
+        }
+        final int max = all;
         ScrollView sv = new ScrollView(a) {
             @Override
             protected void onMeasure(int w, int h) {

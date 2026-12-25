@@ -3,7 +3,6 @@ package it.rex.youlauncher;
 import android.app.WallpaperColors;
 import android.app.WallpaperManager;
 import android.content.Context;
-import android.graphics.Color;
 import android.os.Build;
 
 /**
@@ -108,9 +107,10 @@ final class Palette {
     private int computed(int f, int t) {
         float h = hue, s;
         switch (f) {
-            case A1: s = Math.max(sat, 0.45f); break;
+            // un colore di partenza quasi grigio resta grigio, invece di prendere una tinta che non ha
+            case A1: s = grey() ? sat : Math.max(sat, 0.45f); break;
             case A2: s = Math.min(sat, 1f) * 0.35f; break;
-            case A3: h = (hue + 60f) % 360f; s = Math.max(sat, 0.4f) * 0.75f; break;
+            case A3: h = (hue + 60f) % 360f; s = grey() ? sat : Math.max(sat, 0.4f) * 0.75f; break;
             case N1: s = 0.06f; break;
             default: s = 0.12f; break;
         }
@@ -118,17 +118,52 @@ final class Palette {
         float l = t / 100f;
         float edge = 1f - Math.abs(l - 0.5f) * 2f;
         float ss = s * (0.35f + 0.65f * (float) Math.sqrt(Math.max(0f, edge)));
-        return Color.HSVToColor(hsvFromHsl(h, ss, l));
+        if (f == N1 || f == N2 || t <= 0 || t >= 100) return rgb(h, ss, l);
+        // un giallo e un blu con la stessa "l" non sono chiari uguale: si cerca quella che dà il tono giusto
+        // all'occhio (L* da 0 a 100, come in Material 3), così il testo si legge con ogni colore
+        float lo = 0, hi = 1;
+        for (int i = 0; i < 12; i++) {
+            float mid = (lo + hi) / 2f;
+            if (lstar(rgb(h, ss, mid)) < t) lo = mid;
+            else hi = mid;
+        }
+        return rgb(h, ss, (lo + hi) / 2f);
     }
 
-    private static float[] hsvFromHsl(float h, float s, float l) {
-        float v = l + s * Math.min(l, 1 - l);
-        float sv = v == 0 ? 0 : 2 * (1 - l / v);
-        return new float[]{h, sv, v};
+    private boolean grey() {
+        return sat < 0.08f;
+    }
+
+    /** Da tinta, saturazione e luminosità (HSL) a colore opaco. */
+    static int rgb(float h, float s, float l) {
+        float a = s * Math.min(l, 1 - l);
+        int[] c = new int[3];
+        int[] n = {0, 8, 4};
+        for (int i = 0; i < 3; i++) {
+            float k = (n[i] + h / 30f) % 12f;
+            c[i] = Math.max(0, Math.min(255, Math.round(255 * (l - a * Math.max(-1f, Math.min(1f, Math.min(k - 3f, 9f - k)))))));
+        }
+        return 0xFF000000 | c[0] << 16 | c[1] << 8 | c[2];
+    }
+
+    /** Luminosità percepita (L*), da 0 a 100. */
+    static float lstar(int col) {
+        double y = 0.2126 * lin(col >> 16 & 255) + 0.7152 * lin(col >> 8 & 255) + 0.0722 * lin(col & 255);
+        return (float) (y <= 0.008856 ? y * 903.3 : 116 * Math.cbrt(y) - 16);
+    }
+
+    private static double lin(int v) {
+        double x = v / 255.0;
+        return x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+    }
+
+    /** Solo per le prove: la palette calcolata da un colore, senza telefono. */
+    static Palette from(int seed) {
+        return new Palette(null, false, seed);
     }
 
     private static float[] hsl(int col) {
-        float r = Color.red(col) / 255f, g = Color.green(col) / 255f, b = Color.blue(col) / 255f;
+        float r = (col >> 16 & 255) / 255f, g = (col >> 8 & 255) / 255f, b = (col & 255) / 255f;
         float max = Math.max(r, Math.max(g, b)), min = Math.min(r, Math.min(g, b));
         float l = (max + min) / 2f, h = 0, s = 0;
         if (max != min) {

@@ -2,6 +2,29 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.53
+**Impostazioni senza salti**
+- Cambiando un'opzione d'aspetto si resta nella stessa voce, allo stesso punto e sulla stessa pagina della home. Prima le impostazioni rientravano da capo e la home tornava alla prima pagina.
+- Fluido/Risparmio si cambia senza riavviare la home. Gli interruttori hanno la stessa velocità a 60 e a 120 Hz.
+
+**Gesto indietro**
+- La pagina esce da dove l'ha portata il dito, senza ripassare dal centro.
+
+**Vedere prima di scegliere**
+- "Stile delle icone" mostra i cinque stili con le tue app.
+- In "Personalizza il cassetto" l'anteprima resta ferma in alto mentre scorri le opzioni.
+
+**Colori**
+- Con i colori scelti a mano i testi si leggono bene con ogni tinta: Acqua, Ambra e Verde sono un po' più scuri nel tema chiaro. "Grigio" è davvero grigio. I colori che Android prende dallo sfondo non cambiano.
+
+**Temi e testi**
+- Dopo un tema compare "Annulla", che riporta esattamente l'aspetto di prima.
+- I temi pronti lasciano stare pacchetto di icone e cassetto, e ognuno dice cosa cambia.
+- "Home essenziale" ora si chiama "Svuota la home". Se c'è un colore unico per i widget, "Colori tra i widget" spiega perché non ha effetto. L'avviso sulle animazioni ridotte non sembra più un errore.
+
+**Prova della batteria**
+- Il risultato dice anche quanta batteria costa ogni ora sulla home, e ha solo il pulsante OK.
+
 ## 1.0.52
 **Copie automatiche della home**
 - Il launcher salva da solo una copia della home al giorno e tiene le ultime sette. Si riaprono da Impostazioni → Sistema → "Copie automatiche della home".

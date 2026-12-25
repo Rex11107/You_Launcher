@@ -15,6 +15,7 @@ final class PillSwitch extends View {
     private final Theme th;
     private final float dp;
     private float pos;
+    private long last;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
 
@@ -35,9 +36,16 @@ final class PillSwitch extends View {
     protected void onDraw(Canvas cv) {
         float target = on ? 1f : 0f;
         if (Math.abs(pos - target) > 0.01f) {
-            pos += (target - pos) * 0.35f;
+            // conta il tempo passato, non i fotogrammi: stessa velocità a 60 e a 120 Hz
+            long now = android.os.SystemClock.uptimeMillis();
+            float dt = last == 0 ? 8f : Math.min(50f, now - last);
+            last = now;
+            pos = Motion.systemOn() ? pos + (target - pos) * (1f - (float) Math.exp(-dt / 38f)) : target;
             postInvalidateOnAnimation();
-        } else pos = target;
+        } else {
+            pos = target;
+            last = 0;
+        }
         float W = getWidth(), H = getHeight();
         r.set(0, 0, W, H);
         p.setStyle(Paint.Style.FILL);

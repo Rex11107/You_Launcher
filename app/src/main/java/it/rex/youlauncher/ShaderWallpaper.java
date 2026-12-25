@@ -343,10 +343,11 @@ public class ShaderWallpaper extends WallpaperService {
                 prog = buildProgram(ShaderWallpaper.this, scene);
                 progScene = scene;
             }
-            if (lastNs != 0) clock += Math.max(0, Math.min(0.1f, (now - lastNs) / 1e9f));
+            float gone = lastNs == 0 ? 1f / FPS[scene] : Math.max(0, Math.min(0.1f, (now - lastNs) / 1e9f));
+            if (lastNs != 0) clock += gone;
             lastNs = now;
             if (clock > 3600f) clock -= 3600f;
-            shown += (shift - shown) * 0.2f;
+            shown += (shift - shown) * (1f - (float) Math.exp(-gone / 0.14f)); // a tempo: uguale in tutte le scene
             if (Math.abs(shift - shown) < 0.002f) shown = shift;
             tap[0] = tapX;
             tap[1] = tapY;

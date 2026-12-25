@@ -236,6 +236,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         WidgetTile.bigText = Math.max(1f, Math.min(1.3f, cfg.fontScale));
         cfgWidth = cfg.screenWidthDp;
         prefs = getSharedPreferences("dot", MODE_PRIVATE);
+        self = new java.lang.ref.WeakReference<>(this);
         ensureLayout();
         if (prefs.contains("lockCover")) forgetLockCover();
         final String rescued = HomeCopies.rescue(this, prefs);
@@ -370,21 +371,24 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             getIntent().removeExtra(ImportActivity.EXTRA_FILE);
             ui.postDelayed(() -> offerSharedLayout(ok), 700);
         }
+        // riavvio della home per una modifica: si resta sulla stessa pagina e, se erano aperte, nelle impostazioni
+        long away = saved == null ? Long.MAX_VALUE : android.os.SystemClock.elapsedRealtime() - saved.getLong("at", 0);
+        startPage = away >= 0 && away < 10000 ? saved.getInt("page", 0) : 0;
         buildPages();
         root.post(this::fitToScreen);
         if (saved != null && saved.getBoolean("set", false)) {
-            final int y = saved.getInt("setY", 0);
-            final int page = saved.getInt("setPage", SP_MAIN);
-            root.post(() -> {
-                showSettings();
-                if (page != SP_MAIN) {
-                    settingsPage = page; // dopo un riavvio della home si resta nella stessa categoria
-                    fillSettings();
-                }
-                settings.scrollTo(y);
-            });
+            settingsAtRest(saved.getInt("setPage", SP_MAIN), saved.getInt("setY", 0), saved.getString("setQ", ""));
+        }
+        if (themeSnack != null) {
+            final Runnable undo = themeSnack;
+            final String what = themeSnackText;
+            themeSnack = null;
+            root.post(() -> snack(what, T.t("Annulla"), undo));
         }
     }
+
+    /** Pagina della home da cui ripartire dopo un riavvio. */
+    private int startPage;
 
     @Override
     protected void onSaveInstanceState(Bundle out) {
@@ -397,6 +401,9 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         out.putBoolean("set", settingsOpen);
         out.putInt("setPage", settingsPage);
         if (settings != null) out.putInt("setY", settings.scrollY());
+        out.putString("setQ", settingsQuery);
+        out.putLong("at", android.os.SystemClock.elapsedRealtime());
+        if (pager != null) out.putInt("page", pager.getCurrent());
     }
 
     @Override
@@ -2325,6 +2332,11 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     private android.view.ViewPropertyAnimator menuOut(View v, float dx, float dy) {
         android.view.ViewPropertyAnimator a = v.animate().setDuration(Motion.EXIT).setInterpolator(Motion.EASE_IN).withLayer();
+        if (dx == 0 && (v.getTranslationX() != 0 || v.getScaleX() < 1f)) {
+            // spostato dal gesto indietro: prosegue da lì nella stessa direzione, senza ripassare dal centro
+            a.setInterpolator(Motion.EASE_OUT);
+            return a.alpha(0f).translationX(v.getTranslationX() * 1.5f).scaleX(v.getScaleX() * 0.95f).scaleY(v.getScaleY() * 0.95f);
+        }
         switch (Motion.menu) {
             case 1:
                 return a.alpha(0f).scaleX(0.92f).scaleY(0.92f);
@@ -2849,9 +2861,9 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                     toast(T.t("Prova della batteria interrotta"));
                     return;
                 }
-                String res = batteryResult(ma, margin);
+                String res = batteryResult(ma, margin, BatteryProbe.capacity(HomeActivity.this));
                 prefs.edit().putString("batTest", res).apply();
-                Sheet.confirm(HomeActivity.this, th, T.t("Prova della batteria"), res, "OK", () -> { });
+                Sheet.info(HomeActivity.this, th, T.t("Prova della batteria"), res);
             }
         });
         ui.postDelayed(() -> {
@@ -2859,7 +2871,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         }, 1200);
     }
 
-    private static String batteryResult(float[] ma, float margin) {
+    static String batteryResult(float[] ma, float margin, float mah) {
         int a = Math.round(ma[0]), b = Math.round(ma[1]), s = Math.round(ma[2]);
         String r = T.t("Fluido: ") + a + " mA\n" + T.t("Risparmio: ") + b + " mA\n" + T.t("Sfondo fermo: ") + s + " mA\n\n";
         if (Math.abs(ma[0] - ma[2]) <= margin) {
@@ -2867,7 +2879,13 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                     + T.t(" mA): non si può dire che lo sfondo pesi. Ripeti la prova per conferma.");
         }
         return r + T.t("Con la home aperta lo sfondo fluido usa ") + (a - s) + T.t(" mA in più di uno fermo, a risparmio ") + (b - s)
-                + T.t(" mA in più. Oscillazione della misura: ") + Math.round(margin) + " mA.";
+                + T.t(" mA in più. Oscillazione della misura: ") + Math.round(margin) + " mA."
+                + (mah <= 0 ? "" : "\n\n" + T.t("In batteria, per ogni ora passata sulla home: fluido circa ") + perHour(ma[0] - ma[2], mah)
+                + T.t(" in più, risparmio circa ") + perHour(ma[1] - ma[2], mah) + ".");
+    }
+
+    private static String perHour(float ma, float mah) {
+        return String.format(T.en ? Locale.ENGLISH : Locale.ITALIAN, "%.1f%%", Math.max(0, ma) * 100 / mah);
     }
 
     private void ensureLayout() {
@@ -2906,7 +2924,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     private void buildPages() {
         syncGlass();
-        int cur = pager.getCurrent();
+        int cur = Math.max(startPage, pager.getCurrent());
+        startPage = 0;
         pager.removeAllViews();
         grids.clear();
         for (int p = 0; p < pages; p++) {
@@ -2931,6 +2950,11 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         }
         indicator.invalidate();
         final int target = Math.min(cur, pages - 1);
+        if (pager.getWidth() == 0) { // prima misura: la pagina è già quella giusta al primo fotogramma
+            pager.setPageNow(target);
+            indicator.setCurrent(target);
+            updateSearchBar(target);
+        }
         pager.post(() -> {
             pager.setPageNow(target);
             indicator.setCurrent(target);
@@ -6060,8 +6084,193 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         int cur = -1;
         for (int i = 0; i < l.size(); i++) if (l.get(i).optString("id").equals(prefs.getString("themeNow", ""))) cur = i;
         JSONObject n = l.get((cur + 1) % l.size());
-        toast(n.optString("name"));
-        applyTheme(n);
+        pickTheme(n);
+    }
+
+    /** Barretta da mostrare dopo il riavvio che applica un tema (static: la home di prima non c'è più). */
+    private static Runnable themeSnack;
+    private static String themeSnackText;
+
+    /** Tema scelto a mano: dopo si può annullare e torna esattamente l'aspetto di prima. */
+    private void pickTheme(JSONObject look) {
+        final String before = currentLook().toString();
+        final String[] keys = {"themeNow", "themeApplied", "themeUndo"};
+        final String[] was = new String[keys.length];
+        for (int i = 0; i < keys.length; i++) was[i] = prefs.getString(keys[i], null);
+        themeSnackText = T.t("Tema applicato: ") + look.optString("name");
+        themeSnack = () -> {
+            HomeActivity h = self == null ? null : self.get();
+            if (h == null || h.destroyed) return;
+            try {
+                Looks.apply(h.prefs, Item.leaves(h.items), new JSONObject(before));
+                h.saveLayout();
+                SharedPreferences.Editor e = h.prefs.edit();
+                for (int i = 0; i < keys.length; i++) {
+                    if (was[i] == null) e.remove(keys[i]);
+                    else e.putString(keys[i], was[i]);
+                }
+                e.commit();
+                h.recreate();
+            } catch (Exception ignored) {
+            }
+        };
+        applyTheme(look);
+    }
+
+    private static java.lang.ref.WeakReference<HomeActivity> self;
+    private View snackBar;
+
+    /** Barretta in basso con un'azione, come gli snackbar di Material 3; sparisce da sola. */
+    private void snack(String text, String action, Runnable run) {
+        if (destroyed) return;
+        if (snackBar != null) root.removeView(snackBar);
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(px(20), px(4), px(8), px(4));
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(px(28));
+        g.setColor(th.palette.tone(Palette.N1, th.light ? 20 : 90)); // superficie inversa
+        bar.setBackground(g);
+        bar.setElevation(px(6));
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextColor(th.palette.tone(Palette.N1, th.light ? 95 : 20));
+        t.setTypeface(th.bodyFace);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        t.setMaxLines(2);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        bar.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView b = new TextView(this);
+        b.setText(action);
+        b.setTextColor(th.palette.tone(Palette.A1, th.light ? 80 : 40)); // primario inverso
+        b.setTypeface(th.labelFace);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        b.setGravity(Gravity.CENTER);
+        b.setMinHeight(px(48));
+        b.setPadding(px(14), 0, px(14), 0);
+        bar.addView(b);
+        final Runnable hide = () -> {
+            if (snackBar != bar) return;
+            snackBar = null;
+            bar.animate().alpha(0f).translationY(px(16)).setDuration(Motion.EXIT).withEndAction(() -> root.removeView(bar)).start();
+        };
+        b.setOnClickListener(v -> {
+            ui.removeCallbacks(hide);
+            hide.run();
+            run.run();
+        });
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        lp.setMargins(px(16), 0, px(16), insBottom + px(20));
+        root.addView(bar, lp);
+        snackBar = bar;
+        bar.setAlpha(0f);
+        bar.setTranslationY(px(24));
+        bar.animate().alpha(1f).translationY(0).setDuration(Motion.ENTER).setInterpolator(Motion.EASE_OUT).start();
+        bar.announceForAccessibility(text);
+        ui.postDelayed(hide, 8000);
+    }
+
+    private int iconStyleWait;
+
+    /** Scelta dello stile delle icone, con le app vere di chi guarda: prima quelle del dock. */
+    private void chooseIconStyle() {
+        if (allApps.isEmpty() && iconStyleWait++ < 20) { // home appena riavviata: le app stanno arrivando
+            ui.postDelayed(() -> {
+                if (!destroyed && settingsOpen) chooseIconStyle();
+            }, 100);
+            return;
+        }
+        iconStyleWait = 0;
+        final String cur = prefs.getString("icons", IconFactory.AUTO);
+        final String[] ids = {IconFactory.AUTO, IconFactory.INVERSE, IconFactory.COLOR, IconFactory.TINTED, IconFactory.CLEAR};
+        final String[] names = {T.t("A tema"), T.t("Invertite"), T.t("A colori"), T.t("Tinte"), T.t("Trasparenti")};
+        final List<AppEntry> apps = new ArrayList<>();
+        for (String k : prefs.getString("dock", "").split("\\|")) {
+            AppEntry a = appsByKey.get(k);
+            if (a != null && a.icon != null && !apps.contains(a)) apps.add(a);
+        }
+        for (AppEntry a : allApps) if (a.icon != null && !apps.contains(a)) apps.add(a);
+        final int show = Math.min(4, apps.size());
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, 0, 0, px(12));
+        TextView hint = new TextView(this);
+        hint.setText(iconPack != null ? T.t("Hai un pacchetto di icone: lo stile vale solo per le app che il pacchetto non ha.")
+                : T.t("Le app senza un simbolo pulito restano a colori in ogni stile."));
+        hint.setTextColor(th.sub);
+        hint.setTypeface(th.bodyFace);
+        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        hint.setPadding(px(14), 0, px(14), px(8));
+        box.addView(hint);
+        final Dialog[] d = new Dialog[1];
+        final int size = px(46);
+        final ImageView[][] cells = new ImageView[ids.length][show];
+        for (int i = 0; i < ids.length; i++) {
+            final String id = ids[i];
+            boolean on = id.equals(cur);
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(px(16), px(12), px(16), px(14));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(px(24));
+            bg.setColor(on ? Theme.alpha(th.accent, 0.18f) : Theme.alpha(th.onTile, 0.06f));
+            if (on) bg.setStroke(px(2), th.accent);
+            card.setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(Theme.alpha(th.onTile, 0.12f)), bg, bg));
+            TextView n = new TextView(this);
+            n.setText(names[i]);
+            n.setTextColor(th.onTile);
+            n.setTypeface(on ? th.labelFace : th.bodyFace);
+            n.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            n.setPadding(0, 0, 0, px(10));
+            card.addView(n);
+            LinearLayout row = new LinearLayout(this);
+            for (int k = 0; k < show; k++) {
+                cells[i][k] = new ImageView(this);
+                LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(size, size);
+                il.rightMargin = px(14);
+                row.addView(cells[i][k], il);
+            }
+            card.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, size));
+            card.setContentDescription(names[i] + (on ? ", " + T.t("in uso") : ""));
+            card.setOnClickListener(v -> {
+                if (d[0] != null) d[0].dismiss();
+                if (on) return;
+                prefs.edit().putString("icons", id).apply();
+                recreate();
+            });
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            cl.setMargins(px(4), 0, px(4), px(8));
+            box.addView(card, cl);
+        }
+        d[0] = Sheet.custom(this, th, T.t("Stile delle icone"), box);
+        // venti icone: si preparano fuori dal filo principale e compaiono man mano
+        final IconPacks pack = iconPack;
+        bg(appExec, () -> {
+            // negli esempi vanno per prime le app che cambiano davvero da uno stile all'altro
+            List<AppEntry> pick = new ArrayList<>();
+            for (AppEntry a : apps.subList(0, Math.min(24, apps.size()))) {
+                if (destroyed || pick.size() == show) break;
+                try {
+                    Bitmap x = shapedIcon(a, px(24), IconFactory.COLOR, false, IconFactory.MODE_AUTO, pack, null);
+                    if (!x.sameAs(shapedIcon(a, px(24), IconFactory.TINTED, false, IconFactory.MODE_AUTO, pack, null))) pick.add(a);
+                } catch (Exception | OutOfMemoryError ignored) {
+                }
+            }
+            for (AppEntry a : apps) if (pick.size() < show && !pick.contains(a)) pick.add(a);
+            for (int i = 0; i < ids.length; i++) for (int k = 0; k < show; k++) {
+                if (destroyed) return;
+                AppEntry a = pick.get(k);
+                Bitmap b;
+                try {
+                    b = shapedIcon(a, size, ids[i], isRed(a.key), iconMode(a.key), pack, shapeMap.get(a.key));
+                } catch (Exception | OutOfMemoryError e) {
+                    continue;
+                }
+                final ImageView iv = cells[i][k];
+                ui.post(() -> iv.setImageBitmap(b));
+            }
+        });
     }
 
     /** Miniatura di un tema: fondo, ora nel suo carattere e forma delle icone nel suo colore. */
@@ -6084,8 +6293,18 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         }
         boolean light = "light".equals(mode) || ("auto".equals(mode) && th.light);
         Palette pal = Palette.of(this, seed);
-        p.setColor(pal.tone(Palette.N2, light ? 92 : 14));
-        c.drawRoundRect(0, 0, s, s, px(16), px(16), p);
+        if ("glass".equals(get.apply("material", "tonal"))) {
+            // vetro: si vede qualcosa dietro, e sopra una lastra traslucida
+            p.setShader(new android.graphics.LinearGradient(0, 0, s, s, pal.tone(Palette.A1, light ? 70 : 50), pal.tone(Palette.A3, light ? 80 : 30),
+                    android.graphics.Shader.TileMode.CLAMP));
+            c.drawRoundRect(0, 0, s, s, px(16), px(16), p);
+            p.setShader(null);
+            p.setColor(Theme.alpha(pal.tone(Palette.N2, light ? 94 : 12), 0.6f));
+            c.drawRoundRect(px(5), px(5), s - px(5), s - px(5), px(12), px(12), p);
+        } else {
+            p.setColor(pal.tone(Palette.N2, light ? 92 : 14));
+            c.drawRoundRect(0, 0, s, s, px(16), px(16), p);
+        }
         android.graphics.Typeface f = font.startsWith("@") ? Fonts.face(this, font.substring(1)) : Fonts.regular;
         p.setTypeface(f != null ? f : Fonts.regular);
         p.setTextSize(px(18));
@@ -6127,16 +6346,26 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         int saved = savedThemes().length(), i = 0;
         for (JSONObject o : allThemes()) {
             if (i == 0 && saved > 0) themeHead(box, T.t("I tuoi temi"));
-            if (i == saved) themeHead(box, T.t("Temi pronti"));
+            if (i == saved) {
+                themeHead(box, T.t("Temi pronti"));
+                TextView what = new TextView(this);
+                what.setText(T.t("Cambiano colori, carattere, forme e dock, e tolgono l'aspetto scelto per i singoli widget. Posizioni, pacchetto di icone e cassetto restano i tuoi."));
+                what.setTextColor(th.sub);
+                what.setTypeface(th.bodyFace);
+                what.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+                what.setPadding(px(12), 0, px(12), px(6));
+                box.addView(what);
+            }
             final boolean mine = i++ < saved;
             final String id = o.optString("id");
             List<String> sub = new ArrayList<>();
             if (id.equals(now)) sub.add(intact ? T.t("In uso") : T.t("In uso, con modifiche"));
             if (!auto.isEmpty() && id.equals(prefs.getString("themeDay", ""))) sub.add(T.t("Di giorno"));
             if (!auto.isEmpty() && id.equals(prefs.getString("themeNight", ""))) sub.add(T.t("Di notte"));
+            if (!mine) sub.add(0, o.optString("info"));
             LinearLayout row = themeRow(themeThumb(o), o.optString("name"), android.text.TextUtils.join(" · ", sub), id.equals(now), () -> {
                 d[0].dismiss();
-                applyTheme(o);
+                pickTheme(o);
             });
             if (mine) {
                 ImageView more = new ImageView(this);
@@ -9596,7 +9825,32 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private SettingsScreen settings;
     private boolean settingsOpen;
 
-    private void showSettings() {
+    /** Le impostazioni com'erano prima del riavvio della home, già ferme al loro posto dal primo fotogramma. */
+    private void settingsAtRest(int page, int y, String query) {
+        mountSettings();
+        settingsPage = page;
+        settingsQuery = query == null ? "" : query;
+        fillSettings();
+        if (!settingsQuery.isEmpty()) settingsSearch.setText(settingsQuery);
+        settingsOpen = true;
+        settings.setVisibility(View.VISIBLE);
+        settings.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                settings.getViewTreeObserver().removeOnPreDrawListener(this);
+                settings.scrollNow(y);
+                return true;
+            }
+        });
+        updateLiveCover();
+        windowBlur(seeThrough());
+        homeBox.setAlpha(seeThrough() ? 0f : 0.4f);
+        homeBox.setScaleX(0.95f);
+        homeBox.setScaleY(0.95f);
+        homeBox.setVisibility(View.INVISIBLE);
+    }
+
+    private void mountSettings() {
         if (settings == null) {
             settings = new SettingsScreen(this, th, this::settingsBack);
             settings.enableSwipeBack(); // sopra la home il gesto indietro del sistema spesso non arriva
@@ -9605,6 +9859,11 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                     ViewGroup.LayoutParams.MATCH_PARENT));
             root.requestApplyInsets();
         }
+    }
+
+    private void showSettings() {
+        mountSettings();
+        settings.leaving = false;
         if (!settingsOpen) {
             // si riparte sempre dall'elenco delle categorie, senza ricerca
             settingsPage = SP_MAIN;
@@ -9628,6 +9887,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private void closeSettings() {
         if (settings == null || !settingsOpen) return;
         settingsOpen = false;
+        settings.leaving = true;
         hideSettingsKeyboard();
         settings.animate().cancel();
         menuOut(settings, 0, px(40))
@@ -9831,18 +10091,15 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 save == 0 && LiveSaver.powerSaving(this) ? T.t("Fluido. Ora a risparmio: è attivo il risparmio energetico") : pace[save],
                 () -> Sheet.list(this, th, T.t("Movimento degli sfondi animati"),
                         new String[]{T.t("Fluido: movimento più morbido"), T.t("Risparmio: meno fotogrammi, meno batteria")}, save, w -> {
-                            prefs.edit().putInt(LiveSaver.PREF, w).apply();
-                            recreate();
+                            prefs.edit().putInt(LiveSaver.PREF, w).apply(); // lo sfondo se ne accorge da solo
+                            refillSettings();
                         }));
         st.section(T.t("Icone"));
         st.row(SectionIcons.SHAPES, T.t("Stile delle icone"), IconFactory.INVERSE.equals(icons) ? T.t("Invertite")
                 : IconFactory.COLOR.equals(icons) ? T.t("A colori (originali)")
                 : IconFactory.TINTED.equals(icons) ? T.t("Tinte: simbolo nel colore d'accento")
                 : IconFactory.CLEAR.equals(icons) ? T.t("Trasparenti: solo il simbolo e un bordo sottile")
-                : T.t("A tema"), () -> choose(T.t("Icone"),
-                new String[]{T.t("A tema"), T.t("Invertite"), T.t("A colori"), T.t("Tinte"), T.t("Trasparenti")},
-                new String[]{IconFactory.AUTO, IconFactory.INVERSE, IconFactory.COLOR, IconFactory.TINTED, IconFactory.CLEAR},
-                "icons", icons));
+                : T.t("A tema"), this::chooseIconStyle);
         st.row(SectionIcons.BAG, T.t("Pacchetto di icone"), packLabel(), this::pickIconPack);
         int own = 0;
         for (Sections.Section s : sections.list) if (s.shape >= 0) own++;
@@ -9869,7 +10126,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             st.toggle(SectionIcons.SHAPES, T.t("Angoli continui"), T.t("Widget con angoli morbidi senza scatti (squircle)"),
                     prefs.getBoolean("smoothCorners", true), on -> toggle("smoothCorners", !on));
             st.toggle(SectionIcons.PAGES, T.t("Lo sfondo scorre con le pagine"),
-                    T.t("Spento: l'immagine resta ferma al centro. Gli sfondi animati seguono sempre le pagine"),
+                    T.t("Spento: l'immagine resta ferma al centro. Gli sfondi animati si spostano comunque un po' con le pagine"),
                     prefs.getBoolean("wallScroll", false), on -> {
                         prefs.edit().putBoolean("wallScroll", on).apply();
                         wallpaperOffset(pager.getChildCount() > 1 ? pager.getCurrent() / (float) (pager.getChildCount() - 1) : 0f);
@@ -9933,9 +10190,9 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                     refillSettings();
                 }));
         if (!Motion.systemOn()) {
-            st.warn(SectionIcons.WARN, T.t("Animazioni di sistema spente"),
-                    T.t("Android ha la scala animazione a zero: riattivala nelle Opzioni sviluppatore"),
-                    () -> safeStart(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)));
+            st.row(SectionIcons.A11Y, T.t("Animazioni ridotte"),
+                    T.t("Android chiede meno movimento e il launcher lo rispetta. Si cambia nell'accessibilità del telefono"),
+                    () -> safeStart(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         }
         st.section(T.t("Gesti"));
         for (String[] g : GESTURES) {
@@ -9979,11 +10236,11 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     private void settingsHome(SettingsScreen st) {
         st.section(T.t("Home"));
-        st.row(SectionIcons.HOME, T.t("Home essenziale"), T.t("Una pagina con In breve in alto, il resto libero per le app"),
-                () -> Sheet.confirm(this, th, T.t("Home essenziale"),
+        st.row(SectionIcons.HOME, T.t("Svuota la home"), T.t("Una pagina con In breve in alto, il resto libero per le app"),
+                () -> Sheet.confirm(this, th, T.t("Svuota la home"),
                         T.t("I widget e le app della home vengono tolti (le app restano nel cassetto e il dock non cambia). "
                                 + "Rimane una pagina con In breve in alto."),
-                        T.t("Ripristina"), () -> {
+                        T.t("Svuota"), () -> {
                             prefs.edit().putString("layout", Item.listToJson(defaultLayout())).putInt("pages", 1).apply();
                             RestartActivity.restart(this);
                         }));
@@ -10076,7 +10333,14 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         String city = prefs.getString("city", "");
         st.section(T.t("Look dei widget"));
         st.custom(widgetSkins());
-        intRow(st, SectionIcons.DROP, T.t("Colori tra i widget"), "widgetHue", 0, new String[]{T.t("Diversi per tipo"), T.t("Tutti nel colore primario"),
+        if (!WidgetTile.globalColor.isEmpty()) {
+            // con un colore unico questa scelta non avrebbe effetto: lo si dice, e si può tornare indietro da qui
+            st.row(SectionIcons.DROP, T.t("Colori tra i widget"), T.t("Non attivo: tutti usano il colore scelto in «Colore dei widget»"), () ->
+                    Sheet.confirm(this, th, T.t("Colori tra i widget"), T.t("Per usare colori diversi va tolto il colore unico dei widget."), T.t("Togli il colore"), () -> {
+                        prefs.edit().remove("widgetColor").apply();
+                        recreate();
+                    }));
+        } else intRow(st, SectionIcons.DROP, T.t("Colori tra i widget"), "widgetHue", 0, new String[]{T.t("Diversi per tipo"), T.t("Tutti nel colore primario"),
                 T.t("Tutti nel secondario"), T.t("Tutti nel terziario"), T.t("Tutti neutri")}, new int[]{0, 1, 2, 3, 4});
         st.row(SectionIcons.WIDGETS, T.t("Uniforma tutti i widget"), T.t("Toglie look, colore, carattere e fondo scelti per i singoli widget"), () ->
                 Sheet.confirm(this, th, T.t("Uniforma tutti i widget"), T.t("Tutti i widget seguiranno le scelte di questa pagina. Contenuti, posizioni e misure non cambiano."),
@@ -10394,7 +10658,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         stage.setBackground(back);
         DrawerLook.Thumb prev = new DrawerLook.Thumb(this, th, DrawerLook.now, this::sampleIcon);
         stage.addView(prev, new FrameLayout.LayoutParams(px(132), px(224), Gravity.CENTER));
-        box.addView(stage, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(248)));
         LinearLayout strips = new LinearLayout(this);
         strips.setOrientation(LinearLayout.VERTICAL);
         box.addView(strips);
@@ -10497,7 +10760,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         };
         fill[0].run();
         JSONObject o = idx < 0 ? null : DrawerLook.saved(prefs).optJSONObject(idx);
-        d[0] = Sheet.custom(this, th, o == null ? T.t("Personalizza il cassetto") : o.optString("n"), box);
+        d[0] = Sheet.custom(this, th, o == null ? T.t("Personalizza il cassetto") : o.optString("n"), stage, px(248), box);
         if (d[0] != null) d[0].setOnDismissListener(x -> refillSettings());
     }
 

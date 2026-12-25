@@ -108,19 +108,22 @@ class SwipeBackFrame extends FrameLayout {
             boolean go = a == android.view.MotionEvent.ACTION_UP
                     && (Math.abs(dx) > px(72) || (Math.abs(dx) > px(28) && Math.abs(v) > px(500) && Math.signum(v) == Math.signum(dx)));
             if (go && onBackRun != null) {
-                // posizione normale subito: chiusura o cambio di pagina hanno già la loro animazione
-                animate().cancel();
-                setTranslationX(0);
-                setScaleX(1f);
-                setScaleY(1f);
+                // resta dove l'ha portata il dito: se si chiude parte da lì, se resta aperta torna a posto da sola
                 performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                leaving = false;
                 onBackRun.run();
-            } else {
-                animate().translationX(0).scaleX(1f).scaleY(1f).setDuration(Motion.FADE)
-                        .setInterpolator(Motion.STANDARD).start();
-            }
+                boolean ending = getContext() instanceof android.app.Activity && ((android.app.Activity) getContext()).isFinishing();
+                if (!leaving && !ending) settle();
+            } else settle();
         }
         return true;
+    }
+
+    /** Vero se chi la usa la sta chiudendo: l'animazione d'uscita parte dalla posizione attuale. */
+    boolean leaving;
+
+    private void settle() {
+        animate().translationX(0).scaleX(1f).scaleY(1f).setDuration(Motion.FADE).setInterpolator(Motion.STANDARD).start();
     }
 
     @Override
