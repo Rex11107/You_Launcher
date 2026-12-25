@@ -24,21 +24,21 @@ final class Backup {
     private static final List<String> SKIP = Arrays.asList(
             "themeApplied", "themeUndo", "wjson", "wt", "blurWallId", "askedLoc", "wcity", "layoutBeforeFit", "pagesBeforeFit",
             "stepDay", "stepBase", "stepLast", "stepAcc", "stepToday", "pendPos", "newsCache", "newsTime",
-            "pendIcon", "customIcons", "font", "focusUntil", "focusDndSet", "onboardPage", "crashAt", "crashNew", "lockRun", "lockPhoto", "lockWallId");
+            "pendIcon", "customIcons", "font", "focusUntil", "focusDndSet", "onboardPage", "crashAt", "crashNew", "layoutBad", "batTest");
 
     // tipi attesi delle impostazioni lette come numeri o sì/no (le altre sono testi o insiemi)
     private static final Set<String> BOOLS = new HashSet<>(Arrays.asList("anim", "askedLoc", "dockInit",
             "drawerAll", "ghost", "labels", "panel", "scHint", "wall", "h24", "badges", "dockBg", "hideStatus", "locked", "focusDnd", "hardBlock", "onboarded", "hiddenLock", "hiddenSearch", "oneHand",
             "dimIcons", "newDot", "rowsFill", "smoothCorners", "tiltLight", "wallDim", "wallRipple", "wallScroll", "widgetLabels",
-            "inboxSeen", "workSec", "lockCover", "lockText", "lockFpOn"));
+            "inboxSeen", "workSec", "cloudAll"));
     private static final Set<String> INTS = new HashSet<>(Arrays.asList("blurWallId", "cols", "pages", "stepAcc",
             "stepGoal", "stepToday", "wallVer", "dockRows", "accentC", "iconShape", "widgetShape", "drawerBgL", "panelBgL", "drawerNames", "labelColor", "indicator", "dockAlpha",
             "dockRadius", "arcRadius", "arcSpeed", "panelCard", "panelRadius", "panelTitle", "drawerCols", "themeFrom", "themeTo", "rows", "dockMax", "pageAnim", "menuAnim", "animSpeed", "openAnim",
             "badgeStyle", "badgeSize", "badgePos", "badgeColor",
             "wallStyle", "wallTab", "liveStyle", "glStyle", "catStyle", "glStyleLock", "catStyleLock", "glStylePick", "catStylePick", "natStyle", "natStyleLock", "natStylePick",
-            "drawerShape", "drawerGlance", "drawerCards", "drawerSecOpen", "drawerTint", "drawerEnter", "drawerTop", "drawerBar", "drawerBox", "drawerGap", "drawerTopR", "drawerBotR", "drawerFolders", "widgetHue", "widgetPress", "lockClock", "lockBg", "lockWait", "liveSave"));
+            "drawerShape", "drawerGlance", "drawerCards", "drawerSecOpen", "drawerTint", "drawerEnter", "drawerTop", "drawerBar", "drawerBox", "drawerGap", "drawerTopR", "drawerBotR", "drawerFolders", "widgetHue", "widgetPress", "liveSave"));
     private static final Set<String> LONGS = new HashSet<>(Arrays.asList("mlat", "mlon", "newsTime", "updCheck", "wt"));
-    private static final Set<String> FLOATS = new HashSet<>(Arrays.asList("stepBase", "stepLast", "iconScale", "stride", "arcIcon", "labelSize", "drawerIcon", "panelText", "widgetScale", "lockY"));
+    private static final Set<String> FLOATS = new HashSet<>(Arrays.asList("stepBase", "stepLast", "iconScale", "stride", "arcIcon", "labelSize", "drawerIcon", "panelText", "widgetScale"));
 
     static boolean typeOk(String k, String t) {
         if (BOOLS.contains(k)) return "b".equals(t);
@@ -107,27 +107,46 @@ final class Backup {
         return out.toString();
     }
 
+    /** Il valore di un'impostazione senza contenuti personali. */
+    static Object cleaned(String k, Object v) throws Exception {
+        if (!(v instanceof String)) return v;
+        return "layout".equals(k) ? cleanLayout((String) v) : "swipeActs".equals(k) ? cleanSwipe((String) v) : v;
+    }
+
+    /** Un'impostazione come si scrive nei file: tipo e valore. null se non è di un tipo previsto. */
+    private static JSONObject entry(Object v) throws Exception {
+        JSONObject o = new JSONObject();
+        if (v instanceof String) return o.put("t", "s").put("v", v);
+        if (v instanceof Boolean) return o.put("t", "b").put("v", v);
+        if (v instanceof Integer) return o.put("t", "i").put("v", v);
+        if (v instanceof Long) return o.put("t", "l").put("v", v);
+        if (v instanceof Float) return o.put("t", "f").put("v", (double) (Float) v);
+        if (!(v instanceof Set)) return null;
+        // in ordine: due copie uguali devono avere lo stesso testo
+        JSONArray a = new JSONArray();
+        for (Object x : new java.util.TreeSet<>((Set<?>) v)) a.put(String.valueOf(x));
+        return o.put("t", "set").put("v", a);
+    }
+
+    /** Copia automatica per questo telefono: come il layout condiviso, ma con widget e contenuti della home completi. */
+    static JSONObject homeCopy(SharedPreferences prefs) throws Exception {
+        JSONObject data = new JSONObject();
+        for (Map.Entry<String, ?> e : new java.util.TreeMap<String, Object>(prefs.getAll()).entrySet()) {
+            if (!shareKey(e.getKey()) && !"gridBase".equals(e.getKey())) continue;
+            JSONObject o = entry(e.getValue());
+            if (o != null) data.put(e.getKey(), o);
+        }
+        return new JSONObject().put("app", "YouLauncher").put("version", VERSION).put("share", true).put("home", true).put("prefs", data);
+    }
+
     /** Scrive il layout da condividere (vedi SHARE_KEYS) nel file indicato. */
     static void exportShare(SharedPreferences prefs, java.io.File f) throws Exception {
         JSONObject data = new JSONObject();
         for (Map.Entry<String, ?> e : prefs.getAll().entrySet()) {
             String k = e.getKey();
             if (!shareKey(k)) continue;
-            Object v = e.getValue();
-            JSONObject o = new JSONObject();
-            if (v instanceof String) {
-                o.put("t", "s");
-                o.put("v", "layout".equals(k) ? cleanLayout((String) v) : "swipeActs".equals(k) ? cleanSwipe((String) v) : v);
-            } else if (v instanceof Boolean) { o.put("t", "b"); o.put("v", v); }
-            else if (v instanceof Integer) { o.put("t", "i"); o.put("v", v); }
-            else if (v instanceof Float) { o.put("t", "f"); o.put("v", (double) (Float) v); }
-            else if (v instanceof Set) {
-                JSONArray arr = new JSONArray();
-                for (Object x : (Set<?>) v) arr.put(String.valueOf(x));
-                o.put("t", "set");
-                o.put("v", arr);
-            } else continue;
-            data.put(k, o);
+            JSONObject o = entry(cleaned(k, e.getValue()));
+            if (o != null) data.put(k, o);
         }
         JSONObject root = new JSONObject();
         root.put("app", "YouLauncher");
@@ -156,20 +175,8 @@ final class Backup {
         JSONObject data = new JSONObject();
         for (Map.Entry<String, ?> e : prefs.getAll().entrySet()) {
             if (skip(e.getKey())) continue;
-            Object v = e.getValue();
-            JSONObject o = new JSONObject();
-            if (v instanceof String) { o.put("t", "s"); o.put("v", v); }
-            else if (v instanceof Boolean) { o.put("t", "b"); o.put("v", v); }
-            else if (v instanceof Integer) { o.put("t", "i"); o.put("v", v); }
-            else if (v instanceof Long) { o.put("t", "l"); o.put("v", v); }
-            else if (v instanceof Float) { o.put("t", "f"); o.put("v", (double) (Float) v); }
-            else if (v instanceof Set) {
-                JSONArray a = new JSONArray();
-                for (Object x : (Set<?>) v) a.put(String.valueOf(x));
-                o.put("t", "set");
-                o.put("v", a);
-            } else continue;
-            data.put(e.getKey(), o);
+            JSONObject o = entry(e.getValue());
+            if (o != null) data.put(e.getKey(), o);
         }
         root.put("prefs", data);
         try (OutputStream out = c.getContentResolver().openOutputStream(uri, "wt")) {
@@ -180,6 +187,10 @@ final class Backup {
 
     /** Restituisce quanti widget di sistema non si potevano ripristinare. */
     static int restore(Context c, SharedPreferences prefs, Uri uri) throws Exception {
+        return restore(c, prefs, uri, false);
+    }
+
+    static int restore(Context c, SharedPreferences prefs, Uri uri, boolean ownCopy) throws Exception {
         StringBuilder sb = new StringBuilder();
         try (InputStream in = c.getContentResolver().openInputStream(uri)) {
             if (in == null) throw new Exception("stream");
@@ -194,8 +205,13 @@ final class Backup {
         JSONObject data = root.getJSONObject("prefs");
         // un layout condiviso cambia solo aspetto e disposizione: le altre impostazioni restano come sono
         final boolean share = root.optBoolean("share", false);
+        // copia automatica di questo stesso telefono (non di un file qualsiasi): i widget di sistema sono ancora validi
+        final boolean own = share && ownCopy;
         SharedPreferences.Editor ed = prefs.edit();
-        if (!share) {
+        if (own) {
+            // si torna esattamente a quel giorno: via anche le scelte fatte dopo
+            for (String k : prefs.getAll().keySet()) if (shareKey(k)) ed.remove(k);
+        } else if (!share) {
             for (String k : prefs.getAll().keySet()) if (!skip(k)) ed.remove(k);
         }
         int droppedSys = 0;
@@ -204,12 +220,12 @@ final class Backup {
             for (int i = 0; i < keys.length(); i++) {
                 String k = keys.getString(i);
                 JSONObject o = data.getJSONObject(k);
-                if (share && !shareKey(k)) continue; // in un layout condiviso entra solo ciò che è ammesso
+                if (share && !shareKey(k) && !(own && "gridBase".equals(k))) continue; // in un layout condiviso entra solo ciò che è ammesso
                 if (!typeOk(k, o.getString("t"))) continue; // tipo inatteso: meglio saltarlo che bloccare la home
                 switch (o.getString("t")) {
                     case "s":
                         String v = o.getString("v");
-                        if ("layout".equals(k)) {
+                        if ("layout".equals(k) && !own) {
                             // i widget di sistema hanno identificativi legati all'installazione: vanno riaggiunti
                             JSONArray a = new JSONArray(v);
                             JSONArray keep = new JSONArray();

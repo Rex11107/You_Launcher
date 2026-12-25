@@ -16,11 +16,11 @@ You Launcher nasce da [Dot Launcher](https://github.com/Rex11107/dot-launcher): 
 - **Ricerca universale**: app, anche quelle nascoste se lo scegli, e scorciatoie. Poi impostazioni del telefono, contatti ed eventi. Calcolatrice e convertitore di unità. Sveglie e timer nell'app Orologio ("sveglia 7:30", "timer 10 min"). Motori web rispettosi della privacy (DuckDuckGo predefinito).
 - **Pagina a sinistra**: chat con un'IA (Claude, ChatGPT, Gemini, OpenRouter o un servizio compatibile), notizie da feed RSS, calendario, attività e note.
 - **Impostazioni** come quelle di Android: categorie con ricerca, interruttori e pulsanti di Material 3, trascinamento laterale per tornare indietro.
-- **Sfondi**: tinte unite, sfondi generati, due finestre con un gatto che seguono l'ora vera (campagna e città), undici sfondi animati disegnati dalla scheda grafica (buco nero, aurora, nebulosa, gradiente, vette, città, curve di livello, mare, pianeta, seta, neve) e le tue foto, da sistemare sullo schermo.
+- **Sfondi**: tinte unite, sfondi generati, due finestre con un gatto che seguono l'ora vera (campagna e città), quattro paesaggi che si muovono e cambiano luce con l'ora (Mare, Foglie, Nastri, Radura), undici sfondi animati disegnati dalla scheda grafica (buco nero, aurora, nebulosa, gradiente, vette, città, curve di livello, mare, pianeta, seta, neve) e le tue foto, da sistemare sullo schermo.
 - **Gesti configurabili**, pallini di notifica personalizzabili e anteprima delle notifiche.
 - **Benessere digitale**: tempo di utilizzo, limiti giornalieri, pausa prima di aprire, modalità focus.
-- **Privacy**: app nascoste e app bloccate con impronta, volto o PIN. Le chiavi API restano solo sul telefono, cifrate con una chiave del Keystore di Android, ed escluse dai backup. Nessun server, nessuna statistica.
-- Italiano e inglese, configurazione guidata, backup della configurazione su file, condivisione del layout, registro locale degli errori.
+- **Privacy**: app nascoste e app bloccate con impronta, volto o PIN. Le chiavi API restano solo sul telefono, cifrate con una chiave del Keystore di Android, ed escluse dai backup. Scegli tu se note, attività e app nascoste entrano nel backup Google. Nessun server nostro, nessuna statistica.
+- Italiano e inglese, configurazione guidata, una copia automatica della home al giorno (le ultime sette, sul telefono), backup della configurazione su file, condivisione del layout, registro locale degli errori.
 
 Rispetto a Dot Launcher mancano Dot Sveglia, la barra del volume, l'anello della fotocamera, l'orologio in carica e gli sfondi a puntini. Sveglie e timer passano all'app Orologio del telefono.
 
@@ -36,9 +36,16 @@ Ogni permesso serve a una funzione precisa e quasi tutti si chiedono solo quando
 - **Foto, video e audio** (solo se attivi "File nella ricerca"): trovare i file per nome nella ricerca.
 - **Impronta o PIN**: app nascoste e app bloccate.
 - **Installazione e rimozione di app**: aggiornamenti dell'app e voce Disinstalla.
-- **Servizio di accessibilità** (facoltativo): gesti per bloccare lo schermo, screenshot, app recenti e il blocco rigido del benessere digitale; se la attivi, la copertina della schermata di blocco (PIN e impronta restano di Android). Non legge il contenuto dello schermo.
+- **Servizio di accessibilità** (facoltativo): gesti per bloccare lo schermo, screenshot, app recenti e il blocco rigido del benessere digitale. Non legge il contenuto dello schermo.
 
-Nessun dato lascia il telefono, tranne le richieste al servizio meteo, ai feed che scegli, al servizio IA che configuri e a GitHub per controllare gli aggiornamenti.
+I dati lasciano il telefono solo in questi casi:
+
+- le richieste al servizio meteo, ai feed che scegli, al servizio IA che configuri e a GitHub per controllare gli aggiornamenti;
+- il **backup Google** di Android, se è attivo sul telefono: salva la configurazione nel tuo account Google. In Impostazioni → Sistema, "Note e app nascoste nel backup Google" ha due opzioni:
+  - **Salva tutto** (predefinita): anche note, attività, app nascoste e bloccate, limiti e città. Si ritrovano se perdi o azzeri il telefono.
+  - **Solo l'aspetto**: home, dock, colori e gesti. Il resto non va nel cloud e, senza il vecchio telefono, non si recupera.
+
+Le chiavi API non entrano mai nel backup. Nel passaggio diretto da un telefono all'altro si copia tutto, tranne le chiavi.
 
 ## Installazione
 

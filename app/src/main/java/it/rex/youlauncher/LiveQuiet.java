@@ -35,7 +35,7 @@ final class LiveQuiet {
 
     /** Millisecondi di pausa che restano (0 se lo sfondo può disegnare). */
     static long remaining() {
-        if (covered) return 250; // si ricontrolla ogni tanto, costa niente
+        if (covered || LiveSaver.frozen()) return 250; // si ricontrolla ogni tanto, costa niente
         return Math.max(0, until - SystemClock.uptimeMillis());
     }
 }

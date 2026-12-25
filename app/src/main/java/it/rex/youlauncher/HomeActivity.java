@@ -105,7 +105,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private static final int REQ_LOC = 3;
     private static final int REQ_EXPORT = 4;
     private static final int REQ_IMPORT = 5;
-    private static final int REQ_PHOTO = 6, REQ_LOCK_PHOTO = 61;
+    private static final int REQ_PHOTO = 6;
     private static final int REQ_STEPS = 7;
     private static final int REQ_CAL = 8;
     private static final int REQ_CONTACTS = 9;
@@ -233,9 +233,13 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         Configuration cfg = getResources().getConfiguration();
         cfgDpi = cfg.densityDpi;
         cfgFont = cfg.fontScale;
+        WidgetTile.bigText = Math.max(1f, Math.min(1.3f, cfg.fontScale));
         cfgWidth = cfg.screenWidthDp;
         prefs = getSharedPreferences("dot", MODE_PRIVATE);
         ensureLayout();
+        if (prefs.contains("lockCover")) forgetLockCover();
+        final String rescued = HomeCopies.rescue(this, prefs);
+        if (rescued != null) ui.postDelayed(() -> tellRescue(rescued), 900);
         TileGrid.COLS = Math.max(3, Math.min(6, prefs.getInt("cols", 4)));
         readDrawerLook();
         TileGrid.ROWS = Math.max(0, Math.min(9, prefs.getInt("rows", 0)));
@@ -485,6 +489,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             checkUpdate(false);
             refreshUsage();
             refreshFreq();
+            HomeCopies.daily(HomeActivity.this, prefs);
         }
     };
 
@@ -542,6 +547,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     @Override
     protected void onStop() {
         super.onStop();
+        if (probe != null) probe.stop();
         ui.removeCallbacks(wakeWork); // passati di qui solo per le app recenti: niente lavoro inutile
         try {
             host.stopListening();
@@ -741,6 +747,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         // sfondo animato in pausa mentre il dito è sullo schermo: le animazioni della home restano fluide
         if (th.wall) LiveQuiet.hush();
         if (action == MotionEvent.ACTION_DOWN) {
+            if (probe != null) probe.stop();
             fingerDown = true;
             flingTook = false;
             // il riconoscitore dei gesti segue solo i tocchi iniziati senza pannelli aperti sopra la home
@@ -2728,6 +2735,141 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     // ---------- layout della home ----------
 
     /** Primo avvio: la home predefinita. */
+    /** La copertina della schermata di blocco non c'è più dalla 1.0.52: si tolgono le sue scelte e la sua immagine. */
+    private void forgetLockCover() {
+        SharedPreferences.Editor ed = prefs.edit();
+        for (String k : new String[]{"lockCover", "lockRun", "lockPhoto", "lockWallId", "lockText", "lockFpOn", "lockClock", "lockBg", "lockWait", "lockY"}) ed.remove(k);
+        ed.apply();
+        //noinspection ResultOfMethodCallIgnored
+        new java.io.File(getFilesDir(), "wall_lock.jpg").delete();
+    }
+
+    private void tellRescue(String day) {
+        if (destroyed) return;
+        Sheet.confirm(this, th, T.t("La home salvata era rovinata"),
+                day.isEmpty() ? T.t("Non c'era ancora una copia da cui riprenderla, quindi riparte da quella di base. Le app sono tutte nel cassetto.")
+                        : T.t("L'ho ripresa dalla copia automatica del ") + dayName(day) + ".",
+                "OK", () -> { });
+    }
+
+    /** "2026-12-25" nella lingua dell'app. */
+    private static String dayName(String iso) {
+        try {
+            return java.text.DateFormat.getDateInstance(java.text.DateFormat.LONG, T.loc())
+                    .format(new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(iso));
+        } catch (Exception e) {
+            return iso;
+        }
+    }
+
+    /** Le copie automatiche della home, dalla più recente: si sceglie il giorno a cui tornare. */
+    private void chooseHomeCopy() {
+        final List<java.io.File> l = HomeCopies.list(this);
+        if (l.isEmpty()) {
+            toast(T.t("La prima copia si fa da sola entro oggi"));
+            return;
+        }
+        String[] n = new String[l.size()];
+        for (int i = 0; i < n.length; i++) n[i] = dayName(HomeCopies.day(l.get(i)));
+        Sheet.list(this, th, T.t("Copie automatiche della home"), n, -1, w -> Sheet.confirm(this, th, n[w],
+                T.t("Tornano home, dock, cassetto e aspetto di quel giorno. Note e attività della pagina a sinistra, app nascoste e chiavi restano come sono adesso; le note scritte nei widget tornano a quel giorno."),
+                T.t("Ripristina"), () -> {
+                    try {
+                        Backup.restore(this, prefs, Uri.fromFile(l.get(w)), true);
+                        RestartActivity.restart(this);
+                    } catch (Exception e) {
+                        toast(T.t("File di configurazione non valido"));
+                    }
+                }));
+    }
+
+    // ---------- prova della batteria ----------
+
+    private BatteryProbe probe;
+    private TextView probeBar;
+
+    private void askBatteryTest() {
+        boolean live;
+        try {
+            android.app.WallpaperInfo i = android.app.WallpaperManager.getInstance(this).getWallpaperInfo();
+            live = i != null && getPackageName().equals(i.getPackageName());
+        } catch (Exception e) {
+            live = false;
+        }
+        if (!live) {
+            toast(T.t("Metti prima uno sfondo animato di You Launcher sulla home"));
+            return;
+        }
+        Sheet.confirm(this, th, T.t("Prova della batteria"),
+                T.t("Dura 3 minuti e confronta lo sfondo di adesso in tre modi: fluido, a risparmio e fermo.\n\nScollega il caricatore, chiudi le altre app, tieni la luminosità fissa e lascia il telefono appoggiato, senza toccarlo. Un tocco la interrompe."),
+                T.t("Inizia"), this::startBatteryTest);
+    }
+
+    private void startBatteryTest() {
+        if (BatteryProbe.plugged(this)) {
+            toast(T.t("Scollega prima il caricatore"));
+            return;
+        }
+        if (LiveSaver.powerSaving(this)) {
+            toast(T.t("Spegni prima il risparmio energetico del telefono"));
+            return;
+        }
+        if (BatteryProbe.current((android.os.BatteryManager) getSystemService(BATTERY_SERVICE)) <= 0) {
+            toast(T.t("Questo telefono non dice quanta corrente usa"));
+            return;
+        }
+        closeSettings();
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        probeBar = new TextView(this);
+        probeBar.setTypeface(th.labelFace);
+        probeBar.setTextColor(th.onTile);
+        probeBar.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        probeBar.setPadding(px(20), px(12), px(20), px(12));
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(px(28));
+        g.setColor(0xFF000000 | th.tile);
+        probeBar.setBackground(g);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER);
+        root.addView(probeBar, lp);
+        probe = new BatteryProbe(this, new BatteryProbe.Listener() {
+            @Override
+            public void tick(int left) {
+                if (probeBar != null) probeBar.setText(T.t("Prova della batteria") + String.format(Locale.US, " · %d:%02d", left / 60, left % 60));
+            }
+
+            @Override
+            public void done(float[] ma, float margin) {
+                probe = null;
+                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                if (probeBar != null) root.removeView(probeBar);
+                probeBar = null;
+                if (destroyed) return;
+                if (ma == null) {
+                    toast(T.t("Prova della batteria interrotta"));
+                    return;
+                }
+                String res = batteryResult(ma, margin);
+                prefs.edit().putString("batTest", res).apply();
+                Sheet.confirm(HomeActivity.this, th, T.t("Prova della batteria"), res, "OK", () -> { });
+            }
+        });
+        ui.postDelayed(() -> {
+            if (probe != null) probe.start();
+        }, 1200);
+    }
+
+    private static String batteryResult(float[] ma, float margin) {
+        int a = Math.round(ma[0]), b = Math.round(ma[1]), s = Math.round(ma[2]);
+        String r = T.t("Fluido: ") + a + " mA\n" + T.t("Risparmio: ") + b + " mA\n" + T.t("Sfondo fermo: ") + s + " mA\n\n";
+        if (Math.abs(ma[0] - ma[2]) <= margin) {
+            return r + T.t("La differenza è più piccola delle oscillazioni della misura (") + Math.round(margin)
+                    + T.t(" mA): non si può dire che lo sfondo pesi. Ripeti la prova per conferma.");
+        }
+        return r + T.t("Con la home aperta lo sfondo fluido usa ") + (a - s) + T.t(" mA in più di uno fermo, a risparmio ") + (b - s)
+                + T.t(" mA in più. Oscillazione della misura: ") + Math.round(margin) + " mA.";
+    }
+
     private void ensureLayout() {
         if (prefs.contains("layout")) return;
         prefs.edit().putString("layout", Item.listToJson(defaultLayout())).apply();
@@ -4004,6 +4146,11 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 acts.add(() -> chooseTone(cur));
             }
         }
+        final String[] fam = it.isStack() ? null : Widgets.family(it.type);
+        if (fam != null) {
+            labels.add(T.t("Cambia variante"));
+            acts.add(() -> chooseVariant(it, fam));
+        }
         if (cur != null) widgetActions(cur, labels, acts);
         if (it.isStack()) {
             labels.add(T.t("Widget nella pila…"));
@@ -4548,7 +4695,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         final Runnable[] filter = new Runnable[1];
         pickerTone = -1;
         previewRefresh.clear();
-        for (String[] cat : Widgets.CATEGORIES) {
+        for (String[] cat : Widgets.PICKER) {
             View[] g = new View[cat.length];
             String[] k = new String[cat.length];
             final boolean[] op = {false};
@@ -4556,10 +4703,12 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             g[0] = accordionHeader(cat[0], cat.length - 1, Widgets.categoryIcon(cat[0]), null, op, () -> filter[0].run());
             list.addView(g[0]);
             for (int i = 1; i < cat.length; i++) {
-                String type = cat[i];
-                g[i] = youCard(type, Widgets.sizes(type), maxW, dlg, choice);
+                String[] fam = cat[i].split("\\|");
+                g[i] = familyCard(fam, null, maxW, dlg, choice);
                 list.addView(g[i]);
-                k[i] = Text.normalize(Widgets.name(type) + " " + cat[0] + " " + Widgets.keywords(type) + " you launcher");
+                StringBuilder w = new StringBuilder(cat[0]);
+                for (String type : fam) w.append(' ').append(Widgets.name(type)).append(' ').append(Widgets.keywords(type));
+                k[i] = Text.normalize(w + " you launcher");
             }
             groups.add(g);
             keys.add(k);
@@ -4906,14 +5055,9 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             hs.addView(chipsRow);
             list.addView(hs);
         }
-        for (String[] cat : Widgets.CATEGORIES) {
+        for (String[] cat : Widgets.PICKER) {
             boolean header = false;
             for (int k = 1; k < cat.length; k++) {
-                final String type = cat[k];
-                int[][] sizes = Widgets.sizes(type);
-                if (only != null) {
-                    sizes = new int[][]{only};
-                }
                 if (!header) {
                     View h = pickerHeader(cat[0]);
                     list.addView(h);
@@ -4944,10 +5088,70 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                         chipsRow.addView(chip, cl);
                     }
                 }
-                list.addView(youCard(type, sizes, maxW, dlg, choice));
+                list.addView(familyCard(cat[k].split("\\|"), only, maxW, dlg, choice));
             }
         }
         dlg[0] = Sheet.custom(this, th, title, list);
+    }
+
+    /** Widget che dicono la stessa cosa in forme diverse: una scheda sola, con le varianti da scegliere in cima. */
+    private View familyCard(String[] types, int[] only, int maxW, Dialog[] dlg, WidgetChoice choice) {
+        if (types.length == 1) return youCard(types[0], only == null ? Widgets.sizes(types[0]) : new int[][]{only}, maxW, dlg, choice);
+        final LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        final int[] at = {0};
+        final Runnable[] fill = new Runnable[1];
+        fill[0] = () -> {
+            box.removeAllViews();
+            LinearLayout card = youCard(types[at[0]], only == null ? Widgets.sizes(types[at[0]]) : new int[][]{only}, maxW, dlg, choice);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            for (int i = 0; i < types.length; i++) {
+                final int w = i;
+                TextView c = new TextView(this);
+                c.setText(Widgets.variant(types[i]));
+                c.setTypeface(th.bodyFace);
+                c.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+                c.setGravity(Gravity.CENTER);
+                c.setMinHeight(px(40));
+                c.setPadding(px(14), 0, px(14), 0);
+                styleChip(c, i == at[0]);
+                c.setSelected(i == at[0]);
+                c.setContentDescription(Widgets.name(types[i]));
+                c.setOnClickListener(v -> {
+                    if (at[0] == w) return;
+                    at[0] = w;
+                    fill[0].run();
+                });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.rightMargin = px(8);
+                row.addView(c, lp);
+            }
+            android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+            hs.setHorizontalScrollBarEnabled(false);
+            hs.addView(row);
+            LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            hl.bottomMargin = px(12);
+            card.addView(hs, 0, hl);
+            box.addView(card);
+            // la variante scelta resta in vista anche se sta in fondo alla fila
+            hs.post(() -> hs.scrollTo(Math.max(0, row.getChildAt(at[0]).getLeft() - px(40)), 0));
+        };
+        fill[0].run();
+        return box;
+    }
+
+    /** Un widget già sulla home prende un'altra forma della stessa famiglia; posto e misura non cambiano. */
+    private void chooseVariant(Item it, String[] fam) {
+        String[] n = new String[fam.length];
+        for (int i = 0; i < n.length; i++) n[i] = Widgets.name(fam[i]);
+        Sheet.list(this, th, T.t("Cambia variante"), n, Arrays.asList(fam).indexOf(it.type), w -> {
+            if (fam[w].equals(it.type)) return;
+            if (it.tone == Widgets.defaultTone(it.type)) it.tone = Widgets.defaultTone(fam[w]);
+            it.type = fam[w];
+            saveLayout();
+            buildPages();
+        });
     }
 
     /** Scheda di un widget di You Launcher: anteprima, nome e misure da toccare. */
@@ -5377,18 +5581,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             if (res != RESULT_OK || data == null || data.getData() == null) return;
             if (req == REQ_ICON) saveIconImage(data.getData());
             else saveFont(data.getData());
-            return;
-        }
-        if (req == REQ_LOCK_PHOTO) {
-            if (res != RESULT_OK || data == null || data.getData() == null) return;
-            Uri uri = data.getData();
-            try {
-                getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            } catch (Exception ignored) {
-            }
-            Photos.forget(uri.toString());
-            prefs.edit().putString("lockPhoto", uri.toString()).putInt("lockBg", LockFace.PHOTO).apply();
-            refillSettings();
             return;
         }
         if (req == REQ_PHOTO) {
@@ -7168,6 +7360,19 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     // ---------- tempo di utilizzo e limiti ----------
 
+    @Override
+    public boolean gesturesOn() {
+        return DotAccessibility.active();
+    }
+
+    @Override
+    public void askGestures() {
+        askAccessibility(T.t("Attiva i gesti di sistema"),
+                T.t("Il doppio tocco su uno spazio vuoto spegne e blocca lo schermo. Per farlo serve il servizio ")
+                        + T.t("\"Gesti di You Launcher\" in Accessibilità. Non legge lo schermo e non raccoglie dati.\n\n"));
+    }
+
+    @Override
     public void askUsageAccess() {
         Sheet.confirm(this, th, T.t("Tempo di utilizzo"),
                 T.t("Per sapere quanto usi ogni app, You Launcher ha bisogno dell'accesso ai dati di utilizzo. ")
@@ -9579,66 +9784,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         }
     }
 
-    // ---------- copertina della schermata di blocco (prova) ----------
-
-    private void settingsLock(SettingsScreen st) {
-        final boolean on = LockCover.enabled(prefs);
-        st.section(T.t("Schermata di blocco (prova)"));
-        st.toggle(SectionIcons.LOCK, T.t("Copertina You"), T.t("Sopra la schermata di Android, che resta sotto: PIN, impronta e volto non cambiano"), on, v -> {
-            prefs.edit().putBoolean("lockCover", v).remove("lockRun").apply();
-            DotAccessibility.syncLock();
-            refillSettings();
-            if (v && !DotAccessibility.active()) needLockService();
-        });
-        if (!on) return;
-        if (!DotAccessibility.active()) st.warn(SectionIcons.WARN, T.t("Manca il servizio di accessibilità"),
-                T.t("Senza, la copertina non può comparire sopra il blocco"), this::needLockService);
-        if (!DotNotifications.active()) st.warn(Draw.BELL, T.t("Accesso alle notifiche spento"),
-                T.t("Serve per mostrare notifiche e musica sulla copertina"), () -> safeStart(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")));
-        intRow(st, Draw.SUN, T.t("Orologio"), "lockClock", 0, new String[]{T.t("Su una riga"), T.t("Su due righe, più grande")}, new int[]{0, 1});
-        final int[] bv = {LockFace.WALL, LockFace.BLUR, LockFace.THEME, LockFace.PHOTO};
-        String[] bn = {T.t("Quello del telefono, anche animato"), T.t("Quello del telefono, sfocato"), T.t("Colori del tema"), T.t("Una foto")};
-        int bi = 0;
-        for (int i = 0; i < bv.length; i++) if (bv[i] == prefs.getInt("lockBg", LockFace.WALL)) bi = i;
-        final int bg = bi;
-        st.row(SectionIcons.WALL, T.t("Sfondo"), bn[bg], () -> Sheet.list(this, th, T.t("Sfondo"), bn, bg, w -> {
-            if (bv[w] == LockFace.PHOTO) {
-                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
-                try {
-                    startActivityForResult(i, REQ_LOCK_PHOTO);
-                } catch (Exception e) {
-                    toast(T.t("Impossibile aprire la galleria"));
-                }
-                return;
-            }
-            prefs.edit().putInt("lockBg", bv[w]).apply();
-            refillSettings();
-        }));
-        st.toggle(Draw.BELL, T.t("Mostra il testo delle notifiche"), T.t("Spento: a telefono bloccato si vedono solo l'app e il numero"),
-                prefs.getBoolean("lockText", false), v -> prefs.edit().putBoolean("lockText", v).apply());
-        final boolean fp = prefs.getBoolean("lockFpOn", true);
-        st.row(SectionIcons.PIN, T.t("Segno dell'impronta"), fp ? T.t("Sopra il sensore sotto lo schermo") : T.t("Nascosto"),
-                () -> Sheet.list(this, th, T.t("Segno dell'impronta"), new String[]{T.t("Regola la posizione"), T.t("Nascosto")}, fp ? 0 : 1, w -> {
-                    prefs.edit().putBoolean("lockFpOn", w == 0).apply();
-                    refillSettings();
-                    if (w == 0) ui.postDelayed(() -> previewLock(true), Motion.EXIT + 80);
-                }));
-        intRow(st, SectionIcons.LOCK, T.t("Attesa prima del PIN"), "lockWait", 0,
-                new String[]{T.t("Automatica"), T.t("Breve"), T.t("Media, un secondo"), T.t("Lunga, se si vede ancora Android")}, new int[]{0, 1, 2, 3});
-        st.row(SectionIcons.PLAY, T.t("Anteprima"), T.t("Scorri in su per chiuderla"), () -> previewLock(false));
-    }
-
-    private void previewLock(boolean adjust) {
-        if (!DotAccessibility.active()) needLockService();
-        else if (!DotAccessibility.previewLock(adjust)) toast(T.t("La copertina non si è aperta"));
-    }
-
-    private void needLockService() {
-        Sheet.confirm(this, th, T.t("Serve il servizio di accessibilità"),
-                T.t("Attiva You Launcher in Accessibilità → App scaricate. Se la voce è bloccata, apri Info app di You Launcher, menu ⋮, \"Consenti impostazioni con limitazioni\" e riprova."),
-                T.t("Apri"), () -> safeStart(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-    }
-
     private void settingsLook(SettingsScreen st) {
         String mode = prefs.getString("mode", "auto");
         String icons = prefs.getString("icons", IconFactory.AUTO);
@@ -9660,8 +9805,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                         : T.t("Tonale: superfici piene nei colori dello sfondo"),
                 () -> choose(T.t("Materiale"), new String[]{T.t("Tonale"), T.t("Vetro tonale")},
                         new String[]{"tonal", "glass"}, "material", glassM ? "glass" : "tonal"));
-        st.toggle(SectionIcons.SHAPES, T.t("Angoli continui"), T.t("Widget con angoli morbidi senza scatti (squircle)"),
-                prefs.getBoolean("smoothCorners", true), on -> toggle("smoothCorners", !on));
         String font = prefs.getString("font", "");
         final String fontKey = font.startsWith("@") ? font.substring(1) : font.isEmpty() ? "" : "file";
         st.row(SectionIcons.FONT, T.t("Carattere"), font.isEmpty() ? T.t("Predefinito (carattere di sistema)")
@@ -9682,18 +9825,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 () -> startActivity(new Intent(this, WallpaperActivity.class)));
         st.toggle(SectionIcons.WALL, T.t("Usa lo sfondo del telefono"), T.t("Altrimenti tinta unita del tema"),
                 prefs.getBoolean("wall", true), on -> toggle("wall", !on));
-        st.toggle(SectionIcons.PAGES, T.t("Lo sfondo scorre con le pagine"),
-                T.t("Spento: l'immagine resta ferma al centro. Gli sfondi animati seguono sempre le pagine"),
-                prefs.getBoolean("wallScroll", false), on -> {
-                    prefs.edit().putBoolean("wallScroll", on).apply();
-                    wallpaperOffset(pager.getChildCount() > 1 ? pager.getCurrent() / (float) (pager.getChildCount() - 1) : 0f);
-                });
-        st.toggle(SectionIcons.MOON, T.t("Il tema scuro scurisce lo sfondo"),
-                T.t("Come sui Pixel: con il tema scuro l'immagine è meno luminosa e le icone si leggono meglio"),
-                prefs.getBoolean("wallDim", false), on -> {
-                    prefs.edit().putBoolean("wallDim", on).apply();
-                    if (th.wall) root.setBackgroundColor(wallScrim());
-                });
         int save = prefs.getInt(LiveSaver.PREF, 0) == 1 ? 1 : 0;
         String[] pace = {T.t("Fluido"), T.t("Risparmio")};
         st.row(SectionIcons.PLAY, T.t("Movimento degli sfondi animati"),
@@ -9703,17 +9834,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                             prefs.edit().putInt(LiveSaver.PREF, w).apply();
                             recreate();
                         }));
-        st.toggle(SectionIcons.DROP, T.t("Increspature al tocco"), T.t("Sugli sfondi animati, toccando uno spazio vuoto"),
-                prefs.getBoolean("wallRipple", true), on -> prefs.edit().putBoolean("wallRipple", on).apply());
-        st.toggle(SectionIcons.STAR, T.t("Luce che segue il telefono"),
-                T.t("Un riflesso su barra di ricerca, dock e cartelle quando inclini il telefono. Si spegne con il risparmio energetico"),
-                prefs.getBoolean("tiltLight", true), on -> {
-                    prefs.edit().putBoolean("tiltLight", on).apply();
-                    updateTiltLight();
-                });
-        st.toggle(SectionIcons.STATUS, T.t("Nascondi la barra di stato"), T.t("Riappare scorrendo dal bordo in alto"),
-                prefs.getBoolean("hideStatus", false), on -> toggle("hideStatus", !on));
-        settingsLock(st);
         st.section(T.t("Icone"));
         st.row(SectionIcons.SHAPES, T.t("Stile delle icone"), IconFactory.INVERSE.equals(icons) ? T.t("Invertite")
                 : IconFactory.COLOR.equals(icons) ? T.t("A colori (originali)")
@@ -9745,9 +9865,48 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 }));
         st.toggle(SectionIcons.NEWS, T.t("Nomi delle app"), T.t("Mostra il nome sotto le icone della home"),
                 prefs.getBoolean("labels", true), on -> toggle("labels", !on));
-        st.toggle(SectionIcons.MOON, T.t("Icone scure con il tema scuro"), T.t("Le icone a colori si abbassano di luminosità"),
-                prefs.getBoolean("dimIcons", true), on -> toggle("dimIcons", !on));
+        advanced(st, SP_LOOK, T.t("Angoli, sfondo che scorre, luce, barra di stato, prova della batteria"), () -> {
+            st.toggle(SectionIcons.SHAPES, T.t("Angoli continui"), T.t("Widget con angoli morbidi senza scatti (squircle)"),
+                    prefs.getBoolean("smoothCorners", true), on -> toggle("smoothCorners", !on));
+            st.toggle(SectionIcons.PAGES, T.t("Lo sfondo scorre con le pagine"),
+                    T.t("Spento: l'immagine resta ferma al centro. Gli sfondi animati seguono sempre le pagine"),
+                    prefs.getBoolean("wallScroll", false), on -> {
+                        prefs.edit().putBoolean("wallScroll", on).apply();
+                        wallpaperOffset(pager.getChildCount() > 1 ? pager.getCurrent() / (float) (pager.getChildCount() - 1) : 0f);
+                    });
+            st.toggle(SectionIcons.MOON, T.t("Il tema scuro scurisce lo sfondo"),
+                    T.t("Come sui Pixel: con il tema scuro l'immagine è meno luminosa e le icone si leggono meglio"),
+                    prefs.getBoolean("wallDim", false), on -> {
+                        prefs.edit().putBoolean("wallDim", on).apply();
+                        if (th.wall) root.setBackgroundColor(wallScrim());
+                    });
+            st.toggle(SectionIcons.DROP, T.t("Increspature al tocco"), T.t("Sugli sfondi animati, toccando uno spazio vuoto"),
+                    prefs.getBoolean("wallRipple", true), on -> prefs.edit().putBoolean("wallRipple", on).apply());
+            st.toggle(SectionIcons.STAR, T.t("Luce che segue il telefono"),
+                    T.t("Un riflesso su barra di ricerca, dock e cartelle quando inclini il telefono. Si spegne con il risparmio energetico"),
+                    prefs.getBoolean("tiltLight", true), on -> {
+                        prefs.edit().putBoolean("tiltLight", on).apply();
+                        updateTiltLight();
+                    });
+            st.toggle(SectionIcons.STATUS, T.t("Nascondi la barra di stato"), T.t("Riappare scorrendo dal bordo in alto"),
+                    prefs.getBoolean("hideStatus", false), on -> toggle("hideStatus", !on));
+            st.toggle(SectionIcons.MOON, T.t("Icone scure con il tema scuro"), T.t("Le icone a colori si abbassano di luminosità"),
+                    prefs.getBoolean("dimIcons", true), on -> toggle("dimIcons", !on));
+            final String bat = prefs.getString("batTest", "");
+            st.row(SectionIcons.BATTERY, T.t("Prova della batteria"), bat.isEmpty() ? T.t("Misura quanto consuma lo sfondo animato, in 3 minuti") : bat.split("\n\n")[0].replace("\n", " · "),
+                    this::askBatteryTest);
+        });
     }
+
+    /** "Avanzate" in fondo a una pagina: resta aperto finché la home non si riavvia. */
+    private void advanced(SettingsScreen st, int pageId, String what, Runnable rows) {
+        st.advanced(advOpen.contains(pageId), what, () -> {
+            if (!advOpen.remove(pageId)) advOpen.add(pageId);
+            refillSettings();
+        }, rows);
+    }
+
+    private static final Set<Integer> advOpen = new HashSet<>();
 
     private void settingsAnim(SettingsScreen st) {
         st.section(T.t("Animazioni"));
@@ -9765,32 +9924,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                     refillSettings();
                     toast(T.t("Vale per la home e per il cassetto delle app"));
                 }));
-        final String[] menuNames = {T.t("Scorrimento"), T.t("Zoom"), T.t("Dissolvenza")};
-        final String[] menuDesc = {T.t("Cassetto e impostazioni salgono dal basso, la pagina a sinistra arriva di lato"),
-                T.t("I pannelli si ingrandiscono dal centro"), T.t("I pannelli compaiono sfumando, senza movimento")};
-        st.row(SectionIcons.SLIDERS, T.t("Apertura dei menu"), menuNames[Motion.menu] + " · " + menuDesc[Motion.menu],
-                () -> Sheet.list(this, th, T.t("Apertura dei menu"), menuNames, Motion.menu, w -> {
-                    prefs.edit().putInt("menuAnim", w).apply();
-                    Motion.menu = w;
-                    // piccola anteprima: le impostazioni si richiudono e si riaprono con il nuovo stile
-                    closeSettings();
-                    ui.postDelayed(() -> {
-                        if (destroyed) return;
-                        showSettings();
-                        openSettingsPage(SP_ANIM); // si torna dove si era
-                    }, Motion.EXIT + 220);
-                }));
-        final String[] openNames = {T.t("Zoom"), T.t("Rivelazione"), T.t("Dissolvenza"), T.t("Nessuna")};
-        final String[] openDesc = {T.t("L'app si ingrandisce dalla sua icona"),
-                T.t("L'app si apre come una finestra che si allarga dall'icona"),
-                T.t("L'app compare sfumando"), T.t("L'app compare subito, senza movimento")};
-        final int openA = Math.max(0, Math.min(3, prefs.getInt("openAnim", 0)));
-        st.row(SectionIcons.RESIZE, T.t("Apertura delle app"), openNames[openA] + " · " + openDesc[openA],
-                () -> Sheet.list(this, th, T.t("Apertura delle app"), openNames, openA, w -> {
-                    prefs.edit().putInt("openAnim", w).apply();
-                    refillSettings();
-                    toast(T.t("Su alcuni telefoni Android usa comunque la sua animazione"));
-                }));
         final String[] speeds = {T.t("Lenta"), T.t("Normale"), T.t("Rapida")};
         final int speed = Math.max(0, Math.min(2, prefs.getInt("animSpeed", 1)));
         st.row(Draw.BOLT, T.t("Velocità delle animazioni"), speeds[speed],
@@ -9799,8 +9932,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                     Motion.setSpeed(w);
                     refillSettings();
                 }));
-        st.toggle(SectionIcons.WAVE, T.t("Animazioni dei widget"), T.t("Lancette, ricarica e cambi di stato si muovono"),
-                prefs.getBoolean("anim", true), on -> toggle("anim", !on));
         if (!Motion.systemOn()) {
             st.warn(SectionIcons.WARN, T.t("Animazioni di sistema spente"),
                     T.t("Android ha la scala animazione a zero: riattivala nelle Opzioni sviluppatore"),
@@ -9814,6 +9945,36 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         st.row(SectionIcons.A11Y, T.t("Servizio per i gesti di sistema"), DotAccessibility.active()
                         ? T.t("Attivo: blocco schermo, screenshot, recenti") : T.t("Spento: serve per bloccare lo schermo e altro"),
                 () -> safeStart(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        advanced(st, SP_ANIM, T.t("Apertura di menu e app, animazioni dei widget"), () -> {
+            final String[] menuNames = {T.t("Scorrimento"), T.t("Zoom"), T.t("Dissolvenza")};
+            final String[] menuDesc = {T.t("Cassetto e impostazioni salgono dal basso, la pagina a sinistra arriva di lato"),
+                    T.t("I pannelli si ingrandiscono dal centro"), T.t("I pannelli compaiono sfumando, senza movimento")};
+            st.row(SectionIcons.SLIDERS, T.t("Apertura dei menu"), menuNames[Motion.menu] + " · " + menuDesc[Motion.menu],
+                    () -> Sheet.list(this, th, T.t("Apertura dei menu"), menuNames, Motion.menu, w -> {
+                        prefs.edit().putInt("menuAnim", w).apply();
+                        Motion.menu = w;
+                        // piccola anteprima: le impostazioni si richiudono e si riaprono con il nuovo stile
+                        closeSettings();
+                        ui.postDelayed(() -> {
+                            if (destroyed) return;
+                            showSettings();
+                            openSettingsPage(SP_ANIM); // si torna dove si era
+                        }, Motion.EXIT + 220);
+                    }));
+            final String[] openNames = {T.t("Zoom"), T.t("Rivelazione"), T.t("Dissolvenza"), T.t("Nessuna")};
+            final String[] openDesc = {T.t("L'app si ingrandisce dalla sua icona"),
+                    T.t("L'app si apre come una finestra che si allarga dall'icona"),
+                    T.t("L'app compare sfumando"), T.t("L'app compare subito, senza movimento")};
+            final int openA = Math.max(0, Math.min(3, prefs.getInt("openAnim", 0)));
+            st.row(SectionIcons.RESIZE, T.t("Apertura delle app"), openNames[openA] + " · " + openDesc[openA],
+                    () -> Sheet.list(this, th, T.t("Apertura delle app"), openNames, openA, w -> {
+                        prefs.edit().putInt("openAnim", w).apply();
+                        refillSettings();
+                        toast(T.t("Su alcuni telefoni Android usa comunque la sua animazione"));
+                    }));
+            st.toggle(SectionIcons.WAVE, T.t("Animazioni dei widget"), T.t("Lancette, ricarica e cambi di stato si muovono"),
+                    prefs.getBoolean("anim", true), on -> toggle("anim", !on));
+        });
     }
 
     private void settingsHome(SettingsScreen st) {
@@ -9835,23 +9996,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         final int rowsCur = TileGrid.ROWS == 0 ? 0 : Math.max(0, Math.min(6, TileGrid.ROWS - 3));
         st.row(SectionIcons.ROWS, T.t("Righe della home"), rowsL[rowsCur], () ->
                 Sheet.list(this, th, T.t("Righe della home"), rowsL, rowsCur, w -> setRows(w == 0 ? 0 : w + 3)));
-        st.toggle(SectionIcons.RESIZE, T.t("Righe a tutta altezza"),
-                T.t("Come sui Pixel: le righe si allungano fino in fondo e widget e app usano tutto lo spazio. Spento: celle quadrate"),
-                TileGrid.FILL, on -> {
-                    prefs.edit().putBoolean("rowsFill", on).apply();
-                    recreate();
-                });
         st.toggle(SectionIcons.PANEL, T.t("Pagina a sinistra"), T.t("IA, notizie, calendario, attività e note"),
                 prefs.getBoolean("panel", true), on -> toggle("panel", !on));
-        if (prefs.getBoolean("labels", true)) {
-            floatRow(st, SectionIcons.FONT, T.t("Misura dei nomi delle app"), "labelSize",
-                    new String[]{T.t("Piccolo"), T.t("Normale"), T.t("Grande"), T.t("Molto grande")}, new float[]{0.86f, 1f, 1.15f, 1.3f});
-            int lc = prefs.getInt("labelColor", 0);
-            st.row(SectionIcons.PALETTE, T.t("Colore dei nomi"), lc == 0 ? T.t("Automatico") : lc == 1 ? T.t("Accento")
-                    : lc == 0xFFFFFFFF ? T.t("Bianco") : lc == 0xFF101014 ? T.t("Nero") : T.t("Personalizzato"), this::chooseLabelColor);
-        }
-        intRow(st, SectionIcons.PAGES, T.t("Indicatore delle pagine"), "indicator", 0,
-                new String[]{T.t("Punti"), T.t("Punto che si allunga"), T.t("Trattini"), T.t("Nascosto")}, new int[]{0, 1, 2, 3});
         st.toggle(SectionIcons.PUSHPIN, T.t("Blocca la home"), T.t("Niente spostamenti o rimozioni per errore"),
                 locked(), this::setLocked);
         st.section(T.t("Dock"));
@@ -9891,13 +10037,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         }
         st.toggle(SectionIcons.DOCK, T.t("Sfondo del dock"), arcOn ? T.t("Una fascia curva dietro le app") : T.t("Una pillola dietro le app del dock"),
                 prefs.getBoolean("dockBg", false), on -> toggle("dockBg", !on));
-        if (dockMax() > 0 && prefs.getBoolean("dockBg", false)) {
-            intRow(st, SectionIcons.WALL, T.t("Opacità del dock"), "dockAlpha", 0,
-                    new String[]{T.t("Come il materiale"), "20%", "40%", "60%", "80%", T.t("Pieno")}, new int[]{0, 20, 40, 60, 80, 100});
-            if (!arcOn) intRow(st, SectionIcons.SHAPES, T.t("Angoli del dock"), "dockRadius", 36,
-                    new String[]{T.t("Pillola"), T.t("Arrotondati"), T.t("Appena arrotondati"), T.t("Squadrati")}, new int[]{36, 24, 14, 4});
-        }
-        if (prefs.getBoolean("panel", true)) panelLookRows(st);
         st.section(T.t("Widget sulla home"));
         st.row(SectionIcons.WIDGETS, T.t("Aggiungi un widget di You Launcher"), Widgets.pickable() + T.t(" widget con anteprima"), () -> {
             closeSettings();
@@ -9906,6 +10045,30 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         st.row(SectionIcons.PHONE, T.t("Aggiungi un widget di sistema"), T.t("Widget delle app installate"), () -> {
             closeSettings();
             pickSysWidget(pager.getCurrent(), 0, 0);
+        });
+        advanced(st, SP_HOME, T.t("Righe, nomi delle app, indicatore, dock e aspetto della pagina a sinistra"), () -> {
+            st.toggle(SectionIcons.RESIZE, T.t("Righe a tutta altezza"),
+                    T.t("Come sui Pixel: le righe si allungano fino in fondo e widget e app usano tutto lo spazio. Spento: celle quadrate"),
+                    TileGrid.FILL, on -> {
+                        prefs.edit().putBoolean("rowsFill", on).apply();
+                        recreate();
+                    });
+            if (prefs.getBoolean("labels", true)) {
+                floatRow(st, SectionIcons.FONT, T.t("Misura dei nomi delle app"), "labelSize",
+                        new String[]{T.t("Piccolo"), T.t("Normale"), T.t("Grande"), T.t("Molto grande")}, new float[]{0.86f, 1f, 1.15f, 1.3f});
+                int lc = prefs.getInt("labelColor", 0);
+                st.row(SectionIcons.PALETTE, T.t("Colore dei nomi"), lc == 0 ? T.t("Automatico") : lc == 1 ? T.t("Accento")
+                        : lc == 0xFFFFFFFF ? T.t("Bianco") : lc == 0xFF101014 ? T.t("Nero") : T.t("Personalizzato"), this::chooseLabelColor);
+            }
+            intRow(st, SectionIcons.PAGES, T.t("Indicatore delle pagine"), "indicator", 0,
+                    new String[]{T.t("Punti"), T.t("Punto che si allunga"), T.t("Trattini"), T.t("Nascosto")}, new int[]{0, 1, 2, 3});
+            if (dockMax() > 0 && prefs.getBoolean("dockBg", false)) {
+                intRow(st, SectionIcons.WALL, T.t("Opacità del dock"), "dockAlpha", 0,
+                        new String[]{T.t("Come il materiale"), "20%", "40%", "60%", "80%", T.t("Pieno")}, new int[]{0, 20, 40, 60, 80, 100});
+                if (!arcOn) intRow(st, SectionIcons.SHAPES, T.t("Angoli del dock"), "dockRadius", 36,
+                        new String[]{T.t("Pillola"), T.t("Arrotondati"), T.t("Appena arrotondati"), T.t("Squadrati")}, new int[]{36, 24, 14, 4});
+            }
+            if (prefs.getBoolean("panel", true)) panelLookRows(st);
         });
     }
 
@@ -9919,29 +10082,31 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 Sheet.confirm(this, th, T.t("Uniforma tutti i widget"), T.t("Tutti i widget seguiranno le scelte di questa pagina. Contenuti, posizioni e misure non cambiano."),
                         T.t("Applica"), this::uniformWidgets));
         st.section(T.t("Aspetto dei widget"));
-        st.toggle(SectionIcons.NEWS, T.t("Nomi dei widget"), T.t("Il nome sotto ogni widget, come le app"),
-                prefs.getBoolean("widgetLabels", false), on -> toggle("widgetLabels", !on));
         final float[] wsV = {0.8f, 0.9f, 1f, 1.1f, 1.2f};
         final String[] wsL = {"80%", "90%", "100%", "110%", "120%"};
         int wsI = 2;
         for (int i = 0; i < wsV.length; i++) if (Math.abs(wsV[i] - th.widgetScale) < 0.01f) wsI = i;
         final int wsCur = wsI;
-        st.row(SectionIcons.RESIZE, T.t("Misura del contenuto"), wsL[wsCur] + T.t(" · testi e simboli dentro i widget"),
+        st.row(SectionIcons.RESIZE, T.t("Misura del contenuto"), wsL[wsCur] + (WidgetTile.bigText > 1f ? T.t(" · più il testo grande di Android") : T.t(" · testi e simboli dentro i widget")),
                 () -> Sheet.list(this, th, T.t("Misura del contenuto"), wsL, wsCur, w -> {
                     prefs.edit().putFloat("widgetScale", wsV[w]).apply();
                     recreate();
                 }));
         widgetLookRows(st);
-        intRow(st, SectionIcons.DOUBLE_TAP, T.t("Risposta al tocco"), "widgetPress", 0,
-                new String[]{T.t("Leggera: si abbassa appena"), T.t("Morbida: scende e torna piano"), T.t("Elastica: rimbalza a lungo"), T.t("Spenta")}, new int[]{3, 0, 1, 2});
         st.section(T.t("Orologio"));
         st.toggle(SettingsScreen.CLOCK, T.t("Orologio a 24 ore"), h24 ? "14:30" : "2:30",
                 h24, on -> toggle("h24", !on));
         st.section(T.t("Meteo e passi"));
         st.row(Draw.SUN, T.t("Città per il meteo"), city.isEmpty() ? T.t("Posizione automatica") : city, this::askCity);
         st.row(Draw.STEPS, T.t("Obiettivo di passi"), State.stepGoal + T.t(" passi al giorno"), this::editStepGoal);
-        st.row(Draw.STEPS, T.t("Distanza"), T.t("Passo di ") + Math.round(StepsPopup.stride(prefs) * 100) + " cm · "
-                + (StepsPopup.miles(prefs) ? T.t("miglia") : T.t("chilometri")), this::editStride);
+        advanced(st, SP_WIDGETS, T.t("Nomi, risposta al tocco, lunghezza del passo"), () -> {
+            st.toggle(SectionIcons.NEWS, T.t("Nomi dei widget"), T.t("Il nome sotto ogni widget, come le app"),
+                    prefs.getBoolean("widgetLabels", false), on -> toggle("widgetLabels", !on));
+            intRow(st, SectionIcons.DOUBLE_TAP, T.t("Risposta al tocco"), "widgetPress", 0,
+                    new String[]{T.t("Leggera: si abbassa appena"), T.t("Morbida: scende e torna piano"), T.t("Elastica: rimbalza a lungo"), T.t("Spenta")}, new int[]{3, 0, 1, 2});
+            st.row(Draw.STEPS, T.t("Distanza"), T.t("Passo di ") + Math.round(StepsPopup.stride(prefs) * 100) + " cm · "
+                    + (StepsPopup.miles(prefs) ? T.t("miglia") : T.t("chilometri")), this::editStride);
+        });
     }
 
     private void settingsApps(SettingsScreen st) {
@@ -9951,12 +10116,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 () -> drawerEditor(-1));
         st.row(SectionIcons.GRID, T.t("Aspetto dei contenitori"), T.t("Forma, colore, cosa mostrano, misura e apertura di contenitori e cartelle"),
                 () -> folderEditor(baseRef()));
-        st.toggle(SectionIcons.BADGE, T.t("Segna le app nuove"),
-                T.t("Un punto accanto al nome delle app installate da poco, finché non le apri"),
-                prefs.getBoolean("newDot", true), on -> {
-                    prefs.edit().putBoolean("newDot", on).apply();
-                    rebuildDrawer();
-                });
         final boolean free = drawerFree();
         final int order = free ? 2 : Freq.on ? 1 : 0;
         st.row(SectionIcons.CHART, T.t("Ordine delle app"), free ? T.t("Libero: le disponi trascinandole")
@@ -9984,11 +10143,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                     refreshDrawer();
                     refillSettings();
                 }));
-        st.toggle(SectionIcons.GRID, T.t("Sezione \"Tutte le app\""), T.t("In fondo alle sezioni, in ordine alfabetico"),
-                prefs.getBoolean("drawerAll", true), on -> {
-                    prefs.edit().putBoolean("drawerAll", on).apply();
-                    refreshDrawer();
-                });
         st.toggle(SectionIcons.SWIPE_DOWN, T.t("Cassetto a una mano"),
                 T.t("Le app partono più in basso e la ricerca sta in fondo, vicino al pollice"),
                 prefs.getBoolean("oneHand", false), on -> {
@@ -10042,14 +10196,27 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         st.row(SectionIcons.PEOPLE, T.t("Contatti nella ricerca"),
                 checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
                         ? T.t("Attivi") : T.t("Tocca per consentire l'accesso"), this::requestContacts);
-        st.row(Draw.PHOTO, T.t("File nella ricerca"), UniversalSearch.filesGranted(this)
-                        ? T.t("Foto, video e audio: attivi") : T.t("Foto, video e audio: tocca per consentire l'accesso"),
-                () -> {
-                    if (UniversalSearch.filesGranted(this)) {
-                        // si toglie dalle impostazioni di Android: da qui si può solo chiedere
-                        safeStart(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
-                    } else requestPermissions(UniversalSearch.filePermissions(), REQ_FILES);
-                });
+        advanced(st, SP_APPS, T.t("App nuove, sezione con tutte le app, file nella ricerca"), () -> {
+            st.toggle(SectionIcons.BADGE, T.t("Segna le app nuove"),
+                    T.t("Un punto accanto al nome delle app installate da poco, finché non le apri"),
+                    prefs.getBoolean("newDot", true), on -> {
+                        prefs.edit().putBoolean("newDot", on).apply();
+                        rebuildDrawer();
+                    });
+            st.toggle(SectionIcons.GRID, T.t("Sezione \"Tutte le app\""), T.t("In fondo alle sezioni, in ordine alfabetico"),
+                    prefs.getBoolean("drawerAll", true), on -> {
+                        prefs.edit().putBoolean("drawerAll", on).apply();
+                        refreshDrawer();
+                    });
+            st.row(Draw.PHOTO, T.t("File nella ricerca"), UniversalSearch.filesGranted(this)
+                            ? T.t("Foto, video e audio: attivi") : T.t("Foto, video e audio: tocca per consentire l'accesso"),
+                    () -> {
+                        if (UniversalSearch.filesGranted(this)) {
+                            // si toglie dalle impostazioni di Android: da qui si può solo chiedere
+                            safeStart(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
+                        } else requestPermissions(UniversalSearch.filePermissions(), REQ_FILES);
+                    });
+        });
     }
 
     // ---------- stili del cassetto ----------
@@ -10439,7 +10606,13 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         st.section(T.t("Privacy"));
         st.row(SectionIcons.SHIELD, T.t("Trasparenza sull'IA"), T.t("Cosa viene inviato all'assistente e a chi"),
                 () -> openSettingsPage(SP_AI));
+        final boolean cloudAll = prefs.getBoolean(YouBackupAgent.PREF, true);
+        st.row(Draw.CLOUD, T.t("Note e app nascoste nel backup Google"), cloudAll ? T.t("Salvate: le ritrovi se perdi o azzeri il telefono")
+                : T.t("Non salvate: restano solo su questo telefono"), this::chooseCloud);
         st.section(T.t("Backup e condivisione"));
+        final int nCopies = HomeCopies.list(this).size();
+        st.row(SectionIcons.TIMER, T.t("Copie automatiche della home"), nCopies == 0 ? T.t("Una al giorno, le ultime sette")
+                : nCopies + T.n(nCopies, " copia: tocca per tornare a quel giorno", " copie: tocca per tornare a un giorno"), this::chooseHomeCopy);
         st.row(SectionIcons.DOWNLOAD, T.t("Esporta la configurazione"), T.t("Home, cassetto, impostazioni (senza chiavi API)"),
                 this::exportBackup);
         st.row(Draw.CLOUD, T.t("Importa una configurazione"), T.t("Da un file esportato in precedenza"), this::importBackup);
@@ -10449,6 +10622,65 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             st.row(SectionIcons.ARROW_DOWN, T.t("Torna al layout di prima"), T.t("Annulla l'ultimo layout ricevuto"),
                     this::restoreBeforeShared);
         }
+    }
+
+    /** Cosa finisce nel backup di Android sull'account Google: le due scelte, con quello che comporta ognuna. */
+    private void chooseCloud() {
+        final LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(px(4), 0, px(4), px(8));
+        final Dialog[] dlg = new Dialog[1];
+        final boolean all = prefs.getBoolean(YouBackupAgent.PREF, true);
+        cloudCard(box, dlg, true, all);
+        cloudCard(box, dlg, false, !all);
+        TextView t = new TextView(this);
+        t.setText(T.t("Vale solo se il backup è attivo in Android (Impostazioni → Sistema → Backup) e dal prossimo backup in poi. Le chiavi API non vengono mai salvate."));
+        t.setTextColor(th.sub);
+        t.setTypeface(th.bodyFace);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        t.setPadding(px(10), px(12), px(10), px(4));
+        box.addView(t);
+        dlg[0] = Sheet.custom(this, th, T.t("Note e app nascoste nel backup Google"), box);
+    }
+
+    private void cloudCard(LinearLayout box, Dialog[] dlg, boolean all, boolean on) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(px(18), px(16), px(18), px(16));
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(px(24));
+        g.setColor(0xFF000000 | (on ? th.secondaryContainer : th.surfaceHigh));
+        if (on) g.setStroke(px(2), th.accent);
+        c.setBackground(g);
+        int fg = on ? th.onSecondaryContainer : th.onTile;
+        String title = all ? T.t("Salva tutto") : T.t("Solo l'aspetto");
+        String text = cloudText(all);
+        TextView t = new TextView(this);
+        t.setText(title + (on ? " · " + T.t("in uso") : ""));
+        t.setTextColor(fg);
+        t.setTypeface(Fonts.medium);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        c.addView(t);
+        TextView d = new TextView(this);
+        d.setText(text);
+        d.setTextColor(on ? fg : th.sub);
+        d.setTypeface(th.bodyFace);
+        d.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        d.setPadding(0, px(6), 0, 0);
+        c.addView(d);
+        c.setOnClickListener(v -> {
+            prefs.edit().putBoolean(YouBackupAgent.PREF, all).apply();
+            if (dlg[0] != null) dlg[0].dismiss();
+            refillSettings();
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = px(8);
+        box.addView(c, lp);
+    }
+
+    static String cloudText(boolean all) {
+        return all ? T.t("Nel tuo account Google vanno anche note, attività, app nascoste e bloccate, limiti e città.\n\nPermette di ritrovare tutto se perdi, rompi o azzeri il telefono. In cambio una copia di questi dati esce dal telefono.")
+                : T.t("Nel tuo account Google vanno solo home, dock, colori e gesti. Note, attività, app nascoste e bloccate, limiti e città restano qui.\n\nPermette di tenere privati quei dati. In cambio, se perdi o azzeri il telefono non si recuperano. Nel passaggio diretto da un telefono all'altro si copiano comunque.");
     }
 
     private void settingsInfo(SettingsScreen st) {

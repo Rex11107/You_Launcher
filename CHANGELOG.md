@@ -2,6 +2,25 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.52
+**Copie automatiche della home**
+- Il launcher salva da solo una copia della home al giorno e tiene le ultime sette. Si riaprono da Impostazioni → Sistema → "Copie automatiche della home".
+- Se la disposizione risulta illeggibile, torna da sola l'ultima copia buona e il launcher lo dice, invece di ripartire da una home vuota.
+
+**Backup Google: scegli tu**
+- Nuova voce "Note e app nascoste nel backup Google" in Impostazioni → Sistema, e nella configurazione guidata. "Salva tutto" permette di ritrovare ogni cosa se perdi il telefono; "Solo l'aspetto" tiene note, attività, app nascoste e bloccate, limiti e città fuori dal cloud.
+- Testi sulla privacy corretti: prima non citavano il backup di Android.
+
+**Impostazioni e widget più ordinati**
+- Le voci usate di rado sono in "Avanzate", in fondo a ogni pagina. La ricerca nelle impostazioni le trova sempre.
+- Le varianti dello stesso widget (per esempio gli orologi) stanno in una sola scheda. Per un widget già sulla home c'è "Cambia variante".
+- I widget seguono la dimensione del testo scelta in Android, fino al 130% e finché il contenuto sta nella scheda.
+
+**Altro**
+- Il doppio tocco per spegnere lo schermo è spiegato nella configurazione guidata.
+- Nuova prova della batteria in Aspetto e icone → Avanzate: confronta Fluido, Risparmio e sfondo fermo sul tuo telefono.
+- Tolta la Copertina You sulla schermata di blocco: Android non permette di renderla affidabile. Gli sfondi animati sulla schermata di blocco restano.
+
 ## 1.0.51
 **Sfondi animati: Fluido o Risparmio**
 - Nuova voce "Movimento degli sfondi animati" in Impostazioni → Aspetto e icone.

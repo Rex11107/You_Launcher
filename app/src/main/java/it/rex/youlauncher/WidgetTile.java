@@ -381,7 +381,56 @@ class WidgetTile extends View {
     /** Titoli corti: decisi in Material You, a puntini dove si può, normali in Essenziale. */
     private Typeface head() { return skin == PLAIN ? title() : num(); }
     private Typeface title() { return face != null ? face : th.titleFace; }
-    private float zoom() { return Math.max(0.6f, Math.min(1.5f, th.widgetScale * sizeOwn)); }
+    /** Chi ingrandisce il testo in Android lo vuole più grande anche qui; oltre 1,3 i widget piccoli non ce la fanno. */
+    static float bigText = 1f;
+    private float zoom() { return Math.max(0.6f, Math.min(1.5f, th.widgetScale * sizeOwn)) * fitBig; }
+
+    /** Quanto il testo grande di Android ingrandisce questo widget: solo finché il contenuto resta nella scheda. */
+    private float fitBig = 1f;
+    private boolean measuring;
+    private long fitAt;
+    private String fitKey = "";
+
+    /**
+     * Disegna il contenuto in piccolo e cerca l'ingrandimento più grande che non tocca il bordo della forma.
+     * Si rifà ogni tanto, perché il contenuto cambia, ma può solo ridursi: così il widget non cambia misura da solo.
+     */
+    private void fitBig(float W, float H) {
+        if (measuring) return;
+        if (bigText <= 1f || "photo".equals(item.type) || "smartspace".equals(item.type)) { fitBig = 1f; return; }
+        String key = W + "|" + H + "|" + bigText + "|" + th.widgetScale + "|" + sizeOwn + "|" + item.type + "|" + item.data + "|" + shapeId();
+        long now = android.os.SystemClock.uptimeMillis();
+        boolean same = key.equals(fitKey);
+        if (same && now - fitAt < 5000) return;
+        fitKey = key;
+        fitAt = now;
+        float max = same ? fitBig : bigText;
+        fitBig = 1f;
+        if (max <= 1f) return;
+        measuring = true;
+        try {
+            float k = 96f / Math.max(W, H);
+            int bw = Math.max(1, Math.round(W * k)), bh = Math.max(1, Math.round(H * k));
+            Bitmap in = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888), out = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(in);
+            c.scale(k, k);
+            onDraw(c);
+            c = new Canvas(out);
+            c.scale(k, k);
+            Paint q = new Paint();
+            q.setColor(0xFF000000);
+            if (clear()) c.drawRect(0, 0, W, H, q);
+            else c.drawPath(shapePath(W, H), q);
+            int[] a = new int[bw * bh], b = new int[bw * bh];
+            in.getPixels(a, 0, bw, 0, 0, bw, bh);
+            out.getPixels(b, 0, bw, 0, 0, bw, bh);
+            fitBig = WidgetBox.fits(a, b, bw, bh, max);
+        } catch (Throwable t) {
+            fitBig = 1f;
+        } finally {
+            measuring = false;
+        }
+    }
 
     private int bgColor() {
         if (clear()) return 0;
@@ -551,16 +600,17 @@ class WidgetTile extends View {
     protected void onDraw(Canvas cv) {
         float W = getWidth(), H = contentH();
         if (W <= 0 || H <= 0) return;
+        readLook();
+        fitBig(W, H);
         animating = false;
         chargeAnim = false;
-        readLook();
         Draw.face = face;
         Draw.numFace = num();
         Draw.dots = skin == DOTS;
         boolean space = "smartspace".equals(item.type);
         // At a Glance sta direttamente sullo sfondo, senza scheda, come sui Pixel
-        if (!space) drawShape(cv, W, H);
-        if (th.widgetLabels && !space) {
+        if (!space && !measuring) drawShape(cv, W, H);
+        if (th.widgetLabels && !space && !measuring) {
             // nome del widget sotto la scheda, come su One UI
             float lh = labelH();
             p.setTypeface(body());
@@ -574,7 +624,7 @@ class WidgetTile extends View {
             p.setTextAlign(Paint.Align.LEFT);
         }
         // widget trasparente: un'ombra leggera tiene leggibili testi e simboli su qualsiasi sfondo
-        if (wallish()) {
+        if (wallish() && !measuring) {
             shade(true);
         }
         cv.save();
@@ -642,6 +692,7 @@ class WidgetTile extends View {
         Draw.face = Draw.numFace = null;
         Draw.dots = false;
         p.clearShadowLayer();
+        if (measuring) return;
         if (animating) postInvalidateOnAnimation();
         // l'animazione di ricarica continua solo se si vede davvero (pagina corrente, home non coperta)
         else if (chargeAnim && getWindowVisibility() == VISIBLE && isShown() && getGlobalVisibleRect(visRect))

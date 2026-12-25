@@ -15,6 +15,8 @@ final class LiveSaver {
     static final String PREF = "liveSave";
     private static volatile boolean chosen, power;
     private static boolean started;
+    /** Solo durante la prova della batteria: 0 fluido, 1 risparmio, 2 fermo; -1 = come nelle impostazioni. */
+    private static volatile int forced = -1;
     // le preferenze tengono solo un riferimento debole: senza questo campo l'ascolto sparirebbe
     private static SharedPreferences.OnSharedPreferenceChangeListener listener;
 
@@ -51,9 +53,17 @@ final class LiveSaver {
         return pm != null && pm.isPowerSaveMode();
     }
 
+    static void force(int mode) {
+        forced = mode;
+    }
+
+    static boolean frozen() {
+        return forced == 2;
+    }
+
     /** Fotogrammi al secondo da usare al posto di quelli fluidi. */
     static int limit(int fps) {
-        if (!chosen && !power) return fps;
+        if (forced >= 0 ? forced == 0 : !chosen && !power) return fps;
         return fps > 30 ? 30 : Math.max(10, fps * 2 / 3);
     }
 }

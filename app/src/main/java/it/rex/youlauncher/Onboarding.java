@@ -22,6 +22,8 @@ class Onboarding extends FrameLayout {
         void onboardDone(boolean lookChanged);
         void askNotificationAccess();
         void askUsageAccess();
+        boolean gesturesOn();
+        void askGestures();
         void askLocation();
         boolean notificationsOn();
         boolean usageOn();
@@ -137,7 +139,7 @@ class Onboarding extends FrameLayout {
     private void welcome() {
         title(T.t("Ciao."));
         text(T.t("You Launcher è una home in stile Material You: i colori seguono il tuo sfondo, con widget, "
-                + "cassetto a sezioni, ricerca universale e benessere digitale. Tutto resta sul telefono."));
+                + "cassetto a sezioni, ricerca universale e benessere digitale. Senza pubblicità, statistiche o server nostri."));
         header(T.t("Lingua"));
         String lang = prefs.getString("lang", "auto");
         String cur = "auto".equals(lang) ? (T.en ? "en" : "it") : lang;
@@ -203,6 +205,17 @@ class Onboarding extends FrameLayout {
                 host::askLocation);
         action(T.t("Tempo di utilizzo"), T.t("Per il widget del tempo di utilizzo e i limiti delle app"), host.usageOn(),
                 host::askUsageAccess);
+        action(T.t("Doppio tocco per spegnere lo schermo"), T.t("Su uno spazio vuoto della home. Serve il servizio di accessibilità; il gesto si cambia in Animazioni e gesti"),
+                host.gesturesOn(), host::askGestures);
+        header(T.t("Backup di Android sull'account Google"));
+        final boolean all = prefs.getBoolean(YouBackupAgent.PREF, true);
+        option(T.t("Salva tutto"), HomeActivity.cloudText(true), all, () -> cloud(true));
+        option(T.t("Solo l'aspetto"), HomeActivity.cloudText(false), !all, () -> cloud(false));
+    }
+
+    private void cloud(boolean all) {
+        prefs.edit().putBoolean(YouBackupAgent.PREF, all).apply();
+        show(page);
     }
 
     private void launcher() {

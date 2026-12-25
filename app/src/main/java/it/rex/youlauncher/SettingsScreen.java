@@ -293,6 +293,26 @@ class SettingsScreen extends SwipeBackFrame {
         r.setOnClickListener(v -> act.run());
     }
 
+    /**
+     * Voci che si toccano di rado: chiuse dietro "Avanzate", in fondo alla pagina. Cercando si trovano come le altre.
+     * what: cosa c'è dentro, in poche parole.
+     */
+    void advanced(boolean open, String what, Runnable toggle, Runnable rows) {
+        if (filtering()) {
+            rows.run();
+            return;
+        }
+        section("");
+        LinearLayout r = baseRow(SectionIcons.SLIDERS, "Avanzate", what);
+        ImageView arrow = new ImageView(act);
+        arrow.setImageBitmap(SectionIcons.bitmap(SectionIcons.ARROW_DOWN, px(24), th.sub, th.sub, 0));
+        arrow.setRotation(open ? 180 : 0);
+        r.addView(arrow, new LinearLayout.LayoutParams(px(24), px(24)));
+        r.setContentDescription(T.t("Avanzate") + ". " + what + ". " + (open ? T.t("Aperto") : T.t("Chiuso")));
+        r.setOnClickListener(v -> toggle.run());
+        if (open) rows.run();
+    }
+
     /** Voce solo da leggere: niente freccia e niente tocco. */
     void info(String[] icon, String title, String value) {
         LinearLayout r = baseRow(icon, title, value);

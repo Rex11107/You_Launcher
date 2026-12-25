@@ -50,4 +50,19 @@ final class WidgetBox {
         x = left ? inset / 2f : (W - w) / 2f;
         y = (H - h) / 2f;
     }
+
+    /** Il più grande ingrandimento dal centro (fino a max) che tiene ogni punto disegnato dentro la forma, con un margine del 9%. */
+    static float fits(int[] in, int[] shape, int w, int h, float max) {
+        float cx = w / 2f, cy = h / 2f;
+        for (float z = max; z > 1.02f; z -= 0.03f) {
+            boolean ok = true;
+            for (int i = 0; ok && i < in.length; i++) {
+                if ((in[i] >>> 24) < 40) continue;
+                int x = (int) Math.floor(cx + (i % w + 0.5f - cx) * z * 1.09f), y = (int) Math.floor(cy + (i / w + 0.5f - cy) * z * 1.09f);
+                ok = x >= 0 && y >= 0 && x < w && y < h && (shape[y * w + x] >>> 24) > 127;
+            }
+            if (ok) return z;
+        }
+        return 1f;
+    }
 }

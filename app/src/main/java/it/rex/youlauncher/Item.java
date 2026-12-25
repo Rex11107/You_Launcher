@@ -121,6 +121,16 @@ final class Item {
         return o;
     }
 
+    /** Il testo è una disposizione vera: un elenco, vuoto o con almeno un elemento leggibile. */
+    static boolean readable(String s) {
+        if (s == null || s.isEmpty()) return false;
+        try {
+            return new JSONArray(s).length() == 0 || !listFromJson(s).isEmpty();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     static List<Item> listFromJson(String s) {
         List<Item> out = new ArrayList<>();
         if (s == null || s.isEmpty()) return out;

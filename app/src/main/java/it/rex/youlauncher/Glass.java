@@ -47,7 +47,6 @@ final class Glass {
             }
             int id = WallpaperManager.getInstance(c).getWallpaperId(WallpaperManager.FLAG_SYSTEM);
             c.getSharedPreferences("dot", Context.MODE_PRIVATE).edit().putInt("blurWallId", id).apply();
-            LockWall.save(c, full, id);
             cached = small;
             cachedId = id;
         } catch (Exception ignored) {

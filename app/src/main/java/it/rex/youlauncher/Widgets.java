@@ -15,6 +15,53 @@ final class Widgets {
             {T.t("Benessere digitale"), "usage", "focus"}
     };
 
+    /**
+     * Come si presentano da scegliere: "a|b" = stessa informazione in forme diverse, una scheda sola con le varianti.
+     * CATEGORIES resta com'è: serve alle forme salvate per categoria.
+     */
+    static final String[][] PICKER = {
+            {T.t("Orologi"), "clock_dots|clock_analog|clock_pill|clock_ring|clock_bare|clock_stack|clock_vertical", "world_clock", "alarm"},
+            {T.t("Data e tempo"), "smartspace", "glance", "date_big|date_dot|date_poster|date_vertical", "agenda|event_vertical", "calendar|week",
+                    "year|day", "countdown"},
+            {T.t("Meteo e cielo"), "weather|weather_vertical", "weather_week", "weather_hours", "sun", "moon"},
+            {T.t("Batteria e sistema"), "battery_ring|battery_pill|battery_vertical", "storage", "torch"},
+            {T.t("Musica e strumenti"), "media", "search", "compass", "steps", "counter"},
+            {T.t("Foto e note"), "photo", "note"},
+            {T.t("Benessere digitale"), "usage", "focus"}
+    };
+
+    /** Le varianti di un widget, o null se è uno solo. */
+    static String[] family(String type) {
+        for (String[] cat : PICKER) for (int i = 1; i < cat.length; i++) {
+            String[] f = cat[i].split("\\|");
+            if (f.length > 1 && java.util.Arrays.asList(f).contains(type)) return f;
+        }
+        return null;
+    }
+
+    /** Nome breve della variante, per i pulsanti in cima alla scheda. */
+    static String variant(String type) {
+        switch (type) {
+            case "clock_dots": return T.t("Digitale");
+            case "clock_analog": return T.t("Analogico");
+            case "clock_pill": case "battery_pill": return T.t("Pillola");
+            case "clock_ring": case "battery_ring": return T.t("Anello");
+            case "clock_bare": return T.t("Trasparente");
+            case "clock_stack": return T.t("Su due righe");
+            case "clock_vertical": case "date_vertical": case "event_vertical": case "weather_vertical": case "battery_vertical": return T.t("Verticale");
+            case "date_big": return T.t("Grande");
+            case "date_dot": return T.t("Cerchio");
+            case "date_poster": return T.t("Manifesto");
+            case "agenda": return T.t("Elenco");
+            case "calendar": return T.t("Mese");
+            case "week": return T.t("Settimana");
+            case "year": return T.t("Anno");
+            case "day": return T.t("Giorno");
+            case "weather": return T.t("Scheda");
+            default: return name(type);
+        }
+    }
+
     /** Icona della categoria nel pannello dei widget. */
     static String[] categoryIcon(String cat) {
         if (cat.equals(T.t("Moderni e trasparenti"))) return SectionIcons.PALETTE;
