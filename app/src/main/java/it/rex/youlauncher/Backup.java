@@ -36,7 +36,7 @@ final class Backup {
             "dockRadius", "arcRadius", "arcSpeed", "panelCard", "panelRadius", "panelTitle", "drawerCols", "themeFrom", "themeTo", "rows", "dockMax", "pageAnim", "menuAnim", "animSpeed", "openAnim",
             "badgeStyle", "badgeSize", "badgePos", "badgeColor",
             "wallStyle", "wallTab", "liveStyle", "glStyle", "catStyle", "glStyleLock", "catStyleLock", "glStylePick", "catStylePick", "natStyle", "natStyleLock", "natStylePick",
-            "drawerShape", "drawerGlance", "drawerCards", "drawerSecOpen", "drawerTint", "drawerEnter", "drawerTop", "drawerBar", "drawerBox", "drawerGap", "drawerTopR", "drawerBotR", "drawerFolders", "widgetHue", "widgetPress", "lockClock", "lockBg", "lockWait"));
+            "drawerShape", "drawerGlance", "drawerCards", "drawerSecOpen", "drawerTint", "drawerEnter", "drawerTop", "drawerBar", "drawerBox", "drawerGap", "drawerTopR", "drawerBotR", "drawerFolders", "widgetHue", "widgetPress", "lockClock", "lockBg", "lockWait", "liveSave"));
     private static final Set<String> LONGS = new HashSet<>(Arrays.asList("mlat", "mlon", "newsTime", "updCheck", "wt"));
     private static final Set<String> FLOATS = new HashSet<>(Arrays.asList("stepBase", "stepLast", "iconScale", "stride", "arcIcon", "labelSize", "drawerIcon", "panelText", "widgetScale", "lockY"));
 

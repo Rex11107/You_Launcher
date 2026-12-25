@@ -2,6 +2,12 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.51
+**Sfondi animati: Fluido o Risparmio**
+- Nuova voce "Movimento degli sfondi animati" in Impostazioni → Aspetto e icone.
+- Fluido: Mare, Foglie, Nastri e Radura a 60 fotogrammi al secondo, i gatti a 30. Risparmio: 30 e 20. Anche gli altri sfondi animati rallentano di circa un terzo.
+- Quando si accende il risparmio energetico del telefono, Risparmio si attiva da solo; quando si spegne torna la tua scelta.
+
 ## 1.0.50
 **Sfondi animati più fluidi**
 - Mare, Foglie, Nastri e Radura passano da 20-24 a 60 fotogrammi al secondo; i gatti alla finestra da 15 a 30.

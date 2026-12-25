@@ -87,7 +87,7 @@ abstract class CanvasWallpaper extends WallpaperService {
         private final Cadence pace = new Cadence();
         private float cost;                    // millisecondi di un fotogramma, in media
         private int frames;
-        private boolean saver, slow;
+        private boolean slow;
         private int phase = -1;
         private final LiveScreen screen = new LiveScreen();
         private final Runnable frame = () -> drawFrame(System.nanoTime());
@@ -103,6 +103,7 @@ abstract class CanvasWallpaper extends WallpaperService {
         @Override
         public void onCreate(SurfaceHolder holder) {
             super.onCreate(holder);
+            LiveSaver.start(CanvasWallpaper.this);
             prefs = getSharedPreferences("dot", MODE_PRIVATE);
             prefs.registerOnSharedPreferenceChangeListener(this);
             scene = LiveScreen.scene(prefs, pref(), this, scenes());
@@ -196,10 +197,8 @@ abstract class CanvasWallpaper extends WallpaperService {
             visible = v;
             bg.removeCallbacks(frame);
             if (!v) return;
-            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
-            boolean save = pm != null && pm.isPowerSaveMode();
+            LiveSaver.check(CanvasWallpaper.this);
             bg.post(() -> {
-                saver = save;
                 slow = false;
                 frames = 0;
                 cost = 0;
@@ -226,18 +225,19 @@ abstract class CanvasWallpaper extends WallpaperService {
             });
         }
 
-        /** Fluido di norma; più leggero con il risparmio energetico, su telefoni lenti e mentre si tocca la home. */
+        /** Fluido di norma; più leggero a risparmio (vedi LiveSaver), su telefoni lenti e mentre si tocca la home. */
         private int fps() {
             int f = art == null ? 30 : art.fps();
             if (ShaderWallpaper.lowEnd(CanvasWallpaper.this)) f = Math.max(10, f / 3);
-            else if (saver || slow || LiveQuiet.touching()) f = Math.min(30, f);
-            return f;
+            else if (slow || LiveQuiet.touching()) f = Math.min(30, f);
+            return Math.min(f, LiveSaver.limit(art == null ? 30 : art.fps()));
         }
 
         /** Dice allo schermo a che ritmo si muove lo sfondo, così sceglie una frequenza che va d'accordo. */
         private void hint(android.view.Surface s, int fps) {
             if (fps == hint || android.os.Build.VERSION.SDK_INT < 30) return;
             hint = fps;
+            android.util.Log.i("YouSfondo", "fotogrammi al secondo: " + fps);
             try {
                 s.setFrameRate(fps, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
             } catch (Exception ignored) {

@@ -9694,6 +9694,15 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                     prefs.edit().putBoolean("wallDim", on).apply();
                     if (th.wall) root.setBackgroundColor(wallScrim());
                 });
+        int save = prefs.getInt(LiveSaver.PREF, 0) == 1 ? 1 : 0;
+        String[] pace = {T.t("Fluido"), T.t("Risparmio")};
+        st.row(SectionIcons.PLAY, T.t("Movimento degli sfondi animati"),
+                save == 0 && LiveSaver.powerSaving(this) ? T.t("Fluido. Ora a risparmio: è attivo il risparmio energetico") : pace[save],
+                () -> Sheet.list(this, th, T.t("Movimento degli sfondi animati"),
+                        new String[]{T.t("Fluido: movimento più morbido"), T.t("Risparmio: meno fotogrammi, meno batteria")}, save, w -> {
+                            prefs.edit().putInt(LiveSaver.PREF, w).apply();
+                            recreate();
+                        }));
         st.toggle(SectionIcons.DROP, T.t("Increspature al tocco"), T.t("Sugli sfondi animati, toccando uno spazio vuoto"),
                 prefs.getBoolean("wallRipple", true), on -> prefs.edit().putBoolean("wallRipple", on).apply());
         st.toggle(SectionIcons.STAR, T.t("Luce che segue il telefono"),

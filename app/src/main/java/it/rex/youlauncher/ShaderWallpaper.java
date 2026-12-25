@@ -128,6 +128,7 @@ public class ShaderWallpaper extends WallpaperService {
         @Override
         public void onCreate(SurfaceHolder holder) {
             super.onCreate(holder);
+            LiveSaver.start(ShaderWallpaper.this);
             prefs = getSharedPreferences("dot", MODE_PRIVATE);
             prefs.registerOnSharedPreferenceChangeListener(this);
             readPrefs();
@@ -257,6 +258,7 @@ public class ShaderWallpaper extends WallpaperService {
         public void onVisibilityChanged(boolean v) {
             visible = v;
             gl.removeCallbacks(frame);
+            if (v) LiveSaver.check(ShaderWallpaper.this);
             if (v) gl.post(() -> {
                 lastNs = 0;
                 drawFrame(System.nanoTime());
@@ -322,7 +324,7 @@ public class ShaderWallpaper extends WallpaperService {
         }
 
         private int fps() {
-            return lowEnd(ShaderWallpaper.this) ? Math.max(10, FPS[scene] * 2 / 3) : FPS[scene];
+            return lowEnd(ShaderWallpaper.this) ? Math.max(10, FPS[scene] * 2 / 3) : LiveSaver.limit(FPS[scene]);
         }
 
         private void drawFrame(long now) {
