@@ -58,6 +58,25 @@ class AppTile extends View {
         this.labels = labels;
     }
 
+    /** L'icona è dentro la finestra dell'app che si sta chiudendo: qui resta solo il nome. */
+    private boolean away;
+
+    void away(boolean on) {
+        away = on;
+        invalidate();
+    }
+
+    /** Posizione dell'icona (senza nome) dentro la vista; null se non è ancora stata disegnata. */
+    RectF iconRect() {
+        return rf.isEmpty() ? null : rf;
+    }
+
+    @Override
+    public boolean onTouchEvent(android.view.MotionEvent e) {
+        Press.react(this, e.getActionMasked());
+        return super.onTouchEvent(e);
+    }
+
     @Override
     protected void onDraw(Canvas cv) {
         float W = getWidth(), H = getHeight();
@@ -71,7 +90,9 @@ class AppTile extends View {
         float top = (H - (size + m * 0.08f + ts)) / 2f;
         float cy = showLabel ? top + size / 2f : H / 2f;
         Bitmap b = src.iconFor(item.data, Math.round(size));
-        if (b != null) {
+        if (away) {
+            b = null;
+        } else if (b != null) {
             rf.set(cx - size / 2f, cy - size / 2f, cx + size / 2f, cy + size / 2f);
             boolean dim = src.dimmed(item.data);
             if (dim) p.setAlpha(90);

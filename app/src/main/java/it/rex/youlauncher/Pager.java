@@ -6,15 +6,17 @@ import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
-import android.widget.Scroller;
 
-/** Contenitore a pagine orizzontali con scatto sulla pagina. */
+/**
+ * Contenitore a pagine orizzontali. Al rilascio la pagina continua con la velocità del dito (vedi Spring), si può
+ * riafferrare a metà e oltre l'ultima pagina oppone sempre più resistenza invece di fermarsi di colpo.
+ */
 class Pager extends ViewGroup {
     interface Listener {
         void onPageChanged(int page);
     }
 
-    private final Scroller scroller;
+    private final Spring glide = new Spring(x -> scrollTo(Math.round(x), 0));
     private final int slop, minFling;
     private VelocityTracker vt;
     private float downX, downY, lastX;
@@ -29,7 +31,6 @@ class Pager extends ViewGroup {
 
     Pager(Context c) {
         super(c);
-        scroller = new Scroller(c);
         setChildrenDrawingOrderEnabled(true);
         ViewConfiguration vc = ViewConfiguration.get(c);
         slop = vc.getScaledTouchSlop();
@@ -44,6 +45,13 @@ class Pager extends ViewGroup {
 
     /** Trascinando oltre la prima pagina verso destra (pagina a sinistra della home). */
     interface EdgeListener {
+        /** Il dito è oltre il bordo di px pixel; falso se qui non c'è niente che possa seguirlo. */
+        boolean onPull(float px);
+
+        /** Dito alzato con questa velocità (px al secondo, positiva verso destra). */
+        void onRelease(float v);
+
+        /** Apertura senza trascinamento, quando onPull ha risposto falso. */
         void onPullBeforeFirst();
     }
 
@@ -77,7 +85,7 @@ class Pager extends ViewGroup {
         for (int i = 0; i < getChildCount(); i++) {
             getChildAt(i).layout(i * W, 0, (i + 1) * W, b - t);
         }
-        if (changed && scroller.isFinished()) scrollTo(current * W, 0);
+        if (changed && !glide.running()) scrollTo(current * W, 0);
         applyTransition();
     }
 
@@ -158,8 +166,7 @@ class Pager extends ViewGroup {
                 downX = lastX = ev.getX();
                 downY = ev.getY();
                 edgeTouch = downX < edgeL || downX > getWidth() - edgeR;
-                dragging = !scroller.isFinished();
-                if (dragging) scroller.abortAnimation();
+                dragging = grab();
                 break;
             case MotionEvent.ACTION_MOVE: {
                 if (edgeTouch) break;
@@ -192,17 +199,27 @@ class Pager extends ViewGroup {
                 activeId = ev.getPointerId(0);
                 downX = lastX = ev.getX();
                 downY = ev.getY();
-                if (!scroller.isFinished()) scroller.abortAnimation();
+                if (glide.running()) grab();
                 return true;
             case MotionEvent.ACTION_MOVE: {
                 int idx = index(ev);
                 float x = ev.getX(idx);
-                if (!dragging && Math.abs(x - downX) > slop) dragging = true;
+                if (!dragging && Math.abs(x - downX) > slop) {
+                    dragging = true;
+                    held = false;
+                }
                 if (dragging) {
-                    float d = lastX - x;
-                    int max = Math.max(0, (getChildCount() - 1) * W);
-                    float nx = Math.max(-W * 0.15f, Math.min(max + W * 0.15f, getScrollX() + d));
-                    scrollTo((int) nx, 0);
+                    if (!held) {
+                        held = true;
+                        pull = unbound(getScrollX());
+                    }
+                    pull += lastX - x;
+                    edging = edge != null && (pull < 0 || edging) && edge.onPull(Math.max(0, -pull));
+                    if (edging && pull >= 0) {
+                        edge.onRelease(-1e5f); // tornato indietro col dito: riprende la pagina
+                        edging = false;
+                    }
+                    scrollTo(edging ? 0 : Math.round(bound(pull)), 0);
                 }
                 lastX = x;
                 return true;
@@ -213,22 +230,27 @@ class Pager extends ViewGroup {
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 vt.computeCurrentVelocity(1000);
-                float v = vt.getXVelocity();
-                if (ev.getActionMasked() == MotionEvent.ACTION_UP && edge != null && current == 0 && dragging
-                        && (getScrollX() < -W * 0.06f || (getScrollX() <= 0 && v > minFling))) {
-                    snapTo(0);
-                    vt.recycle();
-                    vt = null;
-                    dragging = false;
+                boolean up = ev.getActionMasked() == MotionEvent.ACTION_UP;
+                float v = up ? vt.getXVelocity(activeId) : 0;
+                vt.recycle();
+                vt = null;
+                boolean was = dragging;
+                if (!held) pull = 0;
+                dragging = false;
+                held = false;
+                if (edging) {
+                    edging = false;
+                    scrollTo(0, 0);
+                    edge.onRelease(v);
+                    return true;
+                }
+                if (up && edge != null && current == 0 && was && (pull < -W * 0.06f || (getScrollX() <= 0 && v > minFling))) {
+                    glide(0, 0);
                     edge.onPullBeforeFirst();
                     return true;
                 }
-                int target = Math.round(getScrollX() / (float) Math.max(1, W));
-                if (Math.abs(v) > minFling) target = v < 0 ? current + 1 : current - 1;
-                snapTo(target);
-                vt.recycle();
-                vt = null;
-                dragging = false;
+                glide(landing(getScrollX() / (float) Math.max(1, W), v, minFling, heading), -v);
+                heading = -1;
                 return true;
         }
         return true;
@@ -253,28 +275,73 @@ class Pager extends ViewGroup {
         downY = ev.getY(other);
     }
 
+    /** Dito messo sulla pagina in movimento: si ferma lì. Falso se era praticamente arrivata, così il tocco vale per l'icona. */
+    private boolean grab() {
+        heading = -1;
+        held = false;
+        if (!glide.running()) return false;
+        boolean near = Math.abs(glide.target - glide.value) < getWidth() * 0.06f;
+        if (near) {
+            glide.finish();
+            return false;
+        }
+        heading = Math.round(glide.target / Math.max(1, getWidth()));
+        glide.stop();
+        return true;
+    }
+
+    /** Spostamento chiesto dal dito, anche oltre i bordi; pagina verso cui si andava quando è stata riafferrata, o -1. */
+    private float pull;
+    private int heading = -1;
+    private boolean held, edging;
+
+    private float over() {
+        return getWidth() * 0.35f;
+    }
+
+    private float bound(float x) {
+        int max = Math.max(0, (getChildCount() - 1) * getWidth());
+        return x < 0 ? Spring.rubber(x, over()) : x > max ? max + Spring.rubber(x - max, over()) : x;
+    }
+
+    private float unbound(float x) {
+        int max = Math.max(0, (getChildCount() - 1) * getWidth());
+        return x < 0 ? Spring.unrubber(x, over()) : x > max ? max + Spring.unrubber(x - max, over()) : x;
+    }
+
+    /**
+     * Pagina d'arrivo: quella verso cui il dito stava andando. pos = posizione in pagine, v = velocità del dito
+     * (positiva verso destra), heading = pagina a cui si stava già andando (-1 nessuna): scorrendo più volte in fretta si sommano.
+     */
+    static int landing(float pos, float v, float min, int heading) {
+        if (Math.abs(v) <= min) return Math.round(pos);
+        if (v < 0) {
+            int p = (int) Math.floor(pos + 0.001f) + 1;
+            return heading >= p ? heading + 1 : p;
+        }
+        int p = (int) Math.ceil(pos - 0.001f) - 1;
+        return heading >= 0 && heading <= p ? heading - 1 : p;
+    }
+
     void snapTo(int page) {
+        glide(page, glide.running() ? glide.velocity : 0);
+    }
+
+    /** Va alla pagina continuando con la velocità data (px al secondo). */
+    private void glide(int page, float speed) {
         page = Math.max(0, Math.min(getChildCount() - 1, page));
-        int dx = page * getWidth() - getScrollX();
-        scroller.startScroll(getScrollX(), 0, dx, 0, Math.round(Math.min(420, 160 + Math.abs(dx) / 3) * Motion.factor));
         boolean changed = page != current;
         current = page;
-        invalidate();
+        glide.stop();
+        glide.value = getScrollX();
+        glide.velocity = Math.max(-14000f, Math.min(14000f, speed));
+        glide.tune(320f, 0.92f, 0.5f).to(page * getWidth(), null);
         if (changed && listener != null) listener.onPageChanged(page);
     }
 
     void setPageNow(int page) {
-        if (!scroller.isFinished()) scroller.abortAnimation();
+        glide.stop();
         current = Math.max(0, page);
         scrollTo(current * getWidth(), 0);
     }
-
-    @Override
-    public void computeScroll() {
-        if (scroller.computeScrollOffset()) {
-            scrollTo(scroller.getCurrX(), 0);
-            postInvalidateOnAnimation();
-        }
-    }
-
 }

@@ -1328,7 +1328,8 @@ class LeftPanel extends FrameLayout {
                     lastX = ev.getRawX();
                     lastT = ev.getEventTime();
                     speed = 0;
-                    animate().cancel();
+                    Move.stop(this);
+                    downX = ev.getRawX() - Math.min(0, getTranslationX()); // niente salto, anche se si stava ancora aprendo
                     return true;
                 }
                 break;
@@ -1354,6 +1355,8 @@ class LeftPanel extends FrameLayout {
     }
 
     private float lastX, speed;
+    /** Velocità del dito al rilascio (px al secondo), mentre la home la sta chiudendo. */
+    float exitSpeed;
     private long lastT;
 
     @Override
@@ -1374,9 +1377,11 @@ class LeftPanel extends FrameLayout {
                 swiping = false;
                 boolean fling = ev.getActionMasked() == MotionEvent.ACTION_UP
                         && speed < -0.9f * getResources().getDisplayMetrics().density && dx < -slop;
+                exitSpeed = speed * 1000f;
                 speed = 0;
                 if (fling || -dx > getWidth() * 0.25f) host.closePanel();
-                else animate().translationX(0).setDuration(Motion.FADE).setInterpolator(Motion.STANDARD).start();
+                else Move.of(this).spring(420f, 0.9f).to(1f, 0, 0, 1f).velocity(exitSpeed, 0).start();
+                exitSpeed = 0;
                 return true;
         }
         return true;

@@ -31,6 +31,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -260,6 +261,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         // le animazioni a punti seguono anche la "Scala animazione" di sistema (spente = niente animazioni)
         Draw.anim = prefs.getBoolean("anim", true) && Motion.systemOn();
         Motion.setSpeed(prefs.getInt("animSpeed", 1));
+        Motion.bounce = Math.max(0, Math.min(2, prefs.getInt("animBounce", 1)));
         Motion.menu = Math.max(0, Math.min(2, prefs.getInt("menuAnim", 0)));
         Pager.transition = Math.max(0, Math.min(3, prefs.getInt("pageAnim", 0)));
         BadgeDrawable.configure(prefs);
@@ -439,6 +441,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             receiversOn = true;
         }
         started = true;
+        homeComing();
         Draw.anim = prefs.getBoolean("anim", true) && Motion.systemOn();
         DotNotifications.setListener(this);
         // Il resto aspetta che il gesto del sistema sia finito. Con un launcher diverso da quello di serie,
@@ -554,6 +557,20 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     @Override
     protected void onStop() {
         super.onStop();
+        IconLanding.end();
+        wasStopped = true;
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            android.app.KeyguardManager km = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+            wasLocked = pm != null && !pm.isInteractive() || km != null && km.isKeyguardLocked();
+        } catch (Exception e) {
+            wasLocked = false;
+        }
+        if (homeAway) { // coperta dall'app: torna a misura senza che si veda
+            Move.stop(homeBox);
+            homeBox.setScaleX(1f);
+            homeBox.setScaleY(1f);
+        }
         if (probe != null) probe.stop();
         ui.removeCallbacks(wakeWork); // passati di qui solo per le app recenti: niente lavoro inutile
         try {
@@ -636,6 +653,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        // si torna da un'app con il gesto: il sistema chiede in quale icona farla rientrare
+        if (root != null) IconLanding.answer(intent, root, !homeResumed && prefs.getBoolean("landIcon", true) && onboarding == null, this::landingSpot);
         if (intent != null && intent.hasExtra(ImportActivity.EXTRA_FILE)) {
             final boolean ok = intent.getBooleanExtra(ImportActivity.EXTRA_FILE, false);
             if (settingsOpen) closeSettings();
@@ -754,6 +773,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         // sfondo animato in pausa mentre il dito è sullo schermo: le animazioni della home restano fluide
         if (th.wall) LiveQuiet.hush();
         if (action == MotionEvent.ACTION_DOWN) {
+            IconLanding.end();
             if (probe != null) probe.stop();
             fingerDown = true;
             flingTook = false;
@@ -789,7 +809,10 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         } else if (action == MotionEvent.ACTION_MOVE && swipeOnIcon(ev)) {
             return true;
         } else if (action == MotionEvent.ACTION_MOVE && canPull(ev)) {
-            beginPull(ev);
+            beginPull(ev, false);
+            return true;
+        } else if (action == MotionEvent.ACTION_MOVE && canPush(ev)) {
+            beginPull(ev, true);
             return true;
         }
         if (gestureArmed && (resizer != null || panelOpen || settingsOpen)) {
@@ -875,8 +898,22 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         return !scrollableWidgetAt(pullDownX, pullDownY, dy);
     }
 
-    private void beginPull(MotionEvent ev) {
+    /** Cassetto aperto e in cima: trascinando in giù segue il dito e si chiude. */
+    private boolean canPush(MotionEvent ev) {
+        if (!gestureArmed || !drawerOpen || !drawerTopOnDown || searchMode || panelOpen || settingsOpen) return false;
+        if (ev.getPointerCount() != 1 || TileGrid.anyDragging || secView.canScrollUp()) return false;
+        float dx = ev.getRawX() - pullDownX, dy = ev.getRawY() - pullDownY;
+        return dy > ViewConfiguration.get(this).getScaledTouchSlop() * 1.5f && dy > Math.abs(dx) * 1.5f;
+    }
+
+    /** Il trascinamento è partito dal cassetto aperto. */
+    private boolean pullClosing;
+    /** Velocità del dito al rilascio del cassetto, px al secondo. */
+    private float pullOut;
+
+    private void beginPull(MotionEvent ev, boolean closing) {
         pulling = true;
+        pullClosing = closing;
         flingTook = true;
         pullStartY = pullLastY = ev.getRawY();
         pullLastT = ev.getEventTime();
@@ -887,10 +924,19 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         super.dispatchTouchEvent(c);
         if (gestures != null) gestures.onTouchEvent(c);
         c.recycle();
+        boolean seen = drawer.getVisibility() == View.VISIBLE;
+        float ty = drawer.getTranslationY();
+        Move.stop(drawer);
+        Move.stop(homeBox);
+        homeBox.setVisibility(View.VISIBLE);
+        if (seen) {
+            // aperto, o ripreso mentre si stava ancora muovendo: il dito lo prende da dov'è
+            drawerOpen = false;
+            pullStartY += pullRange() - Math.max(0, Math.min(pullRange(), ty));
+            return;
+        }
         if (drawerDirty) rebuildDrawer();
         exitSearch();
-        drawer.animate().cancel();
-        homeBox.animate().cancel();
         menuRest(drawer);
         drawer.setAlpha(0f);
         drawer.setTranslationY(pullRange());
@@ -907,7 +953,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             // è arrivato un secondo dito: era un gesto a due dita, non il cassetto
             pulling = false;
             pullSpeed = 0;
-            drawer.animate().cancel();
+            Move.stop(drawer);
             drawer.setVisibility(View.GONE);
             menuRest(drawer);
             restoreHome(false);
@@ -924,25 +970,29 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             float p = dist / range;
             drawer.setTranslationY(range - dist);
             drawer.setAlpha(Math.min(1f, p * 1.3f));
-            homeBox.setAlpha(1f - 0.6f * p);
+            homeBox.setAlpha(1f - (blurOn ? 1f : 0.6f) * p);
             homeBox.setScaleX(1f - 0.06f * p);
             homeBox.setScaleY(1f - 0.06f * p);
         } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
             pulling = false;
             float p = 1f - drawer.getTranslationY() / pullRange();
             float fast = 0.5f * getResources().getDisplayMetrics().density; // px/ms
-            boolean open = a == MotionEvent.ACTION_UP && pullSpeed < fast && (p > 0.4f || pullSpeed < -fast);
+            boolean open = pullSpeed < fast && (p > (pullClosing ? 0.75f : 0.4f) || pullSpeed < -fast);
+            if (a == MotionEvent.ACTION_CANCEL) open = pullClosing;
+            pullOut = pullSpeed * 1000f;
             pullSpeed = 0;
             if (open) {
                 openDrawer(false);
             } else {
-                drawer.animate().cancel();
-                drawer.animate().alpha(0f).translationY(pullRange()).setDuration(Motion.EXIT).setInterpolator(Motion.EASE_IN).withLayer()
+                Move.of(drawer).spring(500f, 1f).to(0f, 0, pullRange(), 1f).velocity(0, pullOut).withLayer().out(pullRange())
                         .withEndAction(() -> {
-                            if (!drawerOpen) drawer.setVisibility(View.GONE);
+                            if (drawerOpen || pulling) return;
+                            drawer.setVisibility(View.GONE);
+                            exitSearch();
                         }).start();
                 restoreHome(true);
             }
+            pullOut = 0;
         }
     }
     private int insTop, insBottom;
@@ -1087,7 +1137,22 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             panel.setVisibility(View.GONE);
             root.addView(panel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT));
-            pager.setEdgeListener(this::openPanel);
+            pager.setEdgeListener(new Pager.EdgeListener() {
+                @Override
+                public boolean onPull(float px) {
+                    return pullPanel(px);
+                }
+
+                @Override
+                public void onRelease(float v) {
+                    releasePanel(v);
+                }
+
+                @Override
+                public void onPullBeforeFirst() {
+                    openPanel();
+                }
+            });
         }
 
         buildDrawer();
@@ -2233,15 +2298,54 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     // ---------- pagina a sinistra ----------
 
+    private boolean pullingPanel;
+
+    /** La pagina a sinistra entra seguendo il dito, e la home arretra con lei. */
+    private boolean pullPanel(float px) {
+        if (panel == null || panelOpen || drawerOpen || Motion.menu != 0) return false;
+        float W = Math.max(1, root.getWidth()), p = Math.min(1f, px / W);
+        if (!pullingPanel) {
+            pullingPanel = true;
+            Move.stop(panel);
+            Move.stop(homeBox);
+            menuRest(panel);
+            panel.setVisibility(View.VISIBLE);
+            homeBox.setVisibility(View.VISIBLE);
+        }
+        panel.setTranslationX(-W + p * W);
+        homeBox.setTranslationX(W * 0.18f * p);
+        homeBox.setAlpha(1f - (seeThrough() ? 1f : 0.6f) * p);
+        homeBox.setScaleX(1f - 0.03f * p);
+        homeBox.setScaleY(1f - 0.03f * p);
+        return true;
+    }
+
+    private void releasePanel(float v) {
+        if (!pullingPanel) return;
+        pullingPanel = false;
+        float W = Math.max(1, root.getWidth()), p = 1f + panel.getTranslationX() / W, fast = px(400);
+        if (v > fast || (p > 0.3f && v > -fast)) {
+            panelSpeed = v;
+            openPanel();
+            panelSpeed = 0;
+        } else {
+            Move.of(panel).spring(500f, 1f).to(1f, -W, 0, 1f).velocity(Math.max(-14000f, v), 0).withLayer().out(W).withEndAction(() -> {
+                if (!panelOpen && !pullingPanel) panel.setVisibility(View.GONE);
+            }).start();
+            restoreHome(true);
+        }
+    }
+
+    private float panelSpeed;
+
     private void openPanel() {
         if (panel == null || panelOpen || drawerOpen) return;
         panelOpen = true;
-        panel.animate().cancel();
         if (panel.getVisibility() != View.VISIBLE) {
             menuFrom(panel, -Math.max(1, root.getWidth()), 0);
             panel.setVisibility(View.VISIBLE);
         }
-        menuIn(panel).start();
+        menuIn(panel).velocity(panelSpeed, 0).start();
         recedeHome(0.97f, root.getWidth() * 0.18f);
         panel.onShown();
     }
@@ -2251,8 +2355,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         panelOpen = false;
         InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
         if (imm != null) imm.hideSoftInputFromWindow(panel.getWindowToken(), 0);
-        panel.animate().cancel();
-        menuOut(panel, -Math.max(1, root.getWidth()), 0).withEndAction(() -> {
+        menuOut(panel, -Math.max(1, root.getWidth()), 0).velocity(panel.exitSpeed, 0).withEndAction(() -> {
             if (!panelOpen) panel.setVisibility(View.GONE);
         }).start();
         if (!drawerOpen && !settingsOpen) restoreHome(true);
@@ -2260,8 +2363,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     private void hidePanelNow() {
         if (panel == null) return;
-        panelOpen = false;
-        panel.animate().cancel();
+        panelOpen = pullingPanel = false;
+        Move.stop(panel);
         InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
         if (imm != null) imm.hideSoftInputFromWindow(panel.getWindowToken(), 0);
         panel.setVisibility(View.GONE);
@@ -2275,7 +2378,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         if (drawerDirty) rebuildDrawer();
         if (keyboard) enterSearch();
         else exitSearch();
-        drawer.animate().cancel();
         if (drawer.getVisibility() != View.VISIBLE) {
             int en = DrawerLook.now.enter;
             withDrawerMotion(() -> menuFrom(drawer, 0, en == 1 ? Math.max(1, root.getHeight()) : px(60)));
@@ -2284,7 +2386,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             drawer.setVisibility(View.VISIBLE);
             if (en == 4 && !keyboard) secView.cascade();
         }
-        menuIn(drawer).start();
+        menuIn(drawer).velocity(0, pullOut).start();
         recedeHome(0.94f, 0);
     }
 
@@ -2323,27 +2425,25 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         }
     }
 
-    private android.view.ViewPropertyAnimator menuIn(View v) {
+    private Move menuIn(View v) {
         // withLayer: il pannello si muove come un'immagine già pronta, senza ridisegnarlo a ogni fotogramma
         // molla di Material 3 Expressive: arriva in fretta e si assesta con un accenno di rimbalzo
-        return v.animate().alpha(1f).translationX(0).translationY(0).scaleX(1f).scaleY(1f)
-                .setDuration(Math.round(Motion.ENTER * 1.4f)).setInterpolator(Motion.spatial()).withLayer();
+        return Move.of(v).spring(300f, 0.86f).to(1f, 0, 0, 1f).withLayer();
     }
 
-    private android.view.ViewPropertyAnimator menuOut(View v, float dx, float dy) {
-        android.view.ViewPropertyAnimator a = v.animate().setDuration(Motion.EXIT).setInterpolator(Motion.EASE_IN).withLayer();
+    private Move menuOut(View v, float dx, float dy) {
+        Move m = Move.of(v).spring(520f, 1f);
         if (dx == 0 && (v.getTranslationX() != 0 || v.getScaleX() < 1f)) {
             // spostato dal gesto indietro: prosegue da lì nella stessa direzione, senza ripassare dal centro
-            a.setInterpolator(Motion.EASE_OUT);
-            return a.alpha(0f).translationX(v.getTranslationX() * 1.5f).scaleX(v.getScaleX() * 0.95f).scaleY(v.getScaleY() * 0.95f);
+            return m.to(0f, v.getTranslationX() * 1.6f, 0, v.getScaleX() * 0.95f).withLayer().out(px(40));
         }
         switch (Motion.menu) {
             case 1:
-                return a.alpha(0f).scaleX(0.92f).scaleY(0.92f);
+                return m.to(0f, 0, 0, 0.92f).withLayer().out(px(40));
             case 2:
-                return a.alpha(0f).scaleX(1f).scaleY(1f);
+                return m.to(0f, 0, 0, 1f).withLayer().out(px(40));
             default:
-                return a.translationX(dx).translationY(dy).alpha(dy != 0 ? 0f : 1f).scaleX(1f).scaleY(1f);
+                return m.to(dy != 0 ? 0f : 1f, dx, dy, 1f).withLayer().out(Math.abs(dx) + Math.abs(dy));
         }
     }
 
@@ -2357,7 +2457,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     private void recedeHome(float scale, float dx) {
         updateLiveCover(); // sfondo animato fermo mentre un pannello lo copre
-        homeBox.animate().cancel();
         homeBox.setVisibility(View.VISIBLE);
         // withLayer: la home viene disegnata una volta in un'immagine e poi solo spostata e sfumata.
         // Senza, a ogni fotogramma la trasparenza costringe a ridisegnare tutte le tessere.
@@ -2365,8 +2464,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         final boolean see = seeThrough();
         windowBlur(see);
         TiltLight.get().setRunning(this, false);
-        homeBox.animate().alpha(see ? 0f : 0.4f).scaleX(scale).scaleY(scale).translationX(dx).setDuration(Motion.ENTER)
-                .setInterpolator(Motion.EASE_OUT).withLayer().withEndAction(() -> {
+        Move.of(homeBox).spring(300f, 1f).fade(500f).to(see ? 0f : 0.4f, dx, 0, scale).withLayer().withEndAction(() -> {
                     // coperta del tutto: smette di disegnare (anche le animazioni dei widget)
                     if (drawerOpen || panelOpen || settingsOpen) homeBox.setVisibility(View.INVISIBLE);
                 }).start();
@@ -2376,12 +2474,11 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         updateLiveCover();
         windowBlur(false);
         homeBox.post(this::updateTiltLight);
-        homeBox.animate().cancel();
         homeBox.setVisibility(View.VISIBLE);
         if (animated) {
-            homeBox.animate().alpha(1f).scaleX(1f).scaleY(1f).translationX(0).setDuration(Motion.ENTER)
-                    .setInterpolator(Motion.EASE_OUT).withLayer().start();
+            Move.of(homeBox).spring(320f, 0.85f).fade(500f).to(1f, 0, 0, 1f).withLayer().start();
         } else {
+            Move.stop(homeBox);
             homeBox.setAlpha(1f);
             homeBox.setScaleX(1f);
             homeBox.setScaleY(1f);
@@ -2407,18 +2504,32 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         try {
             WindowManager wmgr = (WindowManager) getSystemService(WINDOW_SERVICE);
             if (on && (wmgr == null || !wmgr.isCrossWindowBlurEnabled())) return;
+        } catch (Exception e) {
+            return;
+        }
+        blurOn = on;
+        ui.removeCallbacks(blurStep);
+        blurStep.run();
+    }
+
+    /** Quanto è sfocato adesso lo sfondo, da 0 a 4: cresce e cala in pochi passi, insieme al pannello, invece che di colpo. */
+    private int blurNow;
+    private final Runnable blurStep = this::stepBlur;
+
+    private void stepBlur() {
+        if (destroyed || Build.VERSION.SDK_INT < 31) return;
+        int goal = blurOn ? 4 : 0;
+        if (blurNow == goal) return;
+        blurNow = Motion.systemOn() ? blurNow + (goal > blurNow ? 1 : -1) : goal;
+        try {
             WindowManager.LayoutParams lp = getWindow().getAttributes();
-            if (on) {
-                lp.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
-                lp.setBlurBehindRadius(px(40));
-            } else {
-                lp.flags &= ~WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
-                lp.setBlurBehindRadius(0);
-            }
+            if (blurNow > 0) lp.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+            else lp.flags &= ~WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+            lp.setBlurBehindRadius(px(10) * blurNow);
             getWindow().setAttributes(lp);
-            blurOn = on;
         } catch (Exception ignored) {
         }
+        if (blurNow != goal) ui.postDelayed(blurStep, 28);
     }
 
     private void closeDrawer() {
@@ -2427,7 +2538,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
         if (imm != null) imm.hideSoftInputFromWindow(search.getWindowToken(), 0);
         search.clearFocus();
-        drawer.animate().cancel();
         withDrawerMotion(() -> menuOut(drawer, 0, DrawerLook.now.enter == 1 ? root.getHeight() * 0.6f : px(60))
                 .withEndAction(() -> {
                     if (drawerOpen) return;
@@ -2439,7 +2549,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     private void hideDrawerNow() {
         drawerOpen = false;
-        drawer.animate().cancel();
+        Move.stop(drawer);
         InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
         if (imm != null) imm.hideSoftInputFromWindow(search.getWindowToken(), 0);
         search.clearFocus();
@@ -7234,6 +7344,102 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         mindfulThenLaunch(a, v);
     }
 
+    // ---------- andare e tornare dalle app ----------
+
+    /** Ultima icona toccata per aprire un'app: è il posto più naturale in cui farla rientrare. */
+    private java.lang.ref.WeakReference<View> lastFrom;
+    private boolean homeAway, wasStopped, wasLocked;
+
+    /** L'icona di quest'app fra quelle in vista sulla home: prima quella da cui è partita, poi pagina, dock e cartelle. */
+    private View landingSpot(ComponentName app, UserHandle user, RectF r) {
+        if (pager == null || pager.getCurrent() >= grids.size()) return null;
+        View from = lastFrom == null ? null : lastFrom.get(), spot = null;
+        TileGrid g = grids.get(pager.getCurrent());
+        List<View> all = new ArrayList<>();
+        if (arc == null && dock.getVisibility() == View.VISIBLE) for (int i = 0; i < dock.getChildCount(); i++) all.add(dock.getChildAt(i));
+        for (int i = 0; i < g.getChildCount(); i++) all.add(g.getChildAt(i));
+        for (View v : all) {
+            String key = v instanceof AppTile ? ((AppTile) v).item.data : v.getTag(R_KEY) instanceof String ? (String) v.getTag(R_KEY) : null;
+            boolean mine = key != null && opens(key, app, user);
+            if (!mine && v instanceof FolderTile) for (String k : FolderTile.apps(((FolderTile) v).item)) mine |= opens(k, app, user);
+            if (!mine || !v.isShown() || v.getWidth() == 0) continue;
+            if (v == from) {
+                spot = v;
+                break;
+            }
+            // un'icona vera vale più di una cartella che contiene l'app
+            if (spot == null || spot instanceof FolderTile && !(v instanceof FolderTile)) spot = v;
+        }
+        if (spot == null) return null;
+        // la posizione che conta è quella a riposo: la home può essere ancora un po' arretrata
+        float k = homeBox.getScaleX();
+        homeBox.setScaleX(1f);
+        homeBox.setScaleY(1f);
+        int[] l = new int[2];
+        spot.getLocationInWindow(l);
+        homeBox.setScaleX(k);
+        homeBox.setScaleY(k);
+        RectF in = spot instanceof AppTile ? ((AppTile) spot).iconRect() : null;
+        if (in != null) r.set(l[0] + in.left, l[1] + in.top, l[0] + in.right, l[1] + in.bottom);
+        else r.set(l[0], l[1], l[0] + spot.getWidth(), l[1] + spot.getHeight());
+        return spot;
+    }
+
+    private boolean opens(String key, ComponentName app, UserHandle user) {
+        AppEntry a = appsByKey.get(key);
+        return a != null && a.component.getPackageName().equals(app.getPackageName()) && user.equals(a.user);
+    }
+
+    /** Aprendo un'app la home arretra di poco: l'app viene avanti, la home resta dietro. */
+    private void homeBack() {
+        if (drawerOpen || panelOpen || settingsOpen || !prefs.getBoolean("homeDepth", true) || prefs.getInt("openAnim", 0) == 3) return;
+        homeAway = true;
+        Move.of(homeBox).spring(150f, 1f).to(1f, 0, 0, 0.93f).start();
+        // se ciò che si è aperto non copre la home (una finestrella), la home torna avanti da sola
+        ui.postDelayed(() -> {
+            if (homeAway && !destroyed && started) {
+                homeAway = false;
+                if (!drawerOpen && !panelOpen && !settingsOpen) Move.of(homeBox).spring(300f, 0.9f).to(1f, 0, 0, 1f).start();
+            }
+        }, 1100);
+    }
+
+    /** La home torna in vista: dopo un'app avanza con una molla, dopo lo sblocco le icone arrivano dal centro. */
+    private void homeComing() {
+        boolean stopped = wasStopped, locked = wasLocked;
+        wasStopped = wasLocked = homeAway = false;
+        if (!stopped || drawerOpen || panelOpen || settingsOpen || onboarding != null || !Motion.systemOn()) return;
+        if (locked) {
+            if (prefs.getBoolean("unlockIn", true)) cascade();
+        } else if (prefs.getBoolean("homeDepth", true)) {
+            Move.stop(homeBox);
+            menuRest(homeBox);
+            homeBox.setScaleX(0.93f);
+            homeBox.setScaleY(0.93f);
+            Move.of(homeBox).spring(240f, 0.8f).to(1f, 0, 0, 1f).start();
+        }
+    }
+
+    private void cascade() {
+        if (pager == null || pager.getCurrent() >= grids.size() || root.getHeight() == 0) return;
+        List<View> all = new ArrayList<>();
+        TileGrid g = grids.get(pager.getCurrent());
+        for (int i = 0; i < g.getChildCount(); i++) all.add(g.getChildAt(i));
+        if (arc == null) for (int i = 0; i < dock.getChildCount(); i++) all.add(dock.getChildAt(i));
+        float cx = root.getWidth() / 2f, cy = root.getHeight() / 2f, far = (float) Math.hypot(cx, cy);
+        int[] l = new int[2];
+        for (View v : all) {
+            if (Move.of(v).running()) continue; // sta già arrivando
+            v.getLocationInWindow(l);
+            final float alpha = v.getAlpha(), d = (float) Math.hypot(l[0] + v.getWidth() / 2f - cx, l[1] + v.getHeight() / 2f - cy) / far;
+            if (v.getVisibility() != View.VISIBLE || alpha == 0) continue;
+            v.setAlpha(0f);
+            v.setScaleX(0.8f);
+            v.setScaleY(0.8f);
+            ui.postDelayed(() -> Move.of(v).spring(260f, 0.74f).fade(420f).to(alpha, 0, 0, 1f).start(), Math.round(d * 130 * Motion.factor));
+        }
+    }
+
     /** Animazione di apertura scelta nelle impostazioni: 0 zoom, 1 rivelazione circolare, 2 dissolvenza, 3 nessuna. */
     private Bundle openAnim(View v) {
         switch (Math.max(0, Math.min(3, prefs.getInt("openAnim", 0)))) {
@@ -7244,6 +7450,9 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             case 3:
                 return ActivityOptions.makeCustomAnimation(this, R.anim.dot_open_none, R.anim.dot_open_none).toBundle();
             default:
+                RectF in = v instanceof AppTile ? ((AppTile) v).iconRect() : null; // dall'icona, non da tutta la casella
+                if (in != null) return ActivityOptions.makeScaleUpAnimation(v, Math.round(in.left), Math.round(in.top),
+                        Math.round(in.width()), Math.round(in.height())).toBundle();
                 return ActivityOptions.makeScaleUpAnimation(v, 0, 0, v.getWidth(), v.getHeight()).toBundle();
         }
     }
@@ -7260,6 +7469,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 opts = openAnim(v);
             }
             launcherApps.startMainActivity(a.component, a.user, r, opts);
+            lastFrom = v == null ? null : new java.lang.ref.WeakReference<>(v);
+            homeBack();
         } catch (Exception e) {
             toast(T.t("Impossibile aprire ") + a.label);
         }
@@ -8223,6 +8434,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         else if (badge(a.key) > 0) iv.setForeground(new BadgeDrawable(th.accent, th.bg, badge(a.key)));
         iv.setContentDescription(a.label);
         iv.setTag(R_KEY, a.key);
+        if (!arcMode()) Press.on(iv, iv);
         iv.setOnClickListener(v -> launch(a, v));
         iv.setOnLongClickListener(v -> {
             if (locked() || arcFreq()) showAppMenu(a, Boolean.TRUE);
@@ -9875,7 +10087,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         settingsOpen = true;
 
         settings.bringToFront();
-        settings.animate().cancel();
         if (settings.getVisibility() != View.VISIBLE) {
             menuFrom(settings, 0, px(40));
             settings.setVisibility(View.VISIBLE);
@@ -9889,8 +10100,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         settingsOpen = false;
         settings.leaving = true;
         hideSettingsKeyboard();
-        settings.animate().cancel();
-        menuOut(settings, 0, px(40))
+        menuOut(settings, 0, px(40)).velocity(settings.speed, 0)
                 .withEndAction(() -> {
                     if (!settingsOpen) settings.setVisibility(View.GONE);
                 }).start();
@@ -10165,6 +10375,12 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     private static final Set<Integer> advOpen = new HashSet<>();
 
+    /** Interruttore che vale da subito, senza riavviare la home. */
+    private void flip(String key, boolean was) {
+        prefs.edit().putBoolean(key, !was).apply();
+        refillSettings();
+    }
+
     private void settingsAnim(SettingsScreen st) {
         st.section(T.t("Animazioni"));
         final String[] pageNames = {T.t("Scorrimento"), T.t("Profondità"), T.t("Cubo"), T.t("Dissolvenza")};
@@ -10187,6 +10403,13 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 () -> Sheet.list(this, th, T.t("Velocità delle animazioni"), speeds, speed, w -> {
                     prefs.edit().putInt("animSpeed", w).apply();
                     Motion.setSpeed(w);
+                    refillSettings();
+                }));
+        final String[] bounces = {T.t("Nessuno"), T.t("Leggero"), T.t("Vivace")};
+        st.row(SectionIcons.WAVE, T.t("Rimbalzo"), bounces[Motion.bounce] + " · " + T.t("Quanto le molle superano il punto d'arrivo"),
+                () -> Sheet.list(this, th, T.t("Rimbalzo"), bounces, Motion.bounce, w -> {
+                    prefs.edit().putInt("animBounce", w).apply();
+                    Motion.bounce = w;
                     refillSettings();
                 }));
         if (!Motion.systemOn()) {
@@ -10229,6 +10452,12 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                         refillSettings();
                         toast(T.t("Su alcuni telefoni Android usa comunque la sua animazione"));
                     }));
+            st.toggle(SectionIcons.HOME, T.t("Rientro nell'icona"), T.t("Tornando alla home con il gesto, l'app rimpicciolisce nella sua icona. Dipende dal telefono: sui Pixel c'è"),
+                    prefs.getBoolean("landIcon", true), on -> flip("landIcon", !on));
+            st.toggle(SectionIcons.PAGES, T.t("Profondità della home"), T.t("La home arretra quando apri un'app e torna avanti al rientro"),
+                    prefs.getBoolean("homeDepth", true), on -> flip("homeDepth", !on));
+            st.toggle(SectionIcons.GRID, T.t("Ingresso allo sblocco"), T.t("Icone e widget arrivano dal centro quando sblocchi il telefono"),
+                    prefs.getBoolean("unlockIn", true), on -> flip("unlockIn", !on));
             st.toggle(SectionIcons.WAVE, T.t("Animazioni dei widget"), T.t("Lancette, ricarica e cambi di stato si muovono"),
                     prefs.getBoolean("anim", true), on -> toggle("anim", !on));
         });

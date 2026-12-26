@@ -92,7 +92,7 @@ class SwipeBackFrame extends FrameLayout {
         if (a == android.view.MotionEvent.ACTION_MOVE) {
             // la pagina segue il dito, un po' frenata, e si rimpicciolisce appena (come l'anteprima di Android)
             float p = Math.min(1f, Math.abs(dx) / (getWidth() * 0.5f));
-            animate().cancel();
+            Move.stop(this);
             setTranslationX(dx * 0.4f);
             setScaleX(1f - 0.06f * p);
             setScaleY(1f - 0.06f * p);
@@ -111,10 +111,12 @@ class SwipeBackFrame extends FrameLayout {
                 // resta dove l'ha portata il dito: se si chiude parte da lì, se resta aperta torna a posto da sola
                 performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
                 leaving = false;
+                speed = v * 0.4f;
                 onBackRun.run();
                 boolean ending = getContext() instanceof android.app.Activity && ((android.app.Activity) getContext()).isFinishing();
-                if (!leaving && !ending) settle();
-            } else settle();
+                if (!leaving && !ending) settle(0);
+                speed = 0;
+            } else settle(v * 0.4f);
         }
         return true;
     }
@@ -122,8 +124,11 @@ class SwipeBackFrame extends FrameLayout {
     /** Vero se chi la usa la sta chiudendo: l'animazione d'uscita parte dalla posizione attuale. */
     boolean leaving;
 
-    private void settle() {
-        animate().translationX(0).scaleX(1f).scaleY(1f).setDuration(Motion.FADE).setInterpolator(Motion.STANDARD).start();
+    /** Velocità con cui il dito l'ha lasciata andare (px al secondo), da dare all'animazione d'uscita. */
+    float speed;
+
+    private void settle(float v) {
+        Move.of(this).spring(520f, 0.9f).to(1f, 0, 0, 1f).velocity(v, 0).start();
     }
 
     @Override

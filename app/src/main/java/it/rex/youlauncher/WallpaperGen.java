@@ -222,20 +222,62 @@ final class WallpaperGen {
         }
     }
 
-    /** Fiore di pillole attorno a un cerchio. */
+    /** Due grandi fiori visti da vicino, tagliati dal bordo: petali larghi a tre toni, luce da sinistra, cuore caldo. */
     private static void petals(Canvas c, int w, int h, Random r, int[] p) {
-        verticalGradient(c, w, h, p[0], Theme.blend(p[0], p[1], 0.6f));
-        float cx = w * 0.55f, cy = h * 0.45f, m = Math.min(w, h);
-        int n = 8;
-        float rot = r.nextFloat() * 45f;
-        for (int i = 0; i < n; i++) {
-            float deg = rot + 360f / n * i;
-            double a = Math.toRadians(deg);
-            float x = cx + (float) Math.cos(a) * m * 0.24f, y = cy + (float) Math.sin(a) * m * 0.24f;
-            Path pt = pill(x, y, m * 0.42f, m * 0.18f, deg);
-            c.drawPath(pt, fill(Theme.alpha(i % 2 == 0 ? p[2] : p[3], 0.62f)));
+        verticalGradient(c, w, h, p[0], Theme.blend(p[0], p[1], 0.75f));
+        float m = Math.min(w, h);
+        // il fiore lontano, più chiaro e più piccolo: dà profondità senza farsi notare
+        bloom(c, w * rnd(r, 0.02f, 0.14f), h * rnd(r, 0.46f, 0.52f), m * 0.34f, 7, r, Theme.blend(p[0], p[1], 0.95f), Theme.blend(p[0], p[1], 0.6f), Theme.blend(p[1], p[2], 0.35f), Theme.blend(p[1], 0xFFE9A45E, 0.55f));
+        bloom(c, w * rnd(r, 0.70f, 0.82f), h * rnd(r, 0.76f, 0.81f), m * 0.74f, 9, r, p[2], Theme.blend(p[1], p[2], 0.35f), Theme.blend(p[2], p[3], 0.45f), 0xFFEFAE62);
+        WallpaperArt.grain(c, w, h, 0.03f);
+    }
+
+    /** Un fiore: due giri di petali, quello dietro in ombra; larghezze e lunghezze cambiano da un petalo all'altro. */
+    private static void bloom(Canvas c, float cx, float cy, float rad, int n, Random r, int body, int light, int dark, int heart) {
+        float rot = r.nextFloat() * 360f;
+        for (int ring = 0; ring < 2; ring++) {
+            float len = rad * (ring == 0 ? 1f : 0.80f);
+            for (int i = 0; i < n; i++) {
+                float deg = rot + 360f / n * (i + ring * 0.5f) + rnd(r, -5f, 5f), l = len * rnd(r, 0.90f, 1.06f), wide = len * rnd(r, 0.50f, 0.60f);
+                Path pt = petal(l, wide);
+                Matrix t = new Matrix();
+                t.postRotate(deg);
+                t.postTranslate(cx, cy);
+                pt.transform(t);
+                int save = c.save();
+                c.clipPath(pt);
+                c.drawPath(pt, fill(ring == 0 ? dark : Theme.blend(body, dark, 0.10f)));
+                // la stessa sagoma spostata verso la luce (in alto a sinistra): resta un orlo in ombra dall'altra parte
+                Path in = new Path(pt);
+                in.offset(-rad * 0.035f, -rad * 0.045f);
+                c.drawPath(in, fill(ring == 0 ? Theme.blend(dark, body, 0.45f) : body));
+                if (ring == 1) {
+                    Path up = petal(l * 0.92f, wide * 0.42f);
+                    t = new Matrix();
+                    t.postRotate(deg);
+                    t.postTranslate(cx - rad * 0.03f, cy - rad * 0.04f);
+                    up.transform(t);
+                    c.drawPath(up, fill(Theme.alpha(light, 0.55f)));
+                }
+                c.restoreToCount(save);
+            }
         }
-        c.drawCircle(cx, cy, m * 0.12f, fill(p[3]));
+        c.drawCircle(cx + rad * 0.012f, cy + rad * 0.016f, rad * 0.205f, fill(Theme.alpha(dark, 0.55f)));
+        c.drawPath(lobed(cx, cy, rad * 0.20f, 9, 0.07f, r.nextFloat()), fill(heart));
+        c.drawCircle(cx - rad * 0.03f, cy - rad * 0.035f, rad * 0.11f, fill(Theme.blend(heart, 0xFFFFF3DC, 0.45f)));
+    }
+
+    /** Petalo che parte dal centro e va verso destra: stretto alla base, largo e tondo in punta. */
+    private static Path petal(float len, float wide) {
+        Path p = new Path();
+        float b = wide / 2f;
+        p.moveTo(0, 0);
+        p.cubicTo(len * 0.25f, -b * 0.35f, len * 0.42f, -b, len * 0.70f, -b);
+        p.cubicTo(len * 0.90f, -b, len, -b * 0.55f, len, 0);
+        p.cubicTo(len, b * 0.55f, len * 0.90f, b, len * 0.70f, b);
+        p.cubicTo(len * 0.42f, b, len * 0.25f, b * 0.35f, 0, 0);
+        p.close();
+        return p;
     }
 
     /** Sole basso sul mare: cielo sfumato, alone caldo e riflesso spezzato sull'acqua. */
@@ -284,17 +326,85 @@ final class WallpaperGen {
         c.drawPath(hill, fill(p[2]));
     }
 
-    /** Trifogli di misure diverse su un fondo tenue. */
+    /** Un prato di trifogli raccolto in basso, dai più lontani ai più vicini. Uno solo ha quattro foglie, ed è quello color ocra. */
     private static void clovers(Canvas c, int w, int h, Random r, int[] p) {
-        c.drawColor(p[0]);
+        verticalGradient(c, w, h, p[0], Theme.blend(p[0], p[1], 0.7f));
         float m = Math.min(w, h);
-        for (int i = 0; i < 6; i++) {
-            // uno per fascia, alternando i lati: niente mucchi e niente vuoti
-            float x = w * (i % 2 == 0 ? rnd(r, 0.12f, 0.42f) : rnd(r, 0.58f, 0.88f)), y = h * (0.10f + 0.16f * i + rnd(r, -0.02f, 0.02f)), rad = m * rnd(r, 0.15f, 0.25f);
-            Path path = lobed(x, y, rad, 4, 0.2f, r.nextFloat() * 2f);
-            shadow(c, path, rad * 3f, p[3]);
-            c.drawPath(path, fill(p[1 + (i % 3)]));
+        // il terreno: due rialzi morbidi che chiudono in basso
+        ground(c, w, h, h * 0.70f, h * 0.62f, Theme.blend(p[1], p[2], 0.25f));
+        int far = Theme.blend(p[1], p[2], 0.55f), mid = p[2], near = Theme.blend(p[2], p[3], 0.62f);
+        for (int i = 0; i < 6; i++) clover(c, w * (0.05f + 0.18f * i + rnd(r, -0.05f, 0.05f)), h * rnd(r, 0.60f, 0.70f), h, m * rnd(r, 0.06f, 0.09f), 3, r, far, p[1]);
+        ground(c, w, h, h * 0.80f, h * 0.86f, Theme.blend(p[2], p[3], 0.18f));
+        int lucky = r.nextInt(2);
+        for (int i = 0; i < 4; i++) {
+            float x = w * (0.10f + 0.27f * i + rnd(r, -0.05f, 0.05f)), y = h * rnd(r, 0.70f, 0.79f), rad = m * rnd(r, 0.11f, 0.16f);
+            boolean four = i == 1 + lucky;
+            clover(c, x, four ? h * 0.685f : y, h, four ? m * 0.15f : rad, four ? 4 : 3, r, four ? 0xFFDFA052 : mid, four ? 0xFFF5D9A0 : Theme.blend(p[1], p[2], 0.35f));
         }
+        clover(c, w * rnd(r, 0.02f, 0.12f), h * rnd(r, 0.90f, 0.94f), h, m * 0.33f, 3, r, near, Theme.blend(p[2], p[3], 0.30f));
+        clover(c, w * rnd(r, 0.82f, 0.94f), h * rnd(r, 0.905f, 0.94f), h, m * 0.40f, 3, r, Theme.blend(p[2], p[3], 0.80f), Theme.blend(p[2], p[3], 0.45f));
+        WallpaperArt.grain(c, w, h, 0.03f);
+    }
+
+    private static void ground(Canvas c, int w, int h, float left, float right, int col) {
+        Path g = new Path();
+        g.moveTo(0, h);
+        g.lineTo(0, left);
+        g.cubicTo(w * 0.35f, left - h * 0.035f, w * 0.60f, right + h * 0.05f, w, right);
+        g.lineTo(w, h);
+        g.close();
+        c.drawPath(g, fill(col));
+    }
+
+    /** Un trifoglio: gambo curvo e foglie a cuore, con il segno chiaro a metà foglia e l'ombra dal lato lontano dalla luce. */
+    private static void clover(Canvas c, float x, float y, int h, float rad, int n, Random r, int body, int light) {
+        int dark = Theme.blend(body, 0xFF1F3350, 0.28f);
+        Paint stem = new Paint(Paint.ANTI_ALIAS_FLAG);
+        stem.setStyle(Paint.Style.STROKE);
+        stem.setStrokeCap(Paint.Cap.ROUND);
+        stem.setStrokeWidth(rad * 0.10f);
+        stem.setColor(dark);
+        Path s = new Path();
+        s.moveTo(x, y);
+        s.quadTo(x + rad * rnd(r, -0.5f, 0.5f), y + rad * 1.4f, x + rad * rnd(r, -0.7f, 0.7f), y + rad * 3.2f);
+        c.drawPath(s, stem);
+        float rot = -90f + rnd(r, -16f, 16f);
+        for (int i = 0; i < n; i++) {
+            float deg = rot + 360f / n * i, size = rad * rnd(r, 0.93f, 1.05f);
+            Path leaf = leaflet(size, size * (n == 4 ? 0.86f : 1.16f));
+            Matrix t = new Matrix();
+            t.postRotate(deg);
+            t.postTranslate(x, y);
+            leaf.transform(t);
+            int save = c.save();
+            c.clipPath(leaf);
+            c.drawPath(leaf, fill(dark));
+            Path in = new Path(leaf);
+            in.offset(-rad * 0.05f, -rad * 0.06f);
+            c.drawPath(in, fill(body));
+            // il segno chiaro delle foglie di trifoglio: un arco a metà, largo al centro e sottile ai lati
+            Path arc = new Path();
+            float half = size * (n == 4 ? 0.30f : 0.62f), foot = size * (n == 4 ? 0.50f : 0.42f);
+            arc.moveTo(foot, -half);
+            arc.quadTo(size * 0.78f, 0, foot, half);
+            arc.quadTo(size * 0.58f, 0, foot, -half);
+            arc.transform(t);
+            c.drawPath(arc, fill(Theme.alpha(light, 0.75f)));
+            c.restoreToCount(save);
+        }
+    }
+
+    /** Foglia a cuore morbido: punta al centro del trifoglio, incavo appena accennato in cima. */
+    private static Path leaflet(float len, float wide) {
+        Path p = new Path();
+        float b = wide / 2f;
+        p.moveTo(len * 0.04f, 0);
+        p.cubicTo(len * 0.18f, -b * 0.55f, len * 0.42f, -b, len * 0.70f, -b);
+        p.cubicTo(len * 0.98f, -b, len * 1.08f, -b * 0.42f, len * 0.92f, 0);
+        p.cubicTo(len * 1.08f, b * 0.42f, len * 0.98f, b, len * 0.70f, b);
+        p.cubicTo(len * 0.42f, b, len * 0.18f, b * 0.55f, len * 0.04f, 0);
+        p.close();
+        return p;
     }
 
     /** Aurora: veli di colore sfumati su un cielo notturno. */

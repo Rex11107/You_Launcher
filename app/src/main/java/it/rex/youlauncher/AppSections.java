@@ -1014,6 +1014,7 @@ class AppSections extends LinearLayout {
             if (nb > 0) iv.setForeground(badge(nb));
             if (dim) iv.setAlpha(0.35f);
             icon = iv;
+            Press.on(c, iv);
             c.setOnClickListener(v -> host.launchKey(e.app, iv));
             c.setOnLongClickListener(v -> {
                 host.appLongPress(e.app, iv);

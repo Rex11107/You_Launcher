@@ -2,6 +2,23 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.54
+**Animazioni rifatte con molle vere**
+- Pagine, cassetto, pagina a sinistra, impostazioni e cartelle continuano con la velocità del dito, e si possono fermare o invertire a metà senza scatti.
+- Pagine: due colpi veloci si sommano, oltre l'ultima pagina il movimento oppone resistenza, e un tocco a pagina quasi ferma apre subito l'app.
+- La pagina a sinistra entra seguendo il dito. Il cassetto si chiude trascinandolo in giù dalla cima.
+
+**Andare e tornare dalle app**
+- Tornando alla home con il gesto, l'app rimpicciolisce nella sua icona (Pixel e telefoni con la stessa navigazione di Android).
+- La home arretra quando apri un'app e torna avanti al rientro. Allo sblocco icone e widget arrivano dal centro.
+- Le icone cedono subito sotto il dito. Le cartelle si aprono e si richiudono nella loro icona, con il velo che sfuma. La sfocatura dietro ai pannelli cresce gradualmente.
+
+**Opzioni** (Impostazioni → Animazioni)
+- Nuova voce "Rimbalzo": nessuno, leggero o vivace. In "Avanzate": rientro nell'icona, profondità della home, ingresso allo sblocco.
+
+**Sfondi**
+- Petali e Trifogli ridisegnati.
+
 ## 1.0.53
 **Impostazioni senza salti**
 - Cambiando un'opzione d'aspetto si resta nella stessa voce, allo stesso punto e sulla stessa pagina della home. Prima le impostazioni rientravano da capo e la home tornava alla prima pagina.

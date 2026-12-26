@@ -237,15 +237,20 @@ final class FolderPopup {
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
             w.setWindowAnimations(0);
             WindowManager.LayoutParams lp = w.getAttributes();
-            lp.dimAmount = 0.4f;
+            lp.dimAmount = 0f; // il velo lo fa la radice, che sfuma insieme alla scheda
             if (Sheet.glass && android.os.Build.VERSION.SDK_INT >= 31) {
-                lp.dimAmount = 0.22f;
                 lp.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
                 lp.setBlurBehindRadius(px(dp, 28));
             }
             w.setAttributes(lp);
-            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         }
+        final ColorDrawable veil = new ColorDrawable(Color.BLACK);
+        veil.setAlpha(0);
+        root.setBackground(veil);
+        final int dark = Sheet.glass && android.os.Build.VERSION.SDK_INT >= 31 ? 56 : 102;
+        final Spring shade = new Spring(x -> veil.setAlpha(Math.max(0, Math.min(255, Math.round(x)))));
+        shade.tune(500f, 1f, 1f);
+        root.setTag(shade);
 
         // si espande dall'icona della cartella
         card.setAlpha(0f);
@@ -264,17 +269,16 @@ final class FolderPopup {
                 if (low) {
                     // sale dal basso, a portata di pollice
                     card.setTranslationY(card.getHeight() * 0.6f);
-                    card.animate().alpha(1f).translationY(0).setDuration(Math.round(Motion.ENTER * 1.2f))
-                            .setInterpolator(Motion.spring(0.8f)).start();
+                    shade.to(dark, null);
+                    Move.of(card).spring(320f, 0.82f).to(1f, 0, 0, 1f).start();
                     return true;
                 }
                 card.setPivotX(px);
                 card.setPivotY(py);
                 card.setScaleX(0.25f);
                 card.setScaleY(0.25f);
-                card.animate().alpha(1f).scaleX(1f).scaleY(1f)
-                        .setDuration(Math.round(Motion.ENTER * 1.3f))
-                        .setInterpolator(Motion.spring(0.72f)).start();
+                shade.to(dark, null);
+                Move.of(card).spring(340f, 0.76f).to(1f, 0, 0, 1f).start();
                 return true;
             }
         });
@@ -449,9 +453,12 @@ final class FolderPopup {
     }
 
     private static void close(Dialog d, View card, Runnable after) {
-        card.animate().cancel();
-        card.animate().alpha(0f).scaleX(0.6f).scaleY(0.6f)
-                .setDuration(Motion.EXIT).setInterpolator(Motion.EASE_IN)
+        // torna nell'icona da cui è uscita; se si stava ancora aprendo, inverte da dov'è
+        Object shade = card.getParent() instanceof View ? ((View) card.getParent()).getTag() : null;
+        if (shade instanceof Spring) ((Spring) shade).to(0, null);
+        boolean low = card.getTranslationY() != 0 || card.getLayoutParams() instanceof FrameLayout.LayoutParams
+                && (((FrameLayout.LayoutParams) card.getLayoutParams()).gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.BOTTOM;
+        Move.of(card).spring(480f, 1f).fade(520f).to(0f, 0, low ? card.getHeight() * 0.6f : 0, low ? 1f : 0.3f).out(card.getHeight())
                 .withEndAction(() -> {
                     try {
                         d.dismiss();

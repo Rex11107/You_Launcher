@@ -36,6 +36,13 @@ Regole ricavate da dodici immagini scelte da chi usa You Launcher: sfondi piatti
 6. **Fermo è normale.** Pochi gesti, brevi e riconoscibili, con pause irregolari. Occhi piccoli, niente "Z" o cuori.
 7. Persone e animali lontani sono pittogrammi: si riconoscono dal gesto e dal cappello, non dai dettagli.
 
+## Movimento dell'interfaccia
+1. **Il dito comanda.** Ciò che si trascina lo segue subito; al rilascio continua con la sua velocità, mai da fermo.
+2. **Tutto si può interrompere.** Una nuova destinazione parte da dove la cosa si trova e con la velocità che ha (`Spring`, `Move`).
+3. **Le cose tornano da dove sono venute.** L'app nella sua icona, la cartella nella sua.
+4. **Veloce all'inizio, morbido alla fine.** Lo spazio può rimbalzare appena, la trasparenza mai.
+5. **Chi esce sparisce in fretta** e non trattiene i tocchi.
+
 ## Le quattro famiglie
 | Famiglia | Come è fatta | Esempi |
 |---|---|---|

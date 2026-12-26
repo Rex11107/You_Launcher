@@ -177,6 +177,7 @@ class FolderTile extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent ev) {
+        Press.react(this, ev.getActionMasked());
         if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
             lastX = ev.getX();
             lastY = ev.getY();

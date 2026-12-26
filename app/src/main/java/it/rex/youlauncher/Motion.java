@@ -33,6 +33,14 @@ final class Motion {
         POP = Math.round(360 * factor);
     }
 
+    /** Rimbalzo delle molle: 0 nessuno, 1 leggero, 2 vivace. */
+    static int bounce = 1;
+
+    /** Smorzamento secondo il rimbalzo scelto (1 = nessun rimbalzo). */
+    static float damp(float z) {
+        return bounce == 0 ? 1f : bounce == 2 ? Math.max(0.42f, z - 0.2f) : z;
+    }
+
     /** Apertura dei menu: 0 scorrimento, 1 zoom, 2 dissolvenza. */
     static int menu;
 
@@ -45,12 +53,12 @@ final class Motion {
 
     /** Rimbalzo morbido: molla di Material 3 Expressive con smorzamento basso (si vede il rimbalzo). */
     static Interpolator pop() {
-        return spring(0.55f);
+        return spring(damp(0.55f));
     }
 
     /** Molla per i movimenti nello spazio (pannelli, cassetto): smorzamento alto, solo un accenno di rimbalzo. */
     static Interpolator spatial() {
-        return spring(0.85f);
+        return spring(damp(0.85f));
     }
 
     /**
