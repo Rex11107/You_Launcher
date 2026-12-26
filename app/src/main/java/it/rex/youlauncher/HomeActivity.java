@@ -654,7 +654,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         // si torna da un'app con il gesto: il sistema chiede in quale icona farla rientrare
-        if (root != null) IconLanding.answer(intent, root, !homeResumed && prefs.getBoolean("landIcon", true) && onboarding == null, this::landingSpot);
+        if (intent != null && intent.hasExtra(IconLanding.REQUEST)) asked = true;
+        if (root != null) IconLanding.answer(intent, root, prefs.getBoolean("landIcon", true) && onboarding == null, this::landingSpot);
         if (intent != null && intent.hasExtra(ImportActivity.EXTRA_FILE)) {
             final boolean ok = intent.getBooleanExtra(ImportActivity.EXTRA_FILE, false);
             if (settingsOpen) closeSettings();
@@ -7357,6 +7358,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         TileGrid g = grids.get(pager.getCurrent());
         List<View> all = new ArrayList<>();
         if (arc == null && dock.getVisibility() == View.VISIBLE) for (int i = 0; i < dock.getChildCount(); i++) all.add(dock.getChildAt(i));
+        if (arc != null) for (int i = 0; i < arc.getChildCount(); i++) if (arc.getChildAt(i).getAlpha() > 0.6f) all.add(arc.getChildAt(i));
         for (int i = 0; i < g.getChildCount(); i++) all.add(g.getChildAt(i));
         for (View v : all) {
             String key = v instanceof AppTile ? ((AppTile) v).item.data : v.getTag(R_KEY) instanceof String ? (String) v.getTag(R_KEY) : null;
@@ -7381,7 +7383,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         homeBox.setScaleY(k);
         RectF in = spot instanceof AppTile ? ((AppTile) spot).iconRect() : null;
         if (in != null) r.set(l[0] + in.left, l[1] + in.top, l[0] + in.right, l[1] + in.bottom);
-        else r.set(l[0], l[1], l[0] + spot.getWidth(), l[1] + spot.getHeight());
+        else r.set(l[0], l[1], l[0] + spot.getWidth() * spot.getScaleX(), l[1] + spot.getHeight() * spot.getScaleY());
         return spot;
     }
 
@@ -7417,6 +7419,43 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             homeBox.setScaleX(0.93f);
             homeBox.setScaleY(0.93f);
             Move.of(homeBox).spring(240f, 0.8f).to(1f, 0, 0, 1f).start();
+        }
+        if (!locked) ui.postDelayed(this::arrive, 90);
+    }
+
+    /**
+     * Se Android non ha chiesto dove far rientrare l'app (con Indietro non lo fa mai), non possiamo muovere la sua finestra:
+     * è l'icona ad accoglierla, stringendosi al suo posto mentre l'app svanisce.
+     */
+    private void arrive() {
+        if (destroyed || !started) return;
+        if (IconLanding.active()) return;
+        if (IconLanding.last == IconLanding.NONE || asked == null) IconLanding.last = IconLanding.NOT_ASKED;
+        asked = null;
+        View v = lastFrom == null ? null : lastFrom.get();
+        lastFrom = null;
+        if (v == null || !prefs.getBoolean("landIcon", true) || !v.isShown() || drawerOpen || panelOpen || settingsOpen) return;
+        boolean icon = v instanceof AppTile || v instanceof FolderTile || v.getParent() == dock;
+        if (!icon) return;
+        final float alpha = v.getAlpha();
+        Move.stop(v);
+        v.setScaleX(1.45f);
+        v.setScaleY(1.45f);
+        v.setAlpha(alpha * 0.25f);
+        Move.of(v).spring(300f, 0.72f).fade(300f).to(alpha, 0, 0, 1f).start();
+    }
+
+    /** Presente se nell'ultimo ritorno Android ha chiesto dell'icona. */
+    private Boolean asked;
+
+    private String landingState() {
+        switch (IconLanding.last) {
+            case IconLanding.NOT_ASKED: return T.t("Ultimo ritorno: Android non ha chiesto dell'icona (con Indietro non lo fa mai)");
+            case IconLanding.NOT_SEEN: return T.t("Ultimo ritorno: l'icona di quell'app non era in vista");
+            case IconLanding.SENT: return T.t("Ultimo ritorno: interrotto a metà");
+            case IconLanding.DONE: return T.t("Ultimo ritorno: riuscito");
+            case IconLanding.IGNORED: return T.t("Ultimo ritorno: Android ha chiesto dell'icona ma non l'ha usata");
+            default: return T.t("Tornando alla home con il gesto, l'app rimpicciolisce nella sua icona. Dipende dal telefono");
         }
     }
 
@@ -10452,7 +10491,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                         refillSettings();
                         toast(T.t("Su alcuni telefoni Android usa comunque la sua animazione"));
                     }));
-            st.toggle(SectionIcons.HOME, T.t("Rientro nell'icona"), T.t("Tornando alla home con il gesto, l'app rimpicciolisce nella sua icona. Dipende dal telefono: sui Pixel c'è"),
+            st.toggle(SectionIcons.HOME, T.t("Rientro nell'icona"), landingState(),
                     prefs.getBoolean("landIcon", true), on -> flip("landIcon", !on));
             st.toggle(SectionIcons.PAGES, T.t("Profondità della home"), T.t("La home arretra quando apri un'app e torna avanti al rientro"),
                     prefs.getBoolean("homeDepth", true), on -> flip("homeDepth", !on));

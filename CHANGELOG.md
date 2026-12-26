@@ -2,6 +2,13 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.55
+**Rientro nell'icona**
+- Ora vale anche per le app del dock a carosello, che prima erano escluse.
+- La richiesta di Android viene accettata anche quando la home è già attiva: prima veniva scartata.
+- Se Android non chiede dell'icona (con Indietro non lo fa mai), l'icona accoglie l'app stringendosi al suo posto.
+- Impostazioni → Animazioni → Avanzate → "Rientro nell'icona" dice com'è andato l'ultimo ritorno, così si capisce perché non è partito.
+
 ## 1.0.54
 **Animazioni rifatte con molle vere**
 - Pagine, cassetto, pagina a sinistra, impostazioni e cartelle continuano con la velocità del dito, e si possono fermare o invertire a metà senza scatti.

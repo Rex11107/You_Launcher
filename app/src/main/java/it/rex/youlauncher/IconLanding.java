@@ -24,7 +24,7 @@ import android.widget.FrameLayout;
  * la stessa navigazione; altrove la richiesta non arriva e non cambia niente.
  */
 final class IconLanding implements SurfaceHolder.Callback2 {
-    private static final String REQUEST = "gesture_nav_contract_v1";
+    static final String REQUEST = "gesture_nav_contract_v1";
     private static final String CALLBACK = "android.intent.extra.REMOTE_CALLBACK";
     private static final String POSITION = "gesture_nav_contract_icon_position";
     private static final String SURFACE = "gesture_nav_contract_surface_control";
@@ -35,12 +35,23 @@ final class IconLanding implements SurfaceHolder.Callback2 {
         View find(ComponentName app, UserHandle user, RectF r);
     }
 
+    /** Com'è andato l'ultimo ritorno, per dirlo nelle impostazioni. */
+    static final int NONE = 0, NOT_ASKED = 1, NOT_SEEN = 2, SENT = 3, DONE = 4, IGNORED = 5;
+    static int last = NONE;
+
+    static boolean active() {
+        return now != null;
+    }
+
     /** Quello in corso: ce n'è al massimo uno. */
     private static IconLanding now;
     private static int count;
     private final int id = ++count;
     private static final Handler MAIN = new Handler(Looper.getMainLooper(), m -> {
-        if (now != null && now.id == m.what) end(); // un avviso in ritardo di un ritorno precedente non conta
+        if (now != null && now.id == m.what) { // un avviso in ritardo di un ritorno precedente non conta
+            last = m.arg1 == 1 ? DONE : IGNORED;
+            end();
+        }
         return true;
     });
 
@@ -75,6 +86,7 @@ final class IconLanding implements SurfaceHolder.Callback2 {
             return false; // un intent malformato non deve fermare la home
         }
         end();
+        last = NOT_SEEN;
         l.icon = f.find(app, user, l.at);
         if (l.icon == null || l.at.width() < 1 || l.at.height() < 1) return false;
         l.begin(root);
@@ -83,14 +95,16 @@ final class IconLanding implements SurfaceHolder.Callback2 {
 
     private void begin(FrameLayout root) {
         now = this;
+        last = SENT;
         send(null);
         int w = Math.round(at.width()), h = Math.round(at.height());
         // il disegno dell'icona, preso prima di nasconderla
         Canvas c = art.beginRecording(w, h);
-        int[] vl = new int[2], rl = new int[2];
-        icon.getLocationInWindow(vl);
+        int[] rl = new int[2];
         root.getLocationInWindow(rl);
-        c.translate(vl[0] - at.left, vl[1] - at.top);
+        RectF in = icon instanceof AppTile ? ((AppTile) icon).iconRect() : null;
+        if (in != null) c.translate(-in.left, -in.top);
+        else c.scale(at.width() / icon.getWidth(), at.height() / icon.getHeight()); // nel carosello le icone hanno misure diverse
         icon.draw(c);
         art.endRecording();
         carrier = new SurfaceView(root.getContext());
@@ -113,6 +127,7 @@ final class IconLanding implements SurfaceHolder.Callback2 {
             if (s != null) b.putParcelable(SURFACE, s);
             Message done = Message.obtain();
             done.what = id;
+            done.arg1 = 1;
             done.replyTo = new Messenger(MAIN);
             b.putParcelable(FINISHED, done);
             Message m = Message.obtain();
