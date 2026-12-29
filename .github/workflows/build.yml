@@ -38,11 +38,16 @@ jobs:
             before="${{ github.event.before }}"
             if [ -n "$before" ] && ! echo "$before" | grep -Eq '^0+$' && git cat-file -e "$before" 2>/dev/null \
                && git diff --name-only "$before" "${{ github.sha }}" | grep -qx 'version.txt'; then
-              v="$(tr -d ' \r\n' < version.txt)"
+              v="$(head -1 version.txt | tr -d ' \r\n')"
               if git ls-remote --exit-code --tags origin "refs/tags/v$v" >/dev/null 2>&1; then
                 echo "::warning title=Versione già pubblicata::v$v esiste già: build di prova."
               else
                 tag="v$v"
+                # seconda riga "test": versione di prova, che gli aggiornamenti automatici non propongono
+                if sed -n 2p version.txt | grep -qi '^test'; then
+                  echo "RELEASE_TITLE=You launcher $v (test)" >> "$GITHUB_ENV"
+                  echo "RELEASE_TEST=true" >> "$GITHUB_ENV"
+                fi
               fi
             fi
           fi
@@ -119,10 +124,11 @@ jobs:
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           target_commitish: ${{ github.sha }}
-          name: You Launcher ${{ env.VERSION_NAME }}
+          name: ${{ env.RELEASE_TITLE || format('You Launcher {0}', env.VERSION_NAME) }}
+          prerelease: ${{ env.RELEASE_TEST == 'true' }}
           body_path: ${{ env.NOTES_FILE }}
           files: YouLauncher.apk
-          make_latest: true
+          make_latest: ${{ env.RELEASE_TEST == 'true' && 'false' || 'true' }}
 
       - name: Android Lint
         if: always()

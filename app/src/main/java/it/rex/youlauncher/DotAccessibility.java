@@ -41,14 +41,24 @@ public class DotAccessibility extends AccessibilityService {
         return s != null && s.performGlobalAction(action);
     }
 
+    /** Spegne tutto il servizio (alcune app di banca non si aprono se ce n'è uno attivo). */
+    static void turnOff() {
+        DotAccessibility s = instance;
+        if (s != null) s.disableSelf();
+    }
+
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
         instance = this;
+        if (Shade.AVAILABLE) Shade.attach(this);
+        Isola.attach(this);
     }
 
     @Override
     public boolean onUnbind(Intent intent) {
+        Shade.detach();
+        Isola.detach();
         instance = null;
         return super.onUnbind(intent);
     }
@@ -66,6 +76,9 @@ public class DotAccessibility extends AccessibilityService {
         CharSequence cs = event.getPackageName();
         if (cs == null) return;
         String pkg = cs.toString();
+        Shade.front(pkg);
+        // anche le finestre dell'isola mandano questo avviso con il nostro nome: conta solo quando si apre una schermata
+        if (!pkg.equals(getPackageName()) || String.valueOf(event.getClassName()).endsWith("Activity")) Isola.front(pkg);
         if (pkg.equals(lastPkg)) return; // stessa app: già controllata
         lastPkg = pkg;
         if (pkg.equals(getPackageName())) return;

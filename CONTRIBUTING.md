@@ -28,7 +28,7 @@ Servono JDK 17 e l'Android SDK 35. Il progetto usa minSdk 26 e targetSdk 35.
 
 Due modi, con `N` sempre maggiore dell'ultimo numero pubblicato:
 
-1. **Da `version.txt`** (quello che usa Claude): scrivi `1.0.N` in `version.txt`, aggiungi la sezione `## 1.0.N` al CHANGELOG e carica su `main`. La build crea tag e release da sola, con le note prese dal CHANGELOG.
+1. **Da `version.txt`** (quello che usa Claude): scrivi `1.0.N` in `version.txt`, aggiungi la sezione `## 1.0.N` al CHANGELOG e carica su `main`. La build crea tag e release da sola, con le note prese dal CHANGELOG. Con una seconda riga `test` la release è una prova ("pre-release"): gli aggiornamenti automatici non la propongono.
 2. **Da GitHub**: **Releases → Draft a new release**, tag `v1.0.N` su `main`. Le note si scrivono a mano.
 
 In tutti e due i casi GitHub Actions compila l'APK firmato e lo allega alla release.

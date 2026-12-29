@@ -50,6 +50,131 @@ public class DotNotifications extends NotificationListenerService {
         listener = l;
     }
 
+    /** La tendina ascolta mentre è aperta, insieme alla home. */
+    private static Listener shade;
+
+    static void setShade(Listener l) {
+        shade = l;
+    }
+
+    /** Tutto ciò che mostrerebbe la tendina di Android, nel suo ordine. */
+    private static StatusBarNotification[] raw = new StatusBarNotification[0];
+
+    static List<ShadeNote> shade(Context c) {
+        List<ShadeNote> out = new ArrayList<>();
+        DotNotifications s = instance;
+        if (s == null) return out;
+        java.util.Set<String> kids = new java.util.HashSet<>();
+        for (StatusBarNotification n : raw) if ((n.getNotification().flags & Notification.FLAG_GROUP_SUMMARY) == 0) kids.add(n.getGroupKey());
+        RankingMap rank = null;
+        try {
+            rank = s.getCurrentRanking();
+        } catch (Exception ignored) {
+        }
+        Ranking r = new Ranking();
+        for (StatusBarNotification n : raw) {
+            if (out.size() >= 40) break;
+            Notification no = n.getNotification();
+            boolean summary = (no.flags & Notification.FLAG_GROUP_SUMMARY) != 0;
+            if (summary && kids.contains(n.getGroupKey())) continue; // il riassunto di un gruppo ripete le notifiche che contiene
+            if (Notification.CATEGORY_TRANSPORT.equals(no.category) || no.extras != null && no.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) continue;
+            boolean quiet = rank != null && rank.getRanking(n.getKey(), r) && r.getImportance() < android.app.NotificationManager.IMPORTANCE_DEFAULT;
+            try {
+                ShadeNote x = ShadeNote.of(c, n, quiet);
+                if (!x.title.isEmpty() || !x.text.isEmpty()) out.add(x);
+            } catch (Exception ignored) {
+            }
+        }
+        return out;
+    }
+
+    /** L'isola ascolta sempre, se è accesa. */
+    private static Listener isola;
+
+    static void setIsola(Listener l) {
+        isola = l;
+    }
+
+    /** Attività in corso per l'isola: chiamate, navigazione, timer, avanzamenti. */
+    static List<IsolaItem> live(Context c) {
+        List<IsolaItem> out = new ArrayList<>();
+        for (StatusBarNotification n : raw) {
+            if (n.getPackageName().equals(c.getPackageName())) continue;
+            try {
+                IsolaItem i = IsolaItem.live(c, n);
+                if (i != null) out.add(i);
+            } catch (Exception ignored) {
+            }
+        }
+        return out;
+    }
+
+    /** Notifiche che suonano o vibrano, con l'importanza data da Android (4 = mostra già il suo banner). */
+    static List<Object[]> alerts() {
+        List<Object[]> out = new ArrayList<>();
+        DotNotifications s = instance;
+        if (s == null) return out;
+        try {
+            RankingMap rank = s.getCurrentRanking();
+            for (List<StatusBarNotification> l : byPkg.values()) {
+                for (StatusBarNotification n : l) {
+                    Ranking r = new Ranking();
+                    if (!rank.getRanking(n.getKey(), r) || r.getImportance() < android.app.NotificationManager.IMPORTANCE_DEFAULT || !r.matchesInterruptionFilter()) continue;
+                    out.add(new Object[]{n, r.getImportance()});
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
+    /** Durata del brano e punto in cui è, in millisecondi; 0 se il lettore non li dice. */
+    static long duration() {
+        try {
+            MediaMetadata m = controller == null ? null : controller.getMetadata();
+            return m == null ? 0 : Math.max(0, m.getLong(MediaMetadata.METADATA_KEY_DURATION));
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    static long position() {
+        try {
+            PlaybackState p = controller == null ? null : controller.getPlaybackState();
+            if (p == null) return 0;
+            long at = p.getPosition();
+            if (p.getState() == PlaybackState.STATE_PLAYING) at += (long) ((android.os.SystemClock.elapsedRealtime() - p.getLastPositionUpdateTime()) * p.getPlaybackSpeed());
+            return Math.max(0, at);
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    static void seek(long ms) {
+        try {
+            if (controller != null) controller.getTransportControls().seekTo(ms);
+        } catch (Exception ignored) {
+        }
+    }
+
+    static void cancel(List<ShadeNote> l) {
+        DotNotifications s = instance;
+        if (s == null) return;
+        java.util.Set<String> gone = new java.util.HashSet<>();
+        for (ShadeNote n : l) if (n.clearable) gone.add(n.key);
+        // spariscono subito dall'elenco: la conferma di Android arriva dopo e intanto non devono ricomparire
+        List<StatusBarNotification> left = new ArrayList<>();
+        for (StatusBarNotification n : raw) if (!gone.contains(n.getKey())) left.add(n);
+        raw = left.toArray(new StatusBarNotification[0]);
+        for (ShadeNote n : l) {
+            if (!n.clearable) continue;
+            try {
+                s.cancelNotification(n.key);
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
     static int count(String pkg) {
         List<StatusBarNotification> l = byPkg.get(pkg);
         return l == null ? 0 : l.size();
@@ -141,6 +266,7 @@ public class DotNotifications extends NotificationListenerService {
     public void onListenerDisconnected() {
         instance = null;
         byPkg = new HashMap<>();
+        raw = new StatusBarNotification[0];
         try {
             if (msm != null) msm.removeOnActiveSessionsChangedListener(sessions);
         } catch (Exception ignored) {
@@ -227,6 +353,7 @@ public class DotNotifications extends NotificationListenerService {
         try {
             StatusBarNotification[] all = getActiveNotifications();
             readOngoing(all);
+            raw = all == null ? new StatusBarNotification[0] : all;
             if (all != null) {
                 for (StatusBarNotification n : all) {
                     if (n.isOngoing() || (n.getNotification().flags & Notification.FLAG_GROUP_SUMMARY) != 0) continue;
@@ -244,6 +371,8 @@ public class DotNotifications extends NotificationListenerService {
     private static void notifyChanged() {
         UI.post(() -> {
             if (listener != null) listener.onNotificationsChanged();
+            if (shade != null) shade.onNotificationsChanged();
+            if (isola != null) isola.onNotificationsChanged();
         });
     }
 
@@ -324,6 +453,8 @@ public class DotNotifications extends NotificationListenerService {
         }
         UI.post(() -> {
             if (listener != null) listener.onMediaChanged();
+            if (shade != null) shade.onMediaChanged();
+            if (isola != null) isola.onMediaChanged();
         });
     }
 

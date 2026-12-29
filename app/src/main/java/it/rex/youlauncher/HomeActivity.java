@@ -800,6 +800,10 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             onPull(ev);
             return true;
         }
+        if (shading) {
+            onShade(ev);
+            return true;
+        }
         if (swallow) {
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) swallow = false;
             return true;
@@ -811,6 +815,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             return true;
         } else if (action == MotionEvent.ACTION_MOVE && canPull(ev)) {
             beginPull(ev, false);
+            return true;
+        } else if (action == MotionEvent.ACTION_MOVE && canShade(ev)) {
             return true;
         } else if (action == MotionEvent.ACTION_MOVE && canPush(ev)) {
             beginPull(ev, true);
@@ -845,6 +851,51 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private boolean pulling;
     private float pullDownX, pullDownY, pullStartY, pullLastY, pullSpeed;
     private long pullLastT;
+
+    // ---------- tendina che segue il dito dalla home ----------
+
+    private boolean shading;
+    private float shadeY;
+    private android.view.VelocityTracker shadeVt;
+
+    /** Scorrendo in giù sulla home la tendina di You Launcher scende insieme al dito. */
+    private boolean canShade(MotionEvent ev) {
+        if (!gestureArmed || drawerOpen || panelOpen || settingsOpen || resizer != null || onboarding != null) return false;
+        if (ev.getPointerCount() != 1 || TileGrid.anyDragging || !Shade.ready()) return false;
+        String act = gestureAction("g_down");
+        if (!"notif".equals(act) && !"qs".equals(act)) return false;
+        float dx = ev.getRawX() - pullDownX, dy = ev.getRawY() - pullDownY;
+        int slop = ViewConfiguration.get(this).getScaledTouchSlop();
+        if (dy < slop * 1.5f || dy < Math.abs(dx) * 1.3f || scrollableWidgetAt(pullDownX, pullDownY, dy)) return false;
+        if (!Shade.pull(pullDownX)) return false;
+        shading = true;
+        flingTook = true;
+        shadeY = ev.getRawY();
+        shadeVt = android.view.VelocityTracker.obtain();
+        MotionEvent c = MotionEvent.obtain(ev);
+        c.setAction(MotionEvent.ACTION_CANCEL);
+        super.dispatchTouchEvent(c);
+        if (gestures != null) gestures.onTouchEvent(c);
+        c.recycle();
+        return true;
+    }
+
+    private void onShade(MotionEvent ev) {
+        int a = ev.getActionMasked();
+        shadeVt.addMovement(ev);
+        if (a == MotionEvent.ACTION_MOVE) {
+            Shade.pullTo(ev.getRawY() - shadeY);
+            return;
+        }
+        boolean two = a == MotionEvent.ACTION_POINTER_DOWN;
+        if (!two && a != MotionEvent.ACTION_UP && a != MotionEvent.ACTION_CANCEL) return;
+        shadeVt.computeCurrentVelocity(1000);
+        Shade.pullEnd(shadeVt.getYVelocity(), two || a == MotionEvent.ACTION_CANCEL);
+        shadeVt.recycle();
+        shadeVt = null;
+        shading = false;
+        if (two && gestureArmed) twoFinger(ev); // era un gesto a due dita
+    }
 
     /** Scorrimento in su partito da un'icona con un'azione: la esegue e ignora il resto del tocco. */
     private boolean swipeOnIcon(MotionEvent ev) {
@@ -2561,6 +2612,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     }
 
     private void expandQuickSettings() {
+        if (Shade.show(2)) return;
         try {
             @SuppressLint("WrongConstant") // servizio nascosto di Android, voluto: non c'è un'alternativa pubblica
             Object sb = getSystemService("statusbar");
@@ -2803,6 +2855,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     }
 
     private void expandNotifications() {
+        if (Shade.show(1)) return;
         try {
             @SuppressLint("WrongConstant") // servizio nascosto di Android, voluto: non c'è un'alternativa pubblica
             Object sb = getSystemService("statusbar");
@@ -11108,6 +11161,247 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                     onNotificationsChanged();
                 });
         st.row(SectionIcons.BADGE, T.t("Aspetto dei pallini"), badgeSummary(), this::chooseBadgeLook);
+        settingsIsola(st);
+        if (Shade.AVAILABLE) settingsShade(st);
+    }
+
+    // ---------- isola ----------
+
+    private void settingsIsola(SettingsScreen st) {
+        final boolean on = prefs.getBoolean(Isola.PREF, false);
+        st.section(T.t("Isola"));
+        st.toggle(SectionIcons.STATUS, T.t("Isola attorno alla fotocamera"), T.t("Musica, chiamate, timer, navigazione e avvisi, sopra a tutte le app"), on, v -> {
+            prefs.edit().putBoolean(Isola.PREF, v).apply();
+            Isola.sync();
+            showSettings();
+            if (v) isolaNeeds();
+        });
+        if (!on) return;
+        if (!DotAccessibility.active()) st.row(SectionIcons.A11Y, T.t("Manca il servizio di accessibilità"), T.t("Serve per stare sopra alle altre app: tocca per attivarlo"), this::isolaNeeds);
+        if (!DotNotifications.active()) st.row(Draw.BELL, T.t("Manca l'accesso alle notifiche"), T.t("Serve per musica, timer e avvisi: tocca per attivarlo"), this::askNotificationAccess);
+        if (Isola.on()) st.row(SectionIcons.PLAY, T.t("Prova l'isola"), T.t("Mostra un avviso di esempio"), Isola::demo);
+        isolaPick(st, SectionIcons.DROP, T.t("Colore dell'isola"), "isolaStyle", 1, new String[]{T.t("Sempre nera, come la fotocamera"),
+                T.t("Nera, si colora quando si apre"), T.t("Sempre del colore del tema")});
+        isolaPick(st, Draw.BELL, T.t("Avvisi nell'isola"), "isolaNotes", 0, new String[]{T.t("Solo quelli senza il banner di Android"),
+                T.t("Tutti (con alcuni vedrai anche il banner)"), T.t("Nessuno")});
+        st.row(SectionIcons.SLIDERS, T.t("Cosa mostrare"), T.t("Musica, chiamate, torcia, ricarica e altro"), this::isolaWhat);
+        st.row(SectionIcons.PANEL, T.t("Allinea alla fotocamera"), T.t("Sposta o ridimensiona di un punto alla volta"), this::isolaAlign);
+        st.toggle(SectionIcons.PLAY, T.t("Ferma le animazioni a riposo"), T.t("Dopo qualche secondo le barre della musica si fermano: consuma meno"), prefs.getBoolean("isolaStill", true), v -> {
+            prefs.edit().putBoolean("isolaStill", v).apply();
+            Isola.sync();
+        });
+        final Set<String> skip = new HashSet<>(prefs.getStringSet(Isola.SKIP, new HashSet<>()));
+        st.row(SectionIcons.BLOCK, T.t("App senza isola"), skip.isEmpty() ? T.t("Nessuna") : skip.size() + T.t(" app escluse"), () -> pickApps(T.t("App senza isola"), skip, sel -> {
+            prefs.edit().putStringSet(Isola.SKIP, new HashSet<>(sel)).apply();
+            Isola.sync();
+            showSettings();
+        }));
+        st.note(T.t("Tocca per aprire, tieni premuto per andare all'app, tira in su per chiudere, di lato per mandarla via. Con due attività la seconda si stacca in una bolla. In orizzontale, a schermo intero e sulla schermata di blocco non compare."));
+    }
+
+    private void isolaPick(SettingsScreen st, String[] icon, String title, String key, int def, String[] names) {
+        final int v = Math.max(0, Math.min(names.length - 1, prefs.getInt(key, def)));
+        st.row(icon, title, names[v], () -> Sheet.list(this, th, title, names, v, w -> {
+            prefs.edit().putInt(key, w).apply();
+            Isola.sync();
+            showSettings();
+        }));
+    }
+
+    private void isolaNeeds() {
+        if (!DotAccessibility.active()) askAccessibility(T.t("Isola attorno alla fotocamera"),
+                T.t("Per stare sopra alle altre app serve il servizio \"Gesti di You Launcher\" in Accessibilità: è l'unico modo che Android concede. ")
+                        + T.t("Non legge lo schermo e non raccoglie dati.\n\n"));
+        else if (!DotNotifications.active()) askNotificationAccess();
+    }
+
+    /** Righe con un segno di spunta: si tocca per accendere o spegnere. */
+    private void isolaWhat() {
+        final String[] names = {T.t("Chiamate"), T.t("Navigazione"), T.t("Timer e cronometro"), T.t("Torcia"), T.t("Download e avanzamenti"), T.t("Musica"), T.t("Notifiche"), T.t("Ricarica e batteria scarica"), T.t("Cambio di suoneria")};
+        final Set<String> off = new HashSet<>(prefs.getStringSet(Isola.OFF, new HashSet<>()));
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < names.length; i++) {
+            final String id = Isola.ids().get(i);
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(px(14), px(11), px(14), px(11));
+            row.addView(isolaText(names[i], 15), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            final View dot = new View(this);
+            row.addView(dot, new LinearLayout.LayoutParams(px(24), px(24)));
+            final Runnable paint = () -> {
+                GradientDrawable g = new GradientDrawable();
+                g.setShape(GradientDrawable.OVAL);
+                if (!off.contains(id)) g.setColor(th.accent);
+                else g.setStroke(px(2), Theme.alpha(th.onTile, 0.35f));
+                dot.setBackground(g);
+                row.setContentDescription(names[Isola.ids().indexOf(id)] + (off.contains(id) ? T.t(", spento") : T.t(", acceso")));
+            };
+            paint.run();
+            row.setOnClickListener(v -> {
+                if (!off.remove(id)) off.add(id);
+                paint.run();
+                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                prefs.edit().putStringSet(Isola.OFF, new HashSet<>(off)).apply();
+                Isola.sync();
+            });
+            list.addView(row);
+        }
+        Sheet.custom(this, th, T.t("Cosa mostrare"), list);
+    }
+
+    private TextView isolaText(String s, float sp) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextColor(th.onTile);
+        t.setTypeface(th.bodyFace);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        return t;
+    }
+
+    /** Meno e più per posizione e misura; l'isola resta visibile mentre si regola. */
+    private void isolaAlign() {
+        final String[] names = {T.t("Destra e sinistra"), T.t("Su e giù"), T.t("Misura")}, keys = {"isolaX", "isolaY", "isolaSize"};
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < 3; i++) {
+            final String key = keys[i];
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(px(14), px(6), px(14), px(6));
+            row.addView(isolaText(names[i], 15), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            final TextView val = isolaText(String.valueOf(prefs.getInt(key, 0)), 15);
+            val.setGravity(Gravity.CENTER);
+            for (int step = -1; step <= 1; step += 2) {
+                final int d = step;
+                TextView b = isolaText(d < 0 ? "−" : "+", 22);
+                b.setGravity(Gravity.CENTER);
+                b.setContentDescription(names[i] + (d < 0 ? T.t(", meno") : T.t(", più")));
+                GradientDrawable g = new GradientDrawable();
+                g.setCornerRadius(px(22));
+                g.setColor(th.surfaceHigh);
+                b.setBackground(g);
+                b.setOnClickListener(v -> {
+                    int n = Math.max(-24, Math.min(24, prefs.getInt(key, 0) + d));
+                    prefs.edit().putInt(key, n).apply();
+                    val.setText(String.valueOf(n));
+                    Isola.sync();
+                    Isola.demo();
+                });
+                row.addView(b, new LinearLayout.LayoutParams(px(44), px(44)));
+                if (d < 0) row.addView(val, new LinearLayout.LayoutParams(px(48), ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+            list.addView(row);
+        }
+        Sheet.custom(this, th, T.t("Allinea alla fotocamera"), list);
+        Isola.demo();
+    }
+
+    // ---------- tendina di You Launcher ----------
+
+    private void settingsShade(SettingsScreen st) {
+        final boolean on = prefs.getBoolean(Shade.PREF, false);
+        st.section(T.t("Tendina"));
+        st.toggle(SectionIcons.STATUS, T.t("Tendina di You Launcher"),
+                T.t("Notifiche e controlli nel tuo stile, sopra a tutte le app al posto di quelli di Android"), on, v -> {
+                    prefs.edit().putBoolean(Shade.PREF, v).apply();
+                    Shade.sync();
+                    showSettings();
+                    if (v) shadeNeeds();
+                });
+        if (!on) return;
+        if (!DotAccessibility.active()) st.row(SectionIcons.A11Y, T.t("Manca il servizio di accessibilità"), T.t("Senza, resta la tendina di Android: tocca per attivarlo"), this::shadeNeeds);
+        else if (!DotNotifications.active()) st.row(Draw.BELL, T.t("Manca l'accesso alle notifiche"), T.t("Senza, la tendina mostra solo i controlli: tocca per attivarlo"), this::askNotificationAccess);
+        if (!Settings.System.canWrite(this)) st.row(Draw.SUN, T.t("Luminosità e rotazione"), T.t("Serve il permesso di modificare le impostazioni di sistema: tocca per darlo"),
+                () -> ShadeTiles.start(this, new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + getPackageName()))));
+        if (Shade.ready()) st.row(SectionIcons.PLAY, T.t("Prova la tendina"), T.t("La apre adesso"), () -> Shade.show(1));
+        final String[] split = {T.t("Tutto insieme"), T.t("Divisa: notifiche a sinistra, controlli a destra")};
+        final int sp = Math.max(0, Math.min(1, prefs.getInt("shadeSplit", 0)));
+        st.row(SectionIcons.PANEL, T.t("Notifiche e controlli"), split[sp], () -> Sheet.list(this, th, T.t("Notifiche e controlli"), split, sp, w -> {
+            prefs.edit().putInt("shadeSplit", w).apply();
+            showSettings();
+        }));
+        final String[] dims = {T.t("Leggero: si vede lo sfondo sfocato"), T.t("Medio"), T.t("Pieno: il più leggibile")};
+        final int dm = Math.max(0, Math.min(2, prefs.getInt("shadeDim", 1)));
+        st.row(SectionIcons.DROP, T.t("Fondo della tendina"), dims[dm], () -> Sheet.list(this, th, T.t("Fondo della tendina"), dims, dm, w -> {
+            prefs.edit().putInt("shadeDim", w).apply();
+            showSettings();
+        }));
+        st.row(SectionIcons.SLIDERS, T.t("Controlli mostrati"), ShadeTiles.chosen(prefs).size() + T.t(" controlli, nell'ordine che vuoi"), this::chooseTiles);
+        final Set<String> skip = new HashSet<>(prefs.getStringSet(Shade.SKIP, new HashSet<>()));
+        st.row(SectionIcons.BLOCK, T.t("App con la tendina di Android"), skip.isEmpty() ? T.t("Nessuna: aggiungi banca e pagamenti se danno problemi")
+                : skip.size() + T.t(" app escluse"), () -> pickApps(T.t("App con la tendina di Android"), skip, sel -> {
+            prefs.edit().putStringSet(Shade.SKIP, new HashSet<>(sel)).apply();
+            Shade.sync();
+            showSettings();
+        }));
+        if (DotAccessibility.active()) st.row(SectionIcons.LOCK, T.t("Spegni il servizio"), T.t("Se un'app di banca non si apre finché è attivo"), () ->
+                Sheet.confirm(this, th, T.t("Spegni il servizio"), T.t("Si spengono la tendina, il blocco con doppio tocco e gli altri gesti di sistema. Per riaccenderli servirà di nuovo Impostazioni → Accessibilità → \"Gesti di You Launcher\"."),
+                        T.t("Spegni"), () -> {
+                            DotAccessibility.turnOff();
+                            ui.postDelayed(this::showSettings, 400);
+                        }));
+        st.note(T.t("Dal bordo in alto la tendina scende da sola: Android si riprende il dito dopo pochi millimetri. Dalla home invece segue il dito. Sulla schermata di blocco, in orizzontale e a schermo intero resta quella di Android."));
+    }
+
+    private void shadeNeeds() {
+        if (!DotAccessibility.active()) askAccessibility(T.t("Tendina di You Launcher"),
+                T.t("Per stare sopra alle altre app serve il servizio \"Gesti di You Launcher\" in Accessibilità: è l'unico modo che Android concede. ")
+                        + T.t("Non legge lo schermo e non raccoglie dati.\n\n"));
+        else if (!DotNotifications.active()) askNotificationAccess();
+    }
+
+    /** Controlli della tendina: si toccano nell'ordine in cui devono comparire. */
+    private void chooseTiles() {
+        final List<String> sel = ShadeTiles.ids(prefs);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        TextView hint = new TextView(this);
+        hint.setText(T.t("Il numero è la posizione: tocca per togliere un controllo, toccalo di nuovo per metterlo in fondo. I primi quattro sono grandi."));
+        hint.setTextColor(th.sub);
+        hint.setTypeface(th.bodyFace);
+        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        hint.setPadding(px(14), 0, px(14), px(8));
+        list.addView(hint);
+        final List<Runnable> paints = new ArrayList<>();
+        for (final ShadeTiles.Tile t : ShadeTiles.ALL) {
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(px(14), px(10), px(14), px(10));
+            TextView name = new TextView(this);
+            name.setText(t.opens ? t.name + T.t(" (apre Android)") : t.name);
+            name.setTextColor(th.onTile);
+            name.setTypeface(th.bodyFace);
+            name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            final TextView num = new TextView(this);
+            num.setGravity(Gravity.CENTER);
+            num.setTypeface(th.labelFace);
+            num.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            row.addView(num, new LinearLayout.LayoutParams(px(30), px(30)));
+            paints.add(() -> {
+                int i = sel.indexOf(t.id);
+                GradientDrawable g = new GradientDrawable();
+                g.setShape(GradientDrawable.OVAL);
+                if (i >= 0) g.setColor(th.accent);
+                else g.setStroke(px(2), Theme.alpha(th.onTile, 0.35f));
+                num.setBackground(g);
+                num.setTextColor(th.onAccent);
+                num.setText(i >= 0 ? String.valueOf(i + 1) : "");
+            });
+            row.setOnClickListener(v -> {
+                if (!sel.remove(t.id)) sel.add(t.id);
+                for (Runnable r : paints) r.run();
+                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            });
+            list.addView(row);
+        }
+        for (Runnable r : paints) r.run();
+        Dialog d = Sheet.custom(this, th, T.t("Controlli mostrati"), list);
+        d.setOnDismissListener(x -> {
+            prefs.edit().putString("shadeTiles", sel.isEmpty() ? ShadeTiles.DEFAULT : ShadeTiles.join(sel)).apply();
+            showSettings();
+        });
     }
 
     private void settingsSystem(SettingsScreen st) {

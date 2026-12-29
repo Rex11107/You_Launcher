@@ -2,6 +2,20 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.56
+Versione di prova: l'isola è un primo prototipo. Gli aggiornamenti automatici non la propongono.
+
+**Isola attorno alla fotocamera** (Impostazioni → Notifiche, spenta di base)
+- Mostra musica, chiamate, navigazione, timer, download, torcia, ricarica, suoneria e notifiche, sopra a tutte le app.
+- Tocco per aprire, tieni premuto per andare all'app, in su per chiudere, di lato per mandarla via. Dalle notifiche si può rispondere.
+- Con due attività la seconda si stacca in una bolla: toccala per scambiarle.
+- Si può scegliere cosa mostrare, il colore, le app escluse e l'allineamento alla fotocamera.
+- Non compare sulla schermata di blocco, in orizzontale e a schermo intero.
+- Servono il servizio di accessibilità e l'accesso alle notifiche. Non legge lo schermo e non invia dati.
+
+**Limite noto**
+- Android non permette di togliere i suoi banner: di base l'isola mostra solo le notifiche che non li usano.
+
 ## 1.0.55
 **Rientro nell'icona**
 - Ora vale anche per le app del dock a carosello, che prima erano escluse.

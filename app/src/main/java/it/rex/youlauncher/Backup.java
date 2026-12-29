@@ -27,11 +27,11 @@ final class Backup {
             "pendIcon", "customIcons", "font", "focusUntil", "focusDndSet", "onboardPage", "crashAt", "crashNew", "layoutBad", "batTest");
 
     // tipi attesi delle impostazioni lette come numeri o sì/no (le altre sono testi o insiemi)
-    private static final Set<String> BOOLS = new HashSet<>(Arrays.asList("landIcon", "homeDepth", "unlockIn", "anim", "askedLoc", "dockInit",
+    private static final Set<String> BOOLS = new HashSet<>(Arrays.asList("isolaOn", "isolaStill", "shadeOn", "landIcon", "homeDepth", "unlockIn", "anim", "askedLoc", "dockInit",
             "drawerAll", "ghost", "labels", "panel", "scHint", "wall", "h24", "badges", "dockBg", "hideStatus", "locked", "focusDnd", "hardBlock", "onboarded", "hiddenLock", "hiddenSearch", "oneHand",
             "dimIcons", "newDot", "rowsFill", "smoothCorners", "tiltLight", "wallDim", "wallRipple", "wallScroll", "widgetLabels",
             "inboxSeen", "workSec", "cloudAll"));
-    private static final Set<String> INTS = new HashSet<>(Arrays.asList("blurWallId", "cols", "pages", "stepAcc",
+    private static final Set<String> INTS = new HashSet<>(Arrays.asList("isolaStyle", "isolaNotes", "isolaX", "isolaY", "isolaSize", "shadeSplit", "shadeDim", "blurWallId", "cols", "pages", "stepAcc",
             "stepGoal", "stepToday", "wallVer", "dockRows", "accentC", "iconShape", "widgetShape", "drawerBgL", "panelBgL", "drawerNames", "labelColor", "indicator", "dockAlpha",
             "dockRadius", "arcRadius", "arcSpeed", "panelCard", "panelRadius", "panelTitle", "drawerCols", "themeFrom", "themeTo", "rows", "dockMax", "pageAnim", "menuAnim", "animSpeed", "animBounce", "openAnim",
             "badgeStyle", "badgeSize", "badgePos", "badgeColor",

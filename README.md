@@ -36,7 +36,7 @@ Ogni permesso serve a una funzione precisa e quasi tutti si chiedono solo quando
 - **Foto, video e audio** (solo se attivi "File nella ricerca"): trovare i file per nome nella ricerca.
 - **Impronta o PIN**: app nascoste e app bloccate.
 - **Installazione e rimozione di app**: aggiornamenti dell'app e voce Disinstalla.
-- **Servizio di accessibilità** (facoltativo): gesti per bloccare lo schermo, screenshot, app recenti e il blocco rigido del benessere digitale. Non legge il contenuto dello schermo.
+- **Servizio di accessibilità** (facoltativo): gesti per bloccare lo schermo, screenshot, app recenti, l'isola attorno alla fotocamera e il blocco rigido del benessere digitale. Non legge il contenuto dello schermo.
 
 I dati lasciano il telefono solo in questi casi:
 
