@@ -2,7 +2,7 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
-## 1.0.56
+## 1.0.57
 L'isola è un primo prototipo: è spenta finché non la accendi.
 
 **Isola attorno alla fotocamera** (Impostazioni → Notifiche, spenta di base)
@@ -15,6 +15,9 @@ L'isola è un primo prototipo: è spenta finché non la accendi.
 
 **Limite noto**
 - Android non permette di togliere i suoi banner: di base l'isola mostra solo le notifiche che non li usano.
+
+## 1.0.56
+Versione di prova della 1.0.57, con le stesse novità.
 
 ## 1.0.55
 **Rientro nell'icona**
