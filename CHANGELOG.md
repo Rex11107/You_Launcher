@@ -3,7 +3,7 @@
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
 ## 1.0.56
-Versione di prova: l'isola è un primo prototipo. Gli aggiornamenti automatici non la propongono.
+L'isola è un primo prototipo: è spenta finché non la accendi.
 
 **Isola attorno alla fotocamera** (Impostazioni → Notifiche, spenta di base)
 - Mostra musica, chiamate, navigazione, timer, download, torcia, ricarica, suoneria e notifiche, sopra a tutte le app.
