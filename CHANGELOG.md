@@ -2,6 +2,22 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.63
+
+**Isola al posto della barra di stato** (Isola → Al posto della barra di stato)
+- Sulla home la barra di Android si nasconde e l'isola resta visibile con ora, meteo, icone delle notifiche, rete e batteria. Nelle app torna la barra normale.
+- Musica, timer, chiamate e avvisi si aggiungono alla stessa riga, senza togliere l'ora.
+- Si sceglie cosa mettere a sinistra e a destra (anche data, prossimo evento, sveglia e suoneria) e se occupare tutto lo schermo in larghezza.
+- Toccando l'ora si apre Oggi, il meteo apre le previsioni, le icone aprono le notifiche. Tirando in giù si apre la tendina di Android.
+- I widget non si spostano, e se l'isola non può comparire resta la barra di Android.
+
+**Pannello**
+- Tre pagine nuove: Oggi (ora, meteo, evento, musica o sveglia), Notifiche (le ultime quattro, da aprire o cancellare) e Meteo (prossime ore e cinque giorni).
+- Le pagine si cambiano anche toccando i simboli in basso.
+
+**Aspetto**
+- Grandezza delle icone regolabile (Isola → Forma e misure). Di partenza sono un po' più piccole di prima.
+
 ## 1.0.62
 
 **Isola**

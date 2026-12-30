@@ -7,14 +7,14 @@ import java.util.List;
 
 /** Azioni che si possono dare ai gesti dell'isola e ai tasti degli strumenti rapidi. */
 final class IsolaActs {
-    static final String PAGES = "tools,tasks", BTNS = "torch,ring,shot,lock";
-    static final String[] ALL_PAGES = {"tools", "tasks", "apps", "volumes"};
+    static final String PAGES = "today,tools,inbox,weather,tasks", BTNS = "torch,ring,shot,lock";
+    static final String[] ALL_PAGES = {"today", "tools", "inbox", "weather", "tasks", "apps", "volumes"};
     /** Tasti possibili negli strumenti rapidi. */
     static final String[] ALL_BTNS = {"torch", "ring", "shot", "lock", "shade", "quick", "recents", "power", "clock"};
     /** Gesti sull'isola con qualcosa dentro: le prime sette riguardano ciò che mostra. */
-    static final String[] ON = {"open", "app", "away", "play", "next", "prev", "tools", "shade", "quick", "recents", "shot", "lock", "torch", "ring", "power", "clock", "none"};
+    static final String[] ON = {"open", "app", "away", "play", "next", "prev", "tools", "shade", "quick", "recents", "shot", "lock", "torch", "ring", "power", "clock", "today", "inbox", "weather", "none"};
     /** Gesti sulla fotocamera quando è vuota. */
-    static final String[] EMPTY = {"tools", "play", "next", "prev", "shade", "quick", "recents", "shot", "lock", "torch", "ring", "power", "clock", "none"};
+    static final String[] EMPTY = {"tools", "today", "inbox", "weather", "play", "next", "prev", "shade", "quick", "recents", "shot", "lock", "torch", "ring", "power", "clock", "none"};
 
     static String name(String id) {
         switch (id) {
@@ -25,7 +25,7 @@ final class IsolaActs {
             case "next": return T.t("Brano successivo");
             case "prev": return T.t("Brano precedente");
             case "tools": return T.t("Strumenti rapidi");
-            case "shade": return T.t("Notifiche");
+            case "shade": return T.t("Tendina di Android");
             case "quick": return T.t("Impostazioni rapide");
             case "recents": return T.t("App recenti");
             case "shot": return "Screenshot";
@@ -37,6 +37,16 @@ final class IsolaActs {
             case "tasks": return T.t("Attività");
             case "apps": return T.t("Le tue app");
             case "volumes": return "Volume";
+            case "today": return T.t("Oggi");
+            case "inbox": return T.t("Notifiche");
+            case "weather": return T.t("Meteo");
+            case "time": return T.t("Orologio");
+            case "date": return T.t("Data");
+            case "event": return T.t("Prossimo evento");
+            case "alarm": return T.t("Prossima sveglia");
+            case "notes": return T.t("Icone delle notifiche");
+            case "net": return T.t("Wi-Fi o rete mobile");
+            case "batt": return T.t("Batteria");
             default: return T.t("Niente");
         }
     }
@@ -51,6 +61,13 @@ final class IsolaActs {
             case "quick": return 0xe429;
             case "recents": return 0xe03d;
             case "power": return 0xe63c;
+            case "tools": return 0xe429;
+            case "today": return 0xe8df;
+            case "inbox": return 0xe7f5;
+            case "weather": return 0xf172;
+            case "tasks": return 0xe9de;
+            case "apps": return 0xf09a;
+            case "volumes": return 0xe050;
             default: return 0xe425;
         }
     }

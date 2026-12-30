@@ -508,6 +508,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     protected void onResume() {
         super.onResume();
         homeResumed = shown = true;
+        applyStatus();
         leftAt = 0;
         Isola.home();
         autoStacks();
@@ -543,8 +544,46 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             wallpaperOffset(pager.getChildCount() > 1 ? pager.getCurrent() / (float) (pager.getChildCount() - 1) : 0f);
         }
         super.onWindowFocusChanged(hasFocus);
-        homeFocused = hasFocus;
+        homeFocused = focused = hasFocus;
+        if (!hasFocus) unfocusedAt = android.os.SystemClock.uptimeMillis();
         updateLiveCover();
+        if (Isola.bar()) Isola.home();
+    }
+
+    /** La finestra della home riceve i tocchi: aprendo la tendina non più. */
+    static boolean focused = true;
+    static long unfocusedAt;
+    private static java.lang.ref.WeakReference<HomeActivity> me;
+
+    /** L'isola ha preso o lasciato il posto della barra di stato. */
+    static void statusBar() {
+        HomeActivity h = me == null ? null : me.get();
+        if (h != null && !h.destroyed && h.root != null) h.applyStatus();
+    }
+
+    private boolean statusGone;
+
+    private void applyStatus() {
+        boolean gone = prefs.getBoolean("hideStatus", false) || Isola.bar();
+        if (gone == statusGone) return;
+        statusGone = gone;
+        if (Build.VERSION.SDK_INT >= 30) {
+            android.view.WindowInsetsController c = getWindow().getInsetsController();
+            if (c == null) {
+                statusGone = !gone; // finestra non ancora pronta: si riprova al prossimo giro
+                return;
+            }
+            c.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            if (gone) c.hide(android.view.WindowInsets.Type.statusBars());
+            else c.show(android.view.WindowInsets.Type.statusBars());
+        } else if (gone) getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+    }
+
+    /** Con l'isola al posto della barra lo spazio in alto resta quello di prima: i widget non si devono spostare. */
+    private int topInset(android.view.WindowInsets in, int top) {
+        if (Build.VERSION.SDK_INT < 30 || prefs.getBoolean("hideStatus", false)) return top;
+        return Math.max(top, in.getInsetsIgnoringVisibility(android.view.WindowInsets.Type.statusBars()).top);
     }
 
     private boolean homeResumed, homeFocused = true;
@@ -1353,18 +1392,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     }
 
     private void applyWindow() {
-        if (prefs.getBoolean("hideStatus", false)) {
-            // barra di stato nascosta: riappare scorrendo dal bordo in alto
-            if (Build.VERSION.SDK_INT >= 30) {
-                android.view.WindowInsetsController c = getWindow().getInsetsController();
-                if (c != null) {
-                    c.hide(android.view.WindowInsets.Type.statusBars());
-                    c.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-                }
-            } else {
-                getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
-            }
-        }
+        me = new java.lang.ref.WeakReference<>(this);
+        applyStatus(); // nascosta riappare scorrendo dal bordo in alto
         if (th.wall) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
             getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
@@ -1378,6 +1407,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         SystemBars.edgeToEdge(getWindow(), th.darkIcons);
         root.setOnApplyWindowInsetsListener((v, in) -> {
             int[] r = SystemBars.read(in);
+            r[1] = topInset(in, r[1]);
             if (th.wall) scrim.set(r[1], r[3], th.light ? 0x99FFFFFF : 0x80000000);
             homeBox.setPadding(r[0], r[1] + px(8), r[2], r[3] + px(6));
             drawer.setPadding(px(16) + r[0], r[1] + px(20), px(16) + r[2], r[7]);
@@ -3368,7 +3398,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             if ("glance".equals(it.type) || "smartspace".equals(it.type) || "agenda".equals(it.type)
                     || "event_vertical".equals(it.type)) any = true;
         }
-        if (!any) return;
+        if (!any && !Isola.on()) return;
         NextEvent.refreshIfNeeded(this, force, () -> {
             refreshTiles("glance");
             refreshTiles("agenda");
@@ -10251,7 +10281,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     static final int SP_MAIN = -1, SP_LOOK = 1, SP_ANIM = 2, SP_HOME = 3, SP_WIDGETS = 4, SP_APPS = 5,
             SP_NOTIF = 6, SP_WELL = 7, SP_SYSTEM = 8, SP_INFO = 9, SP_AI = 10, SP_ISOLA = 11,
-            SP_ISO_STYLE = 12, SP_ISO_FORM = 13, SP_ISO_COLOR = 14, SP_ISO_MOVE = 15, SP_ISO_SHOW = 16, SP_ISO_GEST = 17, SP_ISO_TOOLS = 18;
+            SP_ISO_STYLE = 12, SP_ISO_FORM = 13, SP_ISO_COLOR = 14, SP_ISO_MOVE = 15, SP_ISO_SHOW = 16, SP_ISO_GEST = 17, SP_ISO_TOOLS = 18, SP_ISO_BAR = 19;
     /** Categoria aperta nelle impostazioni (SP_MAIN = elenco delle categorie). */
     private int settingsPage = SP_MAIN;
     /** Testo cercato nella pagina principale ("" = nessuna ricerca). */
@@ -10276,7 +10306,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             case SP_ISO_MOVE: return T.t("Musica e animazioni");
             case SP_ISO_SHOW: return T.t("Contenuto e durata");
             case SP_ISO_GEST: return T.t("Gesti dell'isola");
-            case SP_ISO_TOOLS: return T.t("Strumenti rapidi");
+            case SP_ISO_TOOLS: return T.t("Pannello");
+            case SP_ISO_BAR: return T.t("Al posto della barra di stato");
             case SP_AI: return T.t("Trasparenza sull'IA");
             default: return null;
         }
@@ -10303,7 +10334,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     /** Indietro dalle impostazioni: da una categoria (o da una ricerca) si torna all'elenco, poi si chiude. */
     private void settingsBack() {
         if (settingsSearch != null && settingsSearch.hasFocus()) hideSettingsKeyboard();
-        if (settingsPage >= SP_ISO_STYLE && settingsPage <= SP_ISO_TOOLS) {
+        if (settingsPage >= SP_ISO_STYLE && settingsPage <= SP_ISO_BAR) {
             openSettingsPage(SP_ISOLA);
         } else if (settingsPage == SP_ISOLA) {
             openSettingsPage(SP_NOTIF);
@@ -10373,8 +10404,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         }
         st.setTitle(pageTitle(settingsPage));
         // l'anteprima resta la stessa passando da una pagina all'altra e mentre si cambia: rifarla ogni volta lampeggia
-        if (settingsPage >= SP_ISO_STYLE && settingsPage <= SP_ISO_MOVE) {
-            if (isolaView == null) st.setPin(isolaView = new IsolaPreview(this, th, prefs, IsolaPreview.SMALL));
+        if (settingsPage >= SP_ISO_STYLE && settingsPage <= SP_ISO_MOVE || settingsPage == SP_ISO_BAR) {
+            if (isolaView == null) st.setPin(isolaView = new IsolaPreview(this, th, prefs, settingsPage == SP_ISO_BAR ? IsolaPreview.HOME : IsolaPreview.SMALL));
             else isolaView.update();
         } else if (isolaView != null) {
             st.setPin(null);
@@ -10405,6 +10436,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             if (pg == 0 || pg == SP_ISO_SHOW) isolaShow(st);
             if (pg == 0 || pg == SP_ISO_GEST) isolaGest(st);
             if (pg == 0 || pg == SP_ISO_TOOLS) isolaTools(st);
+            if (pg == 0 || pg == SP_ISO_BAR) isolaBar(st);
         }
         if (pg == 0 || pg == SP_WELL) wellbeingSettings(st);
         if (pg == 0 || pg == SP_SYSTEM) settingsSystem(st);
@@ -11256,17 +11288,19 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             st.row(SectionIcons.PLAY, T.t("Prova l'isola"), T.t("Mostra un avviso di esempio"), Isola::demo);
             st.row(SectionIcons.PANEL, T.t("Strumenti rapidi"), T.t("Timer, torcia, screenshot e attività: si aprono anche toccando la fotocamera"), Isola::tools);
         }
+        st.row(SectionIcons.STATUS, T.t("Al posto della barra di stato"), prefs.getBoolean(IsolaBar.PREF, false) ? T.t("Acceso: sulla home ora, meteo, rete e batteria stanno nell'isola") : T.t("Sulla home l'isola mostra ora, meteo, notifiche, rete e batteria"),
+                () -> openSettingsPage(SP_ISO_BAR));
 
         st.section(T.t("Personalizza"));
         st.row(SectionIcons.PALETTE, T.t("Stili pronti"), T.t("Sei aspetti da provare, e il tuo da salvare"), () -> openSettingsPage(SP_ISO_STYLE));
-        st.row(SectionIcons.RESIZE, T.t("Forma e misure"), T.t("Altezza, larghezza, angoli, testi, bolle, posizione"), () -> openSettingsPage(SP_ISO_FORM));
+        st.row(SectionIcons.RESIZE, T.t("Forma e misure"), T.t("Icone, altezza, larghezza, angoli, testi, posizione"), () -> openSettingsPage(SP_ISO_FORM));
         st.row(SectionIcons.DROP, T.t("Colori e luce"), T.t("Fondo, accento, trasparenza, bordo, alone"), () -> openSettingsPage(SP_ISO_COLOR));
         st.row(SectionIcons.MUSIC, T.t("Musica e animazioni"), T.t("Barre o onda, copertina, tasti, velocità, rimbalzo"), () -> openSettingsPage(SP_ISO_MOVE));
 
         st.section(T.t("Comportamento"));
         st.row(SectionIcons.SLIDERS, T.t("Contenuto e durata"), T.t("Cosa compare, per quanto tempo, con quali app"), () -> openSettingsPage(SP_ISO_SHOW));
         st.row(SectionIcons.SWIPE_UP, T.t("Gesti dell'isola"), T.t("Tocco, doppio tocco, pressione, trascinamenti, anche da vuota"), () -> openSettingsPage(SP_ISO_GEST));
-        st.row(SectionIcons.TIMER, T.t("Strumenti rapidi"), T.t("Pagine, tasti e app del pannello"), () -> openSettingsPage(SP_ISO_TOOLS));
+        st.row(SectionIcons.TIMER, T.t("Pannello"), T.t("Pagine, tasti e app"), () -> openSettingsPage(SP_ISO_TOOLS));
         st.row(SectionIcons.INFO, T.t("Diagnosi dell'isola"), T.t("Perché compare o no, da copiare se qualcosa non va"), this::isolaReport);
         st.note(T.t("Da aperta: tira in su per chiudere. Nella musica tira ancora in giù per volume e prossimi brani, di lato per cambiare brano. In orizzontale, a schermo intero e sulla schermata di blocco non compare."));
     }
@@ -11334,6 +11368,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         isolaPick(st, SectionIcons.PANEL, T.t("Icona, nomi e numeri"), "isolaHead", 0, new String[]{T.t("Ai lati della fotocamera"), T.t("Sotto la fotocamera")});
         if (prefs.getInt("isolaHead", 0) == 0) isolaPick(st, Draw.BELL, T.t("Avvisi delle notifiche"), "isolaRows", 0, new String[]{T.t("Una riga: app e nome"), T.t("Con il messaggio sotto")});
         st.section(T.t("Da piccola"));
+        isolaSlide(st, SectionIcons.RESIZE, T.t("Grandezza delle icone"), "isolaIcon", 55, 110, IsolaView.Look.ICON, "%", IsolaPreview.SMALL);
         isolaSlide(st, SectionIcons.RESIZE, T.t("Altezza"), "isolaTall", -4, 16, 0, " dp", IsolaPreview.SMALL);
         isolaSlide(st, SectionIcons.RESIZE, T.t("Spazio ai lati"), "isolaSideW", 0, 60, 0, " dp", IsolaPreview.SMALL);
         isolaSlide(st, SectionIcons.RESIZE, T.t("Angoli da piccola"), "isolaRoundC", 20, 100, 100, "%", IsolaPreview.SMALL);
@@ -11432,7 +11467,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private void isolaTools(SettingsScreen st) {
         st.section(T.t("Pannello"));
         if (Isola.on()) st.row(SectionIcons.PLAY, T.t("Apri gli strumenti rapidi"), T.t("Si aprono anche toccando la fotocamera"), Isola::tools);
-        st.row(SectionIcons.PAGES, T.t("Pagine"), isolaNames("isolaPages", IsolaActs.PAGES), () -> isolaOrder(T.t("Pagine"), "isolaPages", IsolaActs.PAGES, IsolaActs.ALL_PAGES, 4));
+        st.row(SectionIcons.PAGES, T.t("Pagine"), isolaNames("isolaPages", IsolaActs.PAGES), () -> isolaOrder(T.t("Pagine"), "isolaPages", IsolaActs.PAGES, IsolaActs.ALL_PAGES, 7));
         st.row(SectionIcons.SLIDERS, T.t("Tasti"), isolaNames("isolaBtns", IsolaActs.BTNS), () -> isolaOrder(T.t("Tasti"), "isolaBtns", IsolaActs.BTNS, IsolaActs.ALL_BTNS, 5));
         final List<String> apps = IsolaActs.split(prefs.getString("isolaApps", ""));
         st.row(SectionIcons.GRID, T.t("Le tue app"), apps.isEmpty() ? T.t("Nessuna: scegline fino a otto") : apps.size() + T.t(" app scelte"), () ->
@@ -11446,7 +11481,24 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                     Isola.sync();
                     showSettings();
                 }));
-        st.note(T.t("Le pagine si scorrono di lato. Volume regola musica, suoneria e sveglia."));
+        st.note(T.t("Le pagine si scorrono di lato o toccando i simboli in basso. Volume regola musica, suoneria e sveglia."));
+    }
+
+    private void isolaBar(SettingsScreen st) {
+        final boolean on = prefs.getBoolean(IsolaBar.PREF, false);
+        st.section(T.t("Schermata home"));
+        st.toggle(SectionIcons.STATUS, T.t("Al posto della barra di stato"), T.t("La barra di Android si nasconde e l'isola resta sempre visibile. Nelle altre app torna tutto normale"), on, v -> {
+            prefs.edit().putBoolean(IsolaBar.PREF, v).apply();
+            Isola.sync();
+            showSettings();
+            if (v) isolaNeeds();
+        });
+        if (!on) return;
+        st.section(T.t("Cosa contiene"));
+        st.row(SectionIcons.ROWS, T.t("A sinistra della fotocamera"), isolaNames(IsolaBar.LEFT, IsolaBar.ON_LEFT), () -> isolaOrder(T.t("A sinistra della fotocamera"), IsolaBar.LEFT, IsolaBar.ON_LEFT, IsolaBar.ALL, 4));
+        st.row(SectionIcons.ROWS, T.t("A destra della fotocamera"), isolaNames(IsolaBar.RIGHT, IsolaBar.ON_RIGHT), () -> isolaOrder(T.t("A destra della fotocamera"), IsolaBar.RIGHT, IsolaBar.ON_RIGHT, IsolaBar.ALL, 4));
+        isolaPick(st, SectionIcons.RESIZE, T.t("Larghezza"), "isolaBarW", 0, new String[]{T.t("Quanto serve"), T.t("Tutto lo schermo")});
+        st.note(T.t("Tocca l'ora per Oggi, il meteo per le previsioni, le icone per le notifiche. Tira in giù per la tendina di Android. Se qualcosa non ci sta, sparisce prima ciò che è più vicino alla fotocamera. Con musica, timer o chiamate resta ciò che trova posto accanto."));
     }
 
     private String isolaNames(String key, String def) {

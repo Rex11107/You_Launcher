@@ -77,6 +77,7 @@ public class DotAccessibility extends AccessibilityService {
         if (cs == null) return;
         String pkg = cs.toString();
         Shade.front(pkg);
+        if ("com.android.systemui".equals(pkg)) Isola.systemUi();
         // anche le finestre dell'isola mandano questo avviso con il nostro nome: conta solo quando si apre una schermata
         if (!pkg.equals(getPackageName()) || String.valueOf(event.getClassName()).endsWith("Activity")) Isola.front(pkg);
         if (pkg.equals(lastPkg)) return; // stessa app: già controllata

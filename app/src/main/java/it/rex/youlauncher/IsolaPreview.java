@@ -19,7 +19,7 @@ import android.widget.FrameLayout;
 @SuppressLint("ViewConstructor")
 final class IsolaPreview extends FrameLayout {
     /** Cosa si vede: piccola con le bolle, avviso, musica aperta, ricarica su una riga, notifica aperta. */
-    static final int SMALL = 0, NOTE = 1, MUSIC = 2, LINE = 3, READ = 4;
+    static final int SMALL = 0, NOTE = 1, MUSIC = 2, LINE = 3, READ = 4, HOME = 5;
     private final Theme th;
     private final SharedPreferences prefs;
     private IsolaView v;
@@ -43,7 +43,7 @@ final class IsolaPreview extends FrameLayout {
         });
         setContentDescription(T.t("Anteprima dell'isola: tocca per cambiare forma"));
         setOnClickListener(x -> {
-            this.what = (this.what + 1) % 5;
+            this.what = (this.what + 1) % (this.prefs.getBoolean(IsolaBar.PREF, false) ? 6 : 5);
             tall = 0;
             performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
             update();
@@ -130,7 +130,9 @@ final class IsolaPreview extends FrameLayout {
         c.state = c.trail = "80%";
         c.tint = 0xFF2E7D32;
         int b = prefs.getInt("isolaBubbles", 2);
+        if (what == HOME) v.bar(IsolaBar.sample(prefs));
         switch (what) {
+            case HOME: v.still(new IsolaItem(IsolaItem.HOME, "home"), null, null, IsolaView.COMPACT); break;
             case NOTE: v.still(n, null, null, IsolaView.PEEK); break;
             case MUSIC: v.still(m, null, null, IsolaView.OPEN); break;
             case LINE: v.still(c, null, null, IsolaView.PEEK); break;

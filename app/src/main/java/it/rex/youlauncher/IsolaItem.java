@@ -14,9 +14,9 @@ import java.util.regex.Pattern;
 
 /** Una cosa in corso (o appena successa) che l'isola può mostrare. Più è bassa la priorità, più è importante. */
 final class IsolaItem {
-    static final int CALL = 0, NAV = 1, TIMER = 2, TORCH = 3, PROGRESS = 4, MEDIA = 5, NOTE = 6, CHARGE = 7, RINGER = 8, AUDIO = 9, NET = 10, USB = 11, PANEL = 12;
+    static final int CALL = 0, NAV = 1, TIMER = 2, TORCH = 3, PROGRESS = 4, MEDIA = 5, NOTE = 6, CHARGE = 7, RINGER = 8, AUDIO = 9, NET = 10, USB = 11, PANEL = 12, HOME = 13;
     /** Nomi per le impostazioni, nello stesso ordine dei tipi. */
-    static final String[] IDS = {"call", "nav", "timer", "torch", "progress", "media", "note", "charge", "ringer", "audio", "net", "usb", "panel"};
+    static final String[] IDS = {"call", "nav", "timer", "torch", "progress", "media", "note", "charge", "ringer", "audio", "net", "usb", "panel", "home"};
 
     final int kind;
     String key = "", pkg = "", title = "", text = "", trail = "";
@@ -55,7 +55,7 @@ final class IsolaItem {
 
     /** Cose che durano solo un momento: finito quello, spariscono. */
     boolean momentary() {
-        return !stay && kind >= NOTE && kind != PANEL;
+        return !stay && kind >= NOTE && kind < PANEL;
     }
 
     /** Avvisi del telefono: una riga sola, larga, ai lati della fotocamera. */

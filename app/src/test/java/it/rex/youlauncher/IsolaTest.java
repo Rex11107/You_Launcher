@@ -44,7 +44,7 @@ public class IsolaTest {
         assertEquals("0:50", i.trail(10000));
         i.down = false;
         assertEquals("0:10", i.trail(70000));
-        assertEquals(IsolaItem.IDS.length, IsolaItem.PANEL + 1);
+        assertEquals(IsolaItem.IDS.length, IsolaItem.HOME + 1);
     }
 
     @Test
@@ -112,5 +112,21 @@ public class IsolaTest {
         org.junit.Assert.assertEquals(10, IsolaView.half("Segna come già letto"));
         org.junit.Assert.assertEquals(-1, IsolaView.half("Rispondi"));
         org.junit.Assert.assertEquals(5, IsolaView.half("Copia codice"));
+    }
+
+    @Test
+    public void nellaBarraResistonoGliElementiAiBordi() {
+        float[] w = {40, 0, 50, 30};
+        org.junit.Assert.assertEquals(java.util.Arrays.asList(0, 2, 3), IsolaBar.fit(w, 10, 140, false));
+        org.junit.Assert.assertEquals(java.util.Arrays.asList(0, 2), IsolaBar.fit(w, 10, 120, false));
+        org.junit.Assert.assertEquals(java.util.Arrays.asList(2, 3), IsolaBar.fit(w, 10, 100, true));
+        org.junit.Assert.assertTrue(IsolaBar.fit(w, 10, 20, true).isEmpty());
+    }
+
+    @Test
+    public void taccheDelWifi() {
+        org.junit.Assert.assertEquals(4, IsolaBar.bars(-40));
+        org.junit.Assert.assertEquals(2, IsolaBar.bars(-70));
+        org.junit.Assert.assertEquals(0, IsolaBar.bars(-95));
     }
 }

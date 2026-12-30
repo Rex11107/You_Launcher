@@ -235,6 +235,22 @@ public class DotNotifications extends NotificationListenerService {
         }
     }
 
+    /** Cambia ogni volta che cambiano le notifiche. */
+    static int stamp;
+
+    /** Toglie tutto ciò che si può togliere, come "Cancella tutto" della tendina. */
+    static void clear() {
+        DotNotifications s = instance;
+        if (s == null) return;
+        for (StatusBarNotification n : all()) {
+            if (!n.isClearable()) continue;
+            try {
+                s.cancelNotification(n.getKey());
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
     static int count(String pkg) {
         List<StatusBarNotification> l = byPkg.get(pkg);
         return l == null ? 0 : l.size();
@@ -448,6 +464,7 @@ public class DotNotifications extends NotificationListenerService {
         } catch (Exception ignored) {
         }
         byPkg = m;
+        stamp++;
         notifyChanged();
     }
 

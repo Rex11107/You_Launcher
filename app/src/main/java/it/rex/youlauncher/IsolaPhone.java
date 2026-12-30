@@ -180,9 +180,12 @@ final class IsolaPhone {
         return m >= 60 ? m / 60 + " h " + (m % 60 > 0 ? m % 60 + " min" : "") : m + " min";
     }
 
+    static boolean h24(Context c) {
+        return c.getSharedPreferences("dot", Context.MODE_PRIVATE).getBoolean("h24", android.text.format.DateFormat.is24HourFormat(c));
+    }
+
     static String hour(Context c, long at) {
-        boolean h24 = c.getSharedPreferences("dot", Context.MODE_PRIVATE).getBoolean("h24", android.text.format.DateFormat.is24HourFormat(c));
-        return new java.text.SimpleDateFormat(h24 ? "HH:mm" : "h:mm", Locale.getDefault()).format(new Date(at));
+        return new java.text.SimpleDateFormat(h24(c) ? "HH:mm" : "h:mm", Locale.getDefault()).format(new Date(at));
     }
 
     /** Il timer parte nell'app Orologio, senza aprirla: è lei a suonare, e l'isola ne mostra il tempo. */

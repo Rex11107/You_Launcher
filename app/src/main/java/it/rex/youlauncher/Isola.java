@@ -95,12 +95,14 @@ final class Isola {
         detach();
         now = new Isola(s);
         now.apply();
+        NextEvent.refreshIfNeeded(s, false, null);
     }
 
     static void detach() {
         Isola i = now;
         now = null;
         if (i != null) i.listen(false);
+        HomeActivity.statusBar(); // senza isola torna quella di Android
     }
 
     static boolean on() {
@@ -116,6 +118,7 @@ final class Isola {
         homes.clear(); // il launcher predefinito può essere cambiato
         remove();
         listen(prefs.getBoolean(PREF, false));
+        HomeActivity.statusBar();
         if (listening) {
             IsolaItem c = own.get("charge");
             if (stay() && IsolaPhone.charging(s)) {
@@ -351,6 +354,7 @@ final class Isola {
             boolean on = !up.isEmpty();
             if (on == said) return;
             said = on;
+            if (!off) refresh(false);
             if (!off) quick(IsolaItem.NET, on ? icon : gone, name, on ? T.t("Attiva") : T.t("Spenta"));
         }
     }
@@ -447,7 +451,8 @@ final class Isola {
             case "play": DotNotifications.control(2); return;
             case "next": DotNotifications.control(3); return;
             case "prev": DotNotifications.control(1); return;
-            case "tools": tools(); return;
+            case "tools": case "today": case "inbox": case "weather": panel(id); return;
+            case "clear": DotNotifications.clear(); return;
             case "torch": IsolaPhone.torchTo(n.s, !torchOn()); return;
             case "ring": IsolaPhone.ringer(n.s); return;
             case "clock":
@@ -616,6 +621,33 @@ final class Isola {
     private String inFront() {
         return HomeActivity.shown ? s.getPackageName() : front;
     }
+
+    // ---------- al posto della barra di stato ----------
+
+    /** Sulla home l'isola fa da barra di stato; se per qualche motivo non può comparire, quella di Android deve restare. */
+    static boolean bar() {
+        Isola i = now;
+        if (i == null || !i.listening || !i.prefs.getBoolean(IsolaBar.PREF, false) || i.prefs.getStringSet(SKIP, new HashSet<>()).contains(i.s.getPackageName())) return false;
+        android.view.accessibility.AccessibilityManager am = (android.view.accessibility.AccessibilityManager) i.s.getSystemService(Context.ACCESSIBILITY_SERVICE);
+        return am == null || !am.isTouchExplorationEnabled();
+    }
+
+    private long shadeAt;
+
+    /** Una finestra di Android (tendina, menu di spegnimento) è comparsa. */
+    static void systemUi() {
+        Isola i = now;
+        if (i == null || !i.listening) return;
+        i.shadeAt = SystemClock.uptimeMillis();
+        if (HomeActivity.shown) i.look();
+    }
+
+    /** Con la tendina aperta l'isola larga coprirebbe la sua prima riga: la home è ancora lì, ma non ha più il fuoco. */
+    private boolean asBar() {
+        return HomeActivity.shown && bar() && (HomeActivity.focused || shadeAt < HomeActivity.unfocusedAt - 1200);
+    }
+
+    private final IsolaItem home = new IsolaItem(IsolaItem.HOME, "home");
 
     private boolean awake() {
         android.os.PowerManager p = (android.os.PowerManager) s.getSystemService(Context.POWER_SERVICE);
@@ -854,7 +886,8 @@ final class Isola {
         }
         List<IsolaItem> l = listening ? items(t) : new ArrayList<>();
         String why = stopped();
-        boolean ok = why == null;
+        boolean ok = why == null, bar = ok && asBar();
+        if (bar && l.isEmpty()) l.add(home);
         StringBuilder now = new StringBuilder(ok ? "mostra" : "ferma: " + why);
         for (IsolaItem i : l) now.append(' ').append(IsolaItem.IDS[i.kind]);
         if (!told.contentEquals(now)) log(told = now.toString());
@@ -894,9 +927,11 @@ final class Isola {
             ui.postDelayed(again, 1500);
             return;
         }
+        view.bar(bar ? IsolaBar.read(s, prefs) : null);
         view.set(a, b, d, news);
         if (news && view.stage() != IsolaView.OPEN) view.go(IsolaView.PEEK);
         long next = 3000; // intanto controlla che la barra di stato ci sia ancora
+        if (a == home) next = 60020 - System.currentTimeMillis() % 60000; // ferma sulla home: basta il minuto che scatta
         for (IsolaItem i : l) if (i.until > t) next = Math.min(next, i.until - t + 20);
         if (view.ticking()) ui.post(second);
         ui.postDelayed(again, next);
@@ -905,6 +940,11 @@ final class Isola {
 
     /** Apre gli strumenti rapidi, da fermo. */
     static void tools() {
+        panel("tools");
+    }
+
+    /** Apre il pannello su una pagina; se non è tra quelle scelte, sulla prima. */
+    static void panel(String page) {
         Isola i = now;
         if (i == null) return;
         if (!i.allowed()) {
@@ -912,7 +952,10 @@ final class Isola {
             return;
         }
         i.first = "panel"; // anche se c'è musica: chiuso il pannello, torna lei
-        i.own.put("panel", new IsolaItem(IsolaItem.PANEL, "panel"));
+        IsolaItem p = new IsolaItem(IsolaItem.PANEL, "panel");
+        p.text = page;
+        i.own.put("panel", p);
+        if (State.wOk || HomeActivity.shown) NextEvent.refreshIfNeeded(i.s, false, () -> i.refresh(false));
         i.refresh(false);
     }
 
