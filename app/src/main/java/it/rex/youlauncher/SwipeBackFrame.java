@@ -66,13 +66,14 @@ class SwipeBackFrame extends FrameLayout {
             downY = ev.getRawY();
             swiping = false;
             vertical = false;
+            held = false;
             if (vel != null) vel.recycle();
             vel = android.view.VelocityTracker.obtain();
         }
         if (vel != null) vel.addMovement(ev);
         float dx = ev.getRawX() - downX, dy = ev.getRawY() - downY;
         if (!swiping) {
-            if (a == android.view.MotionEvent.ACTION_MOVE && !vertical && ev.getPointerCount() == 1) {
+            if (a == android.view.MotionEvent.ACTION_MOVE && !vertical && !held && ev.getPointerCount() == 1) {
                 int slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
                 if (Math.abs(dx) > slop * 1.5f && Math.abs(dx) > Math.abs(dy) * 1.2f) {
                     // movimento orizzontale: da qui il tocco è del gesto, l'elenco riceve un annullamento
@@ -120,6 +121,9 @@ class SwipeBackFrame extends FrameLayout {
         }
         return true;
     }
+
+    /** Il dito è su un cursore: di lato si muove lui, non la pagina. Si azzera a ogni nuovo tocco. */
+    boolean held;
 
     /** Vero se chi la usa la sta chiudendo: l'animazione d'uscita parte dalla posizione attuale. */
     boolean leaving;

@@ -354,6 +354,43 @@ class SettingsScreen extends SwipeBackFrame {
         });
     }
 
+    /** Voce con cursore: il valore si legge a destra del titolo e cambia mentre si trascina. */
+    void slider(String[] icon, String title, int min, int max, int def, int value, String unit, SettingsSlider.OnValue cb) {
+        LinearLayout r = baseRow(icon, title, "");
+        if (r.getParent() == null) return; // la ricerca non l'ha voluta
+        r.setBackground(null);
+        r.setPadding(px(14), px(10), px(14), px(6));
+        LinearLayout texts = (LinearLayout) r.getChildAt(1);
+        TextView t = (TextView) texts.getChildAt(0);
+        texts.removeView(t);
+        LinearLayout head = new LinearLayout(act);
+        head.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView v = new TextView(act);
+        v.setText(Math.max(min, Math.min(max, value)) + unit);
+        v.setTextColor(th.accentText);
+        v.setTypeface(th.labelFace);
+        v.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        head.addView(v);
+        texts.addView(head);
+        texts.addView(new SettingsSlider(act, th, title, min, max, def, value, (x, end) -> {
+            v.setText(x + unit);
+            cb.set(x, end);
+        }));
+    }
+
+    private View pin;
+
+    /** Vista ferma sotto al titolo mentre la pagina scorre (l'anteprima dell'isola); null la toglie. */
+    void setPin(View v) {
+        if (pin != null) outer.removeView(pin);
+        pin = v;
+        if (v == null) return;
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.leftMargin = lp.rightMargin = px(16);
+        lp.bottomMargin = px(4);
+        outer.addView(v, outer.indexOfChild(scroll), lp);
+    }
+
     /** Testo piccolo in fondo a un gruppo. */
     void note(String text) {
         if (filtering()) return;

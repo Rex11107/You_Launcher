@@ -2,6 +2,23 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.60
+**Isola: corretto**
+- **Restava visibile da vuota**: toccandola mentre stava uscendo si riapriva con il contenuto vecchio e nessuno la toglieva più. Ora quando non c'è niente sparisce sempre.
+- **Anteprime mute** (YouTube e simili): non la accendono più, compare solo se qualcosa si sente davvero.
+- **Musica in pausa**: sparisce dopo 5 secondi invece di 30. Il tempo si sceglie, anche 0.
+- **Aprendo un'app dalla home** non sparisce e ricompare più, se sulla home la barra di stato è nascosta.
+
+**Isola: personalizzazione** (Impostazioni → Notifiche → Isola)
+- **Anteprima dal vivo** in cima alle pagine: segue ogni scelta e cambia forma toccandola.
+- **Stili pronti**: Originale, Tema, Essenziale, Vivace, Fumo, Grande. E il tuo da salvare.
+- **Forma e misure**: altezza, spazio ai lati, angoli, larghezza, grandezza dei testi, distanza delle bolle.
+- **Colori e luce**: colore di fondo e degli accenti a scelta, opacità, bordo, luce, forza dell'alone, icone vere o simboli.
+- **Musica e animazioni**: barre, onda, tempo o titolo; copertina tonda, quadrata o a biscotto che gira; velocità e rimbalzo.
+- **Gesti**: tocco, doppio tocco, pressione lunga e quattro direzioni, ognuno con la sua azione o un'app. Diversi con la musica e sulla fotocamera vuota.
+- **Strumenti rapidi**: pagine e tasti nell'ordine che vuoi, con due pagine nuove: le tue app e i volumi.
+- **Durate**: avvisi, musica in pausa e chiusura automatica.
+
 ## 1.0.59
 **Isola: correzioni**
 - **Musica**: compare con tutti i lettori. Prima ne ascoltava uno solo: se la musica partiva da un'altra app già aperta non se ne accorgeva. Ora si vede anche con brani senza titolo e tra un brano e l'altro.

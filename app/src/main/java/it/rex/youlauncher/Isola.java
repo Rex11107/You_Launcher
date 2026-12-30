@@ -154,6 +154,8 @@ final class Isola {
             if (Build.VERSION.SDK_INT >= 33) s.registerReceiver(phone, f, Context.RECEIVER_EXPORTED); // solo avvisi di sistema
             else s.registerReceiver(phone, f);
             seen = null;
+            musicOn = false;
+            musicFrom = 0;
             wifi.up.clear();
             vpn.up.clear();
             since = SystemClock.uptimeMillis();
@@ -422,6 +424,50 @@ final class Isola {
 
     private long quiet;
 
+    /** Un'azione scelta per un gesto o per un tasto degli strumenti. i = ciò che l'isola mostra, null se è vuota. */
+    static void act(String id, IsolaItem i) {
+        Isola n = now;
+        if (n == null || id == null || id.equals("none")) return;
+        n.host.buzz(true);
+        if (id.startsWith("app:")) {
+            n.own.remove("panel");
+            n.refresh(false);
+            Intent x = n.s.getPackageManager().getLaunchIntentForPackage(id.substring(4));
+            if (x != null) ShadeTiles.start(n.s, x);
+            return;
+        }
+        switch (id) {
+            case "app": if (i != null) n.host.open(i); return;
+            case "away": if (i != null) n.host.dismiss(i); return;
+            case "play": DotNotifications.control(2); return;
+            case "next": DotNotifications.control(3); return;
+            case "prev": DotNotifications.control(1); return;
+            case "tools": tools(); return;
+            case "torch": IsolaPhone.torchTo(n.s, !torchOn()); return;
+            case "ring": IsolaPhone.ringer(n.s); return;
+            case "clock":
+                n.own.remove("panel");
+                n.refresh(false);
+                String c = IsolaPhone.clock(n.s);
+                Intent x = c.isEmpty() ? null : n.s.getPackageManager().getLaunchIntentForPackage(c);
+                if (x != null) ShadeTiles.start(n.s, x);
+                else IsolaPhone.timers(n.s);
+                return;
+            case "shot": system(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT); return;
+            case "lock": system(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN); return;
+            case "shade": system(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS); return;
+            case "quick": system(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS); return;
+            case "recents": system(AccessibilityService.GLOBAL_ACTION_RECENTS); return;
+            case "power": system(AccessibilityService.GLOBAL_ACTION_POWER_DIALOG); return;
+            default:
+        }
+    }
+
+    /** Gesto scelto per la fotocamera vuota. */
+    private String empty(String key) {
+        return prefs.getString(key, key.equals("isoETap") ? "tools" : "none");
+    }
+
     /** Qualcosa di momentaneo: passa davanti e si allarga per ms, poi si ritira. */
     private void event(IsolaItem i, long ms) {
         if (!wanted(i.kind)) return;
@@ -466,9 +512,14 @@ final class Isola {
         for (String k : new ArrayList<>(own.keySet())) if (own.get(k).kind == IsolaItem.NOTE && !all.containsKey(k) && !"prova".equals(k)) own.remove(k);
         if (news.isEmpty()) return;
         IsolaItem i = news.get(0);
-        int time = prefs.getInt("isolaTime", 1);
-        event(i, time == 0 ? 3000 : time == 2 ? 7000 : 4500);
+        event(i, seconds(prefs) * 1000L);
         i.until += i.code.isEmpty() ? 6000 : 20000; // dopo l'avviso resta un po' da piccola, per riaprirla
+    }
+
+    /** Durata degli avvisi; parte dalla scelta a tre della 1.0.58. */
+    static int seconds(SharedPreferences p) {
+        int old = p.getInt("isolaTime", 1);
+        return Math.max(2, Math.min(15, p.getInt("isolaSec", old == 0 ? 3 : old == 2 ? 7 : 5)));
     }
 
     /** Icona vera e colore dell'app; molte notifiche dichiarano nero o grigio, che non dice niente. */
@@ -510,7 +561,9 @@ final class Isola {
 
     /** La nostra home compare o se ne va: lo dice lei, senza aspettare gli avvisi di Android che a volte si perdono. */
     static void home() {
-        if (now != null && now.listening) now.look();
+        if (now == null || !now.listening) return;
+        if (!HomeActivity.shown) now.leftHome = SystemClock.uptimeMillis();
+        now.look();
     }
 
     private void look() {
@@ -518,9 +571,10 @@ final class Isola {
         if (off && !locked() && awake()) off = false; // sbloccato senza che Android lo dicesse
         refresh(false);
         ui.removeCallbacks(late);
-        ui.postDelayed(late, 700); // la barra di stato sparisce poco dopo l'apertura dell'app
+        ui.postDelayed(late, 1650); // la barra di stato sparisce poco dopo l'apertura dell'app
     }
 
+    private long leftHome;
     private final Runnable late = () -> refresh(false);
 
     private final Map<String, Boolean> homes = new HashMap<>();
@@ -539,6 +593,7 @@ final class Isola {
                 if (!s.getPackageManager().queryIntentActivities(new Intent(h).setPackage(pkg), 0).isEmpty()) {
                     android.content.pm.ResolveInfo d = s.getPackageManager().resolveActivity(h, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
                     b = d != null && s.getPackageName().equals(d.activityInfo.packageName);
+                    if (!b && Build.VERSION.SDK_INT >= 29) b = s.getSystemService(android.app.role.RoleManager.class).isRoleHeld(android.app.role.RoleManager.ROLE_HOME);
                 }
             } catch (RuntimeException ignored) {
             }
@@ -670,7 +725,8 @@ final class Isola {
         android.view.accessibility.AccessibilityManager am = (android.view.accessibility.AccessibilityManager) s.getSystemService(Context.ACCESSIBILITY_SERVICE);
         if (am != null && am.isTouchExplorationEnabled()) return "TalkBack";
         // sulla nostra home la barra può essere nascosta per scelta: non è un'app a schermo intero
-        return !HomeActivity.shown && barHidden() ? "schermo intero" : null;
+        // e uscendone la barra impiega un attimo a tornare: senza aspettare, l'isola spariva e ricompariva a ogni app aperta
+        return !HomeActivity.shown && SystemClock.uptimeMillis() - leftHome > 1500 && barHidden() ? "schermo intero" : null;
     }
 
     private List<IsolaItem> items(long t) {
@@ -683,7 +739,7 @@ final class Isola {
         mine(all);
         // Assistente e simili aprono un lettore senza titolo per i loro suoni: non è musica
         boolean named = !DotNotifications.mTitle.isEmpty() || !"com.google.android.googlequicksearchbox".equals(DotNotifications.mPkg);
-        if (DotNotifications.mActive && named && (DotNotifications.mPlaying || pausedAt > 0 && t - pausedAt < 30000)) {
+        if (DotNotifications.mActive && named && music(t)) {
             IsolaItem m = new IsolaItem(IsolaItem.MEDIA, "media");
             m.pkg = DotNotifications.mPkg;
             m.title = DotNotifications.mTitle.isEmpty() ? ShadeNote.label(s, m.pkg) : DotNotifications.mTitle;
@@ -716,6 +772,31 @@ final class Isola {
         return out;
     }
 
+    private long musicFrom;
+    private boolean musicOn;
+
+    /**
+     * Le anteprime mute (YouTube, social) e i suoni brevissimi si dichiarano "in riproduzione" come la musica: si aspetta un attimo
+     * e si controlla che qualcosa si senta. Dopo sei secondi vale comunque, perché chi trasmette a una cassa o a una TV qui tace.
+     */
+    private boolean music(long t) {
+        if (DotNotifications.mPlaying) {
+            if (musicFrom == 0) musicFrom = t;
+            if (!musicOn) musicOn = t - musicFrom > 6000 || t - musicFrom > 900 && audio().isMusicActive();
+            if (!musicOn) {
+                ui.removeCallbacks(soon);
+                ui.postDelayed(soon, 950);
+            }
+            return musicOn;
+        }
+        musicFrom = 0;
+        long rest = Math.max(0, Math.min(120, prefs.getInt("isolaPause", 5))) * 1000L;
+        if (musicOn && (pausedAt == 0 || t - pausedAt >= rest)) musicOn = false;
+        return musicOn;
+    }
+
+    private final Runnable soon = () -> refresh(false);
+
     private static String sign(IsolaItem i) {
         return i.kind == IsolaItem.MEDIA ? i.title : i.kind + "|" + (i.kind == IsolaItem.NOTE ? i.text : "");
     }
@@ -734,6 +815,7 @@ final class Isola {
     }
 
     private int tries;
+    private long emptyAt;
     private String told = "";
 
     private void update(boolean news) {
@@ -755,16 +837,24 @@ final class Isola {
         if (l.isEmpty() || !ok) {
             if (view != null) {
                 if (view.typing()) view.endTyping();
-                if (l.isEmpty()) view.set(null, null, null, false);
-                else remove(); // schermo intero, blocco, app esclusa: via subito
+                if (emptyAt == 0) emptyAt = t;
+                if (l.isEmpty() && t - emptyAt < 1500) {
+                    view.set(null, null, null, false);
+                    ui.postDelayed(again, 1600); // l'uscita dura meno: se per qualunque motivo è ancora lì, si toglie
+                } else {
+                    if (l.isEmpty()) log("tolta: era rimasta vuota");
+                    remove(); // schermo intero, blocco, app esclusa: via subito
+                }
             }
             if (view == null) spot(ok);
             // appena sbloccato, o uscendo dallo schermo intero, il permesso arriva un attimo dopo e nessuno avvisa: si riguarda
             boolean wait = !ok || view == null && spot == null && wanted(IsolaItem.PANEL);
+            if (view == null) emptyAt = 0;
             if (listening && !off && wait) ui.postDelayed(again, tries++ < 4 ? 400 : tries < 14 || !l.isEmpty() ? 2000 : 10000);
             return;
         }
         tries = 0;
+        emptyAt = 0;
         spot(false);
         if (open) for (IsolaItem i : l) { // e nemmeno si sposta: ciò che è arrivato aspetta in una bolla
             if (!i.key.equals(view.main().key)) continue;
@@ -784,9 +874,9 @@ final class Isola {
         if (news && view.stage() != IsolaView.OPEN) view.go(IsolaView.PEEK);
         long next = 3000; // intanto controlla che la barra di stato ci sia ancora
         for (IsolaItem i : l) if (i.until > t) next = Math.min(next, i.until - t + 20);
-        if (a.when > 0) ui.post(second);
+        if (view.ticking()) ui.post(second);
         ui.postDelayed(again, next);
-        if (view.stage() == IsolaView.OPEN && !view.typing() && t - view.touched() > (view.main() != null && view.main().kind == IsolaItem.PANEL ? 20000 : 9000)) view.go(IsolaView.COMPACT);
+        if (view.stage() == IsolaView.OPEN && !view.typing() && t - view.touched() > (view.main() != null && view.main().kind == IsolaItem.PANEL ? 20000 : Math.max(4, Math.min(60, prefs.getInt("isolaIdle", 9))) * 1000)) view.go(IsolaView.COMPACT);
     }
 
     /** Apre gli strumenti rapidi, da fermo. */
@@ -797,8 +887,8 @@ final class Isola {
             i.log("strumenti: " + i.stopped());
             return;
         }
+        i.first = "panel"; // anche se c'è musica: chiuso il pannello, torna lei
         i.own.put("panel", new IsolaItem(IsolaItem.PANEL, "panel"));
-        i.host.buzz(true);
         i.refresh(false);
     }
 
@@ -819,20 +909,40 @@ final class Isola {
         View v = new View(s);
         v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         float[] y0 = new float[1], x0 = new float[1];
-        boolean[] pulled = new boolean[1];
+        boolean[] pulled = new boolean[1], held = new boolean[1];
+        long[] tapAt = new long[1];
+        final Runnable tap = () -> act(empty("isoETap"), null), press = () -> {
+            held[0] = true;
+            act(empty("isoEHold"), null);
+        };
         v.setOnTouchListener((x, e) -> {
             int k0 = e.getActionMasked();
             if (k0 == MotionEvent.ACTION_DOWN) {
                 x0[0] = e.getRawX();
                 y0[0] = e.getRawY();
-                pulled[0] = false;
-            } else if (k0 == MotionEvent.ACTION_MOVE && e.getRawY() - y0[0] > px(12)) pulled[0] = true;
+                pulled[0] = held[0] = false;
+                if (!"none".equals(empty("isoEHold"))) ui.postDelayed(press, 450);
+            } else if (k0 == MotionEvent.ACTION_MOVE) {
+                if (Math.hypot(e.getRawX() - x0[0], e.getRawY() - y0[0]) > px(12)) ui.removeCallbacks(press);
+                if (e.getRawY() - y0[0] > px(12) && e.getRawY() - y0[0] > Math.abs(e.getRawX() - x0[0])) pulled[0] = true;
+            }
             else if ((k0 == MotionEvent.ACTION_UP || k0 == MotionEvent.ACTION_CANCEL) && pulled[0]) { // tirava giù la tendina: il punto copre un pezzetto di barra, la apriamo noi
                 ui.postDelayed(() -> s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS), 120);
             } else if (k0 == MotionEvent.ACTION_UP || k0 == MotionEvent.ACTION_CANCEL && e.getEventTime() - e.getDownTime() < 250) { // la barra di stato può annullare anche un tocco fermo
-                if (Math.hypot(e.getRawX() - x0[0], e.getRawY() - y0[0]) > px(16)) return true;
+                ui.removeCallbacks(press);
+                if (held[0]) return true;
+                float dx = e.getRawX() - x0[0];
+                if (Math.abs(dx) > px(22)) {
+                    act(empty(dx < 0 ? "isoELeft" : "isoERight"), null);
+                    return true;
+                }
+                if (Math.hypot(dx, e.getRawY() - y0[0]) > px(16)) return true;
                 log("tocco sulla fotocamera");
-                ui.post(Isola::tools); // fuori dal tocco: aprendosi toglie questa stessa finestra
+                boolean twice = !"none".equals(empty("isoEDouble")), second = twice && SystemClock.uptimeMillis() - tapAt[0] < 300;
+                tapAt[0] = SystemClock.uptimeMillis();
+                ui.removeCallbacks(tap);
+                if (second) ui.post(() -> act(empty("isoEDouble"), null));
+                else ui.postDelayed(tap, twice ? 300 : 0); // fuori dal tocco: aprendosi toglie questa stessa finestra
             }
             return true;
         });
@@ -856,7 +966,7 @@ final class Isola {
             ui.removeCallbacks(this);
             if (view == null || view.main() == null) return;
             view.tick();
-            if (view.main().when > 0) ui.postDelayed(this, 1000 - System.currentTimeMillis() % 1000 + 15);
+            if (view.ticking()) ui.postDelayed(this, 1000 - System.currentTimeMillis() % 1000 + 15);
         }
     };
 
@@ -918,6 +1028,8 @@ final class Isola {
         try {
             wm.addView(v, p);
             view = v;
+            emptyAt = 0;
+            log("isola comparsa");
             token = p.token;
         } catch (Exception e) {
             log("finestra: " + e);
@@ -949,10 +1061,13 @@ final class Isola {
         IsolaView v = view;
         view = null;
         if (v != null) {
+            log("isola tolta");
             v.stop();
             try {
                 wm.removeViewImmediate(v);
-            } catch (Exception ignored) {
+            } catch (Exception e) {
+                log("non si toglie: " + e);
+                v.setVisibility(View.GONE); // almeno non si vede
             }
         }
         if (pad != null) {

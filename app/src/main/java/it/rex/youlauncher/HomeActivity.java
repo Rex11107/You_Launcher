@@ -10250,7 +10250,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     // ---------- categorie ----------
 
     static final int SP_MAIN = -1, SP_LOOK = 1, SP_ANIM = 2, SP_HOME = 3, SP_WIDGETS = 4, SP_APPS = 5,
-            SP_NOTIF = 6, SP_WELL = 7, SP_SYSTEM = 8, SP_INFO = 9, SP_AI = 10, SP_ISOLA = 11;
+            SP_NOTIF = 6, SP_WELL = 7, SP_SYSTEM = 8, SP_INFO = 9, SP_AI = 10, SP_ISOLA = 11,
+            SP_ISO_STYLE = 12, SP_ISO_FORM = 13, SP_ISO_COLOR = 14, SP_ISO_MOVE = 15, SP_ISO_SHOW = 16, SP_ISO_GEST = 17, SP_ISO_TOOLS = 18;
     /** Categoria aperta nelle impostazioni (SP_MAIN = elenco delle categorie). */
     private int settingsPage = SP_MAIN;
     /** Testo cercato nella pagina principale ("" = nessuna ricerca). */
@@ -10269,6 +10270,13 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             case SP_SYSTEM: return T.t("Sistema");
             case SP_INFO: return T.t("Informazioni");
             case SP_ISOLA: return T.t("Isola");
+            case SP_ISO_STYLE: return T.t("Stili pronti");
+            case SP_ISO_FORM: return T.t("Forma e misure");
+            case SP_ISO_COLOR: return T.t("Colori e luce");
+            case SP_ISO_MOVE: return T.t("Musica e animazioni");
+            case SP_ISO_SHOW: return T.t("Contenuto e durata");
+            case SP_ISO_GEST: return T.t("Gesti dell'isola");
+            case SP_ISO_TOOLS: return T.t("Strumenti rapidi");
             case SP_AI: return T.t("Trasparenza sull'IA");
             default: return null;
         }
@@ -10295,7 +10303,9 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     /** Indietro dalle impostazioni: da una categoria (o da una ricerca) si torna all'elenco, poi si chiude. */
     private void settingsBack() {
         if (settingsSearch != null && settingsSearch.hasFocus()) hideSettingsKeyboard();
-        if (settingsPage == SP_ISOLA) {
+        if (settingsPage >= SP_ISO_STYLE && settingsPage <= SP_ISO_TOOLS) {
+            openSettingsPage(SP_ISOLA);
+        } else if (settingsPage == SP_ISOLA) {
             openSettingsPage(SP_NOTIF);
         } else if (settingsPage == SP_AI) {
             openSettingsPage(SP_SYSTEM); // la pagina dell'IA sta dentro Sistema
@@ -10362,6 +10372,14 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             st.setHeader(settingsSearch);
         }
         st.setTitle(pageTitle(settingsPage));
+        // l'anteprima resta la stessa passando da una pagina all'altra e mentre si cambia: rifarla ogni volta lampeggia
+        if (settingsPage >= SP_ISO_STYLE && settingsPage <= SP_ISO_MOVE) {
+            if (isolaView == null) st.setPin(isolaView = new IsolaPreview(this, th, prefs, IsolaPreview.SMALL));
+            else isolaView.update();
+        } else if (isolaView != null) {
+            st.setPin(null);
+            isolaView = null;
+        }
         st.showHeader(settingsPage == SP_MAIN);
         final boolean searching = settingsPage == SP_MAIN && !settingsQuery.isEmpty();
         if (settingsPage == SP_MAIN && !searching) {
@@ -10379,6 +10397,15 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         if (pg == 0 || pg == SP_APPS) settingsApps(st);
         if (pg == 0 || pg == SP_NOTIF) settingsNotif(st);
         if (pg == 0 || pg == SP_ISOLA) settingsIsola(st);
+        if (prefs.getBoolean(Isola.PREF, false)) {
+            if (pg == SP_ISO_STYLE) isolaStyles(st);
+            if (pg == 0 || pg == SP_ISO_FORM) isolaForm(st);
+            if (pg == 0 || pg == SP_ISO_COLOR) isolaColor(st);
+            if (pg == 0 || pg == SP_ISO_MOVE) isolaMove(st);
+            if (pg == 0 || pg == SP_ISO_SHOW) isolaShow(st);
+            if (pg == 0 || pg == SP_ISO_GEST) isolaGest(st);
+            if (pg == 0 || pg == SP_ISO_TOOLS) isolaTools(st);
+        }
         if (pg == 0 || pg == SP_WELL) wellbeingSettings(st);
         if (pg == 0 || pg == SP_SYSTEM) settingsSystem(st);
         if (pg == 0 || pg == SP_INFO) settingsInfo(st);
@@ -11230,30 +11257,290 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             st.row(SectionIcons.PANEL, T.t("Strumenti rapidi"), T.t("Timer, torcia, screenshot e attività: si aprono anche toccando la fotocamera"), Isola::tools);
         }
 
-        st.section(T.t("Aspetto"));
-        isolaPick(st, SectionIcons.DROP, T.t("Colore dell'isola"), "isolaStyle", 3, new String[]{T.t("Sempre nera, come la fotocamera"),
-                T.t("Nera, si colora quando si apre"), T.t("Sempre del colore del tema"), T.t("Nera con la luce della copertina o dell'app")});
-        isolaPick(st, SectionIcons.PANEL, T.t("Larghezza da aperta"), "isolaWide", 2, new String[]{T.t("Stretta"), T.t("Media"), T.t("Larga")});
-        isolaPick(st, SectionIcons.PLAY, T.t("Tasti della musica"), "isolaKeys", 0, new String[]{T.t("Collegati"), T.t("A biscotto")});
-        isolaToggle(st, SectionIcons.STATUS, T.t("Luce attorno agli avvisi"), T.t("Un alone del colore dell'app quando arriva qualcosa"), "isolaGlow", true);
-        st.row(SectionIcons.PANEL, T.t("Allinea alla fotocamera"), T.t("Sposta o ridimensiona di un punto alla volta"), this::isolaAlign);
+        st.section(T.t("Personalizza"));
+        st.row(SectionIcons.PALETTE, T.t("Stili pronti"), T.t("Sei aspetti da provare, e il tuo da salvare"), () -> openSettingsPage(SP_ISO_STYLE));
+        st.row(SectionIcons.RESIZE, T.t("Forma e misure"), T.t("Altezza, larghezza, angoli, testi, bolle, posizione"), () -> openSettingsPage(SP_ISO_FORM));
+        st.row(SectionIcons.DROP, T.t("Colori e luce"), T.t("Fondo, accento, trasparenza, bordo, alone"), () -> openSettingsPage(SP_ISO_COLOR));
+        st.row(SectionIcons.MUSIC, T.t("Musica e animazioni"), T.t("Barre o onda, copertina, tasti, velocità, rimbalzo"), () -> openSettingsPage(SP_ISO_MOVE));
 
-        st.section(T.t("Contenuto"));
+        st.section(T.t("Comportamento"));
+        st.row(SectionIcons.SLIDERS, T.t("Contenuto e durata"), T.t("Cosa compare, per quanto tempo, con quali app"), () -> openSettingsPage(SP_ISO_SHOW));
+        st.row(SectionIcons.SWIPE_UP, T.t("Gesti dell'isola"), T.t("Tocco, doppio tocco, pressione, trascinamenti, anche da vuota"), () -> openSettingsPage(SP_ISO_GEST));
+        st.row(SectionIcons.TIMER, T.t("Strumenti rapidi"), T.t("Pagine, tasti e app del pannello"), () -> openSettingsPage(SP_ISO_TOOLS));
+        st.row(SectionIcons.INFO, T.t("Diagnosi dell'isola"), T.t("Perché compare o no, da copiare se qualcosa non va"), this::isolaReport);
+        st.note(T.t("Da aperta: tira in su per chiudere. Nella musica tira ancora in giù per volume e prossimi brani, di lato per cambiare brano. In orizzontale, a schermo intero e sulla schermata di blocco non compare."));
+    }
+
+    private IsolaPreview isolaView;
+
+    private void isolaStyles(SettingsScreen st) {
+        final String[] names = {T.t("Originale"), T.t("Tema"), T.t("Essenziale"), T.t("Vivace"), T.t("Fumo"), T.t("Grande")};
+        final String[] what = {T.t("Nera con la luce della copertina"), T.t("Tutta nei colori dello sfondo, copertina a biscotto"), T.t("Piccola, nera, senza luci e con poco movimento"),
+                T.t("Bordo colorato, alone forte e tanto rimbalzo"), T.t("Un po' trasparente, con un filo chiaro attorno"), T.t("Più alta e larga, con testi grandi")};
+        // solo ciò che cambia rispetto all'originale
+        final Object[][] sets = {{}, {"isolaStyle", 2, "isolaInk", 1, "isolaMusic", 1, "isolaCover", 2, "isolaKeys", 1, "isolaBounce", 120},
+                {"isolaStyle", 0, "isolaGlow", false, "isolaInk", 1, "isolaIcons", 1, "isolaOpenW", 340, "isolaRound", 30, "isolaBounce", 30, "isolaSpeed", 130, "isolaTall", -3},
+                {"isolaEdge", 2, "isolaHalo", 170, "isolaBounce", 165, "isolaCover", 2, "isolaMusic", 1, "isolaKeys", 1, "isolaGap", 12},
+                {"isolaAlpha", 78, "isolaEdge", 1, "isolaEdgeInk", 1, "isolaLight", 70, "isolaCover", 1},
+                {"isolaTall", 8, "isolaSideW", 14, "isolaText", 115, "isolaOpenW", 440, "isolaRound", 44, "isolaGap", 12}};
+        st.section(T.t("Stili pronti"));
+        for (int i = 0; i < names.length; i++) {
+            final Object[] set = sets[i];
+            st.row(SectionIcons.PALETTE, names[i], what[i], () -> {
+                SharedPreferences.Editor e = prefs.edit();
+                for (String k : IsolaView.Look.KEYS) e.remove(k);
+                e.remove("isolaWide");
+                for (int k = 0; k < set.length; k += 2) {
+                    if (set[k + 1] instanceof Boolean) e.putBoolean((String) set[k], (Boolean) set[k + 1]);
+                    else e.putInt((String) set[k], (Integer) set[k + 1]);
+                }
+                e.apply();
+                isolaChanged(true);
+            });
+        }
+        st.section(T.t("Il tuo stile"));
+        st.row(SectionIcons.DOWNLOAD, T.t("Salva l'aspetto di adesso"), T.t("Per ritrovarlo dopo aver provato gli altri"), () -> {
+            org.json.JSONObject o = new org.json.JSONObject();
+            Map<String, ?> all = prefs.getAll();
+            try {
+                for (String k : IsolaView.Look.KEYS) if (all.get(k) != null) o.put(k, all.get(k));
+            } catch (org.json.JSONException ignored) {
+            }
+            prefs.edit().putString("isolaMine", o.toString()).apply();
+            toast(T.t("Stile salvato"));
+            showSettings();
+        });
+        final String mine = prefs.getString("isolaMine", "");
+        if (!mine.isEmpty()) st.row(SectionIcons.STAR, T.t("Rimetti il tuo"), T.t("Quello salvato"), () -> {
+            try {
+                org.json.JSONObject o = new org.json.JSONObject(mine);
+                SharedPreferences.Editor e = prefs.edit();
+                for (String k : IsolaView.Look.KEYS) {
+                    Object x = o.opt(k);
+                    if (x instanceof Boolean) e.putBoolean(k, (Boolean) x);
+                    else if (x instanceof Number) e.putInt(k, ((Number) x).intValue());
+                    else e.remove(k);
+                }
+                e.apply();
+                isolaChanged(true);
+            } catch (org.json.JSONException ignored) {
+            }
+        });
+        st.note(T.t("L'anteprima in alto cambia forma se la tocchi: piccola, avviso, musica, ricarica, notifica aperta."));
+    }
+
+    private void isolaForm(SettingsScreen st) {
+        st.section(T.t("Da piccola"));
+        isolaSlide(st, SectionIcons.RESIZE, T.t("Altezza"), "isolaTall", -4, 16, 0, " dp", IsolaPreview.SMALL);
+        isolaSlide(st, SectionIcons.RESIZE, T.t("Spazio ai lati"), "isolaSideW", 0, 60, 0, " dp", IsolaPreview.SMALL);
+        isolaSlide(st, SectionIcons.RESIZE, T.t("Angoli da piccola"), "isolaRoundC", 20, 100, 100, "%", IsolaPreview.SMALL);
+        isolaPick(st, SectionIcons.BADGE, T.t("Più attività insieme"), "isolaBubbles", 2, new String[]{T.t("Solo la principale"), T.t("Una bolla a destra"), T.t("Una bolla per lato")});
+        isolaSlide(st, SectionIcons.BADGE, T.t("Distanza delle bolle"), "isolaGap", 3, 28, 8, " dp", IsolaPreview.SMALL);
+        st.section(T.t("Da aperta"));
+        int room = Math.min(480, getResources().getConfiguration().screenWidthDp - 16); // oltre lo schermo non cambierebbe niente
+        isolaSlide(st, SectionIcons.RESIZE, T.t("Larghezza"), "isolaOpenW", 280, room, Math.min(420, room), " dp", IsolaPreview.MUSIC);
+        isolaSlide(st, SectionIcons.RESIZE, T.t("Angoli da aperta"), "isolaRound", 8, 48, 38, " dp", IsolaPreview.MUSIC);
+        isolaSlide(st, SectionIcons.FONT, T.t("Grandezza dei testi"), "isolaText", 85, 125, 100, "%", IsolaPreview.READ);
+        st.section(T.t("Posizione"));
+        st.row(SectionIcons.PANEL, T.t("Allinea alla fotocamera"), T.t("Sposta o ridimensiona di un punto alla volta"), this::isolaAlign);
+    }
+
+    private void isolaColor(SettingsScreen st) {
+        st.section(T.t("Colori"));
+        isolaPick(st, SectionIcons.DROP, T.t("Colore dell'isola"), "isolaStyle", 3, new String[]{T.t("Sempre del colore di fondo"),
+                T.t("Di fondo, del tema quando si apre"), T.t("Sempre del colore del tema"), T.t("Di fondo, con la luce della copertina o dell'app")});
+        final int back = prefs.getInt("isolaBack", 0);
+        st.row(SectionIcons.DROP, T.t("Colore di fondo"), back == 0 ? T.t("Nero, come la fotocamera") : hex(back), () ->
+                Sheet.list(this, th, T.t("Colore di fondo"), new String[]{T.t("Nero, come la fotocamera"), T.t("Scegli un colore")}, back == 0 ? 0 : 1, w -> {
+                    if (w == 0) isolaPut("isolaBack", 0);
+                    else colorPicker(back == 0 ? 0xFF1F2937 : back, c -> isolaPut("isolaBack", 0xFF000000 | c));
+                }));
+        final int ink = prefs.getInt("isolaInk", 0);
+        final String[] inks = {T.t("Della copertina o dell'app"), T.t("Del tema"), T.t("Scegli un colore")};
+        st.row(SectionIcons.DROP, T.t("Colore di icone e accenti"), ink == 2 ? hex(prefs.getInt("isolaInkColor", 0)) : inks[Math.max(0, Math.min(1, ink))], () ->
+                Sheet.list(this, th, T.t("Colore di icone e accenti"), inks, ink, w -> {
+                    if (w < 2) isolaPut("isolaInk", w);
+                    else colorPicker(prefs.getInt("isolaInkColor", th.accent), c -> {
+                        prefs.edit().putInt("isolaInkColor", 0xFF000000 | c).apply();
+                        isolaPut("isolaInk", 2);
+                    });
+                }));
+        isolaSlide(st, SectionIcons.DROP, T.t("Opacità"), "isolaAlpha", 50, 100, 100, "%", IsolaPreview.SMALL);
+        isolaPick(st, SectionIcons.BADGE, T.t("Icone"), "isolaIcons", 0, new String[]{T.t("Quelle vere delle app"), T.t("Simboli colorati")});
+        st.section(T.t("Bordo"));
+        isolaPick(st, SectionIcons.PANEL, T.t("Spessore del bordo"), "isolaEdge", 0, new String[]{T.t("Nessuno"), T.t("Sottile"), T.t("Medio"), T.t("Spesso")});
+        isolaPick(st, SectionIcons.PANEL, T.t("Colore del bordo"), "isolaEdgeInk", 0, new String[]{T.t("Come gli accenti"), T.t("Chiaro e trasparente")});
+        st.section(T.t("Luce"));
+        isolaSlide(st, SectionIcons.STATUS, T.t("Luce sul fondo"), "isolaLight", 0, 100, 100, "%", IsolaPreview.MUSIC);
+        isolaToggle(st, SectionIcons.STATUS, T.t("Luce attorno agli avvisi"), T.t("Un alone del colore dell'app quando arriva qualcosa"), "isolaGlow", true);
+        isolaSlide(st, SectionIcons.STATUS, T.t("Forza dell'alone"), "isolaHalo", 30, 200, 100, "%", IsolaPreview.NOTE);
+    }
+
+    private void isolaMove(SettingsScreen st) {
+        st.section(T.t("Musica"));
+        isolaPick(st, SectionIcons.MUSIC, T.t("Accanto alla copertina"), "isolaMusic", 0, new String[]{T.t("Barre"), T.t("Onda"), T.t("Tempo che manca"), T.t("Titolo"), T.t("Niente")});
+        isolaPick(st, SectionIcons.SHAPES, T.t("Forma della copertina"), "isolaCover", 0, new String[]{T.t("Tonda"), T.t("Quadrata"), T.t("A biscotto, che gira")});
+        isolaPick(st, SectionIcons.PLAY, T.t("Tasti della musica"), "isolaKeys", 0, new String[]{T.t("Collegati"), T.t("A biscotto")});
+        st.section(T.t("Animazioni"));
+        isolaSlide(st, SectionIcons.PLAY, T.t("Velocità"), "isolaSpeed", 50, 200, 100, "%", -1);
+        isolaSlide(st, SectionIcons.PLAY, T.t("Rimbalzo"), "isolaBounce", 0, 200, 100, "%", -1);
+        isolaToggle(st, SectionIcons.PLAY, T.t("Ferma le animazioni a riposo"), T.t("Dopo qualche secondo le barre della musica si fermano: consuma meno"), "isolaStill", true);
+        if (Isola.on()) st.row(SectionIcons.PLAY, T.t("Prova l'isola"), T.t("Mostra un avviso di esempio"), Isola::demo);
+    }
+
+    private void isolaShow(SettingsScreen st) {
+        st.section(T.t("Cosa mostrare"));
         st.row(SectionIcons.SLIDERS, T.t("Cosa mostrare"), T.t("Musica, chiamate, cuffie, ricarica e altro"), this::isolaWhat);
         isolaPick(st, Draw.BELL, T.t("Avvisi nell'isola"), "isolaNotes", 0, new String[]{T.t("Solo quelli senza il banner di Android"),
                 T.t("Tutti (con alcuni vedrai anche il banner)"), T.t("Nessuno")});
-        isolaPick(st, Draw.BELL, T.t("Durata degli avvisi"), "isolaTime", 1, new String[]{T.t("Breve: 3 secondi"), T.t("Media: 4 secondi e mezzo"), T.t("Lunga: 7 secondi")});
-        isolaPick(st, SectionIcons.BADGE, T.t("Più attività insieme"), "isolaBubbles", 2, new String[]{T.t("Solo la principale"), T.t("Una bolla a destra"), T.t("Una bolla per lato")});
         isolaToggle(st, SectionIcons.STATUS, T.t("Ricarica sempre visibile"), T.t("Finché il cavo è attaccato; aperta mostra tempo, watt e temperatura"), "isolaCharge", false);
-        isolaApps(st, T.t("App da ignorare"), Isola.MUTE, T.t(" app ignorate"));
-
-        st.section(T.t("Gesti e consumi"));
-        isolaPick(st, SectionIcons.PLAY, T.t("Di lato sulla musica"), "isolaSide", 0, new String[]{T.t("La manda via"), T.t("Cambia brano")});
-        isolaToggle(st, SectionIcons.PLAY, T.t("Ferma le animazioni a riposo"), T.t("Dopo qualche secondo le barre della musica si fermano: consuma meno"), "isolaStill", true);
-        isolaApps(st, T.t("App senza isola"), Isola.SKIP, T.t(" app escluse"));
+        st.section(T.t("Per quanto tempo"));
+        isolaSlide(st, SectionIcons.TIMER, T.t("Durata degli avvisi"), "isolaSec", 2, 15, 5, " s", -1);
+        isolaSlide(st, SectionIcons.TIMER, T.t("Musica in pausa"), "isolaPause", 0, 60, 5, " s", -1);
+        isolaSlide(st, SectionIcons.TIMER, T.t("Si richiude da sola dopo"), "isolaIdle", 4, 30, 9, " s", -1);
+        st.section(T.t("App"));
         isolaToggle(st, SectionIcons.PLAY, T.t("Musica anche nella sua app"), T.t("Mostra l'isola pure mentre guardi il lettore che sta suonando"), "isolaSelf", true);
-        st.row(SectionIcons.INFO, T.t("Diagnosi dell'isola"), T.t("Perché compare o no, da copiare se qualcosa non va"), this::isolaReport);
-        st.note(T.t("Tocca per aprire, tieni premuto per andare all'app, tira in su per chiudere, di lato per mandarla via. Nella musica aperta tira ancora in giù per volume e prossimi brani. In orizzontale, a schermo intero e sulla schermata di blocco non compare."));
+        isolaApps(st, T.t("App da ignorare"), Isola.MUTE, T.t(" app ignorate"));
+        isolaApps(st, T.t("App senza isola"), Isola.SKIP, T.t(" app escluse"));
+    }
+
+    private void isolaGest(SettingsScreen st) {
+        boolean side = prefs.getInt("isolaSide", 0) == 1; // la scelta della 1.0.58
+        st.section(T.t("Quando mostra qualcosa"));
+        isolaAct(st, T.t("Tocco"), "isoTap", "open", IsolaActs.ON);
+        isolaAct(st, T.t("Doppio tocco"), "isoDouble", "none", IsolaActs.ON);
+        isolaAct(st, T.t("Pressione lunga"), "isoHold", "app", IsolaActs.ON);
+        isolaAct(st, T.t("Tira in giù"), "isoDown", "open", IsolaActs.ON);
+        isolaAct(st, T.t("Tira in su"), "isoUp", "none", IsolaActs.ON);
+        isolaAct(st, T.t("Verso sinistra"), "isoLeft", "away", IsolaActs.ON);
+        isolaAct(st, T.t("Verso destra"), "isoRight", "away", IsolaActs.ON);
+        st.section(T.t("Quando c'è la musica"));
+        isolaAct(st, T.t("Musica, verso sinistra"), "isoMLeft", side ? "next" : "away", IsolaActs.ON);
+        isolaAct(st, T.t("Musica, verso destra"), "isoMRight", side ? "prev" : "away", IsolaActs.ON);
+        st.section(T.t("Sulla fotocamera, quando è vuota"));
+        isolaAct(st, T.t("Tocco sulla fotocamera"), "isoETap", "tools", IsolaActs.EMPTY);
+        isolaAct(st, T.t("Doppio tocco sulla fotocamera"), "isoEDouble", "none", IsolaActs.EMPTY);
+        isolaAct(st, T.t("Pressione lunga sulla fotocamera"), "isoEHold", "none", IsolaActs.EMPTY);
+        isolaAct(st, T.t("Dalla fotocamera verso sinistra"), "isoELeft", "none", IsolaActs.EMPTY);
+        isolaAct(st, T.t("Dalla fotocamera verso destra"), "isoERight", "none", IsolaActs.EMPTY);
+        st.note(T.t("Con un doppio tocco scelto, il tocco singolo aspetta un attimo prima di partire. Tirando in giù dalla fotocamera vuota si apre la tendina di Android."));
+    }
+
+    private void isolaTools(SettingsScreen st) {
+        st.section(T.t("Pannello"));
+        if (Isola.on()) st.row(SectionIcons.PLAY, T.t("Apri gli strumenti rapidi"), T.t("Si aprono anche toccando la fotocamera"), Isola::tools);
+        st.row(SectionIcons.PAGES, T.t("Pagine"), isolaNames("isolaPages", IsolaActs.PAGES), () -> isolaOrder(T.t("Pagine"), "isolaPages", IsolaActs.PAGES, IsolaActs.ALL_PAGES, 4));
+        st.row(SectionIcons.SLIDERS, T.t("Tasti"), isolaNames("isolaBtns", IsolaActs.BTNS), () -> isolaOrder(T.t("Tasti"), "isolaBtns", IsolaActs.BTNS, IsolaActs.ALL_BTNS, 5));
+        final List<String> apps = IsolaActs.split(prefs.getString("isolaApps", ""));
+        st.row(SectionIcons.GRID, T.t("Le tue app"), apps.isEmpty() ? T.t("Nessuna: scegline fino a otto") : apps.size() + T.t(" app scelte"), () ->
+                pickApps(T.t("Le tue app"), new HashSet<>(apps), sel -> {
+                    List<String> out = new ArrayList<>(apps); // chi c'era già resta al suo posto
+                    out.retainAll(sel);
+                    for (String x : sel) if (!out.contains(x) && out.size() < 8) out.add(x);
+                    List<String> pages = IsolaActs.split(prefs.getString("isolaPages", IsolaActs.PAGES));
+                    if (!out.isEmpty() && !pages.contains("apps")) pages.add("apps"); // sceglierle senza vederle non avrebbe senso
+                    prefs.edit().putString("isolaApps", String.join(",", out)).putString("isolaPages", String.join(",", pages)).apply();
+                    Isola.sync();
+                    showSettings();
+                }));
+        st.note(T.t("Le pagine si scorrono di lato. Volume regola musica, suoneria e sveglia."));
+    }
+
+    private String isolaNames(String key, String def) {
+        StringBuilder b = new StringBuilder();
+        for (String x : IsolaActs.list(prefs, key, def)) b.append(b.length() == 0 ? "" : ", ").append(IsolaActs.name(x));
+        return b.toString();
+    }
+
+    private void isolaAct(SettingsScreen st, String title, String key, String def, String[] ids) {
+        final String now = prefs.getString(key, def);
+        final List<String> l = new ArrayList<>(Arrays.asList(ids));
+        String[] names = new String[l.size() + 1];
+        for (int i = 0; i < l.size(); i++) names[i] = IsolaActs.name(l.get(i));
+        names[l.size()] = T.t("Apri un'app…");
+        boolean app = now.startsWith("app:");
+        st.row(SectionIcons.SWIPE_UP, title, app ? T.t("Apre ") + ShadeNote.label(this, now.substring(4)) : IsolaActs.name(now), () ->
+                Sheet.list(this, th, title, names, app ? l.size() : Math.max(0, l.indexOf(now)), w -> {
+                    if (w < l.size()) {
+                        prefs.edit().putString(key, l.get(w)).apply();
+                        Isola.sync();
+                        showSettings();
+                    } else pickApps(title, app ? new HashSet<>(Collections.singleton(now.substring(4))) : new HashSet<>(), sel -> {
+                        String pick = "";
+                        for (String x : sel) if (pick.isEmpty() || !now.equals("app:" + x)) pick = x; // se ne sceglie più d'una vale la nuova
+                        if (!pick.isEmpty()) prefs.edit().putString(key, "app:" + pick).apply();
+                        Isola.sync();
+                        showSettings();
+                    });
+                }));
+    }
+
+    /** Elenco in cui il numero è la posizione: si tocca nell'ordine voluto. */
+    private void isolaOrder(String title, String key, String def, String[] ids, int max) {
+        final List<String> sel = new ArrayList<>(Arrays.asList(IsolaActs.list(prefs, key, def)));
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        TextView hint = isolaText(T.t("Il numero è la posizione: tocca per togliere, tocca di nuovo per mettere in fondo. Al massimo ") + max + ".", 13);
+        hint.setTextColor(th.sub);
+        hint.setPadding(px(14), 0, px(14), px(8));
+        list.addView(hint);
+        final List<Runnable> paints = new ArrayList<>();
+        for (final String id : ids) {
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(px(14), px(10), px(14), px(10));
+            row.addView(isolaText(IsolaActs.name(id), 15), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            final TextView num = isolaText("", 13);
+            num.setGravity(Gravity.CENTER);
+            num.setTypeface(th.labelFace);
+            row.addView(num, new LinearLayout.LayoutParams(px(30), px(30)));
+            paints.add(() -> {
+                int i = sel.indexOf(id);
+                GradientDrawable g = new GradientDrawable();
+                g.setShape(GradientDrawable.OVAL);
+                if (i >= 0) g.setColor(th.accent);
+                else g.setStroke(px(2), Theme.alpha(th.onTile, 0.35f));
+                num.setBackground(g);
+                num.setTextColor(th.onAccent);
+                num.setText(i >= 0 ? String.valueOf(i + 1) : "");
+                row.setContentDescription(IsolaActs.name(id) + (i >= 0 ? ", " + (i + 1) : T.t(", spento")));
+            });
+            row.setOnClickListener(v -> {
+                if (!sel.remove(id) && sel.size() < max) sel.add(id);
+                for (Runnable x : paints) x.run();
+                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            });
+            list.addView(row);
+        }
+        for (Runnable x : paints) x.run();
+        Sheet.custom(this, th, title, list).setOnDismissListener(x -> {
+            prefs.edit().putString(key, sel.isEmpty() ? def : String.join(",", sel)).apply();
+            Isola.sync();
+            showSettings();
+        });
+    }
+
+    /** show = forma dell'anteprima che fa vedere il cambiamento, -1 per nessuna. */
+    private void isolaSlide(SettingsScreen st, String[] icon, String title, String key, int min, int max, int def, String unit, int show) {
+        int old = key.equals("isolaSec") ? Isola.seconds(prefs) : key.equals("isolaOpenW") ? IsolaView.Look.of(prefs).wide : prefs.getInt(key, def);
+        st.slider(icon, title, min, max, def, old, unit, (v, end) -> {
+            prefs.edit().putInt(key, v).apply();
+            if (isolaView != null && show >= 0) isolaView.show(show);
+            if (!end) return;
+            Isola.sync(); // quella vera si rifà solo alla fine
+            if (key.equals("isolaSpeed") || key.equals("isolaBounce")) Isola.demo();
+        });
+    }
+
+    private void isolaPut(String key, int v) {
+        prefs.edit().putInt(key, v).apply();
+        isolaChanged(false);
+    }
+
+    private void isolaChanged(boolean demo) {
+        Isola.sync();
+        showSettings();
+        if (demo) Isola.demo();
     }
 
     private void isolaReport() {
@@ -11286,6 +11573,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         st.toggle(icon, title, what, prefs.getBoolean(key, def), v -> {
             prefs.edit().putBoolean(key, v).apply();
             Isola.sync();
+            if (isolaView != null) isolaView.update();
         });
     }
 

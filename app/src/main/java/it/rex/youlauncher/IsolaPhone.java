@@ -93,6 +93,24 @@ final class IsolaPhone {
         return ((AudioManager) c.getSystemService(Context.AUDIO_SERVICE)).getRingerMode() == AudioManager.RINGER_MODE_NORMAL;
     }
 
+    /** Musica, suoneria, sveglia. */
+    static final int[] STREAMS = {AudioManager.STREAM_MUSIC, AudioManager.STREAM_RING, AudioManager.STREAM_ALARM};
+
+    static float volume(Context c, int stream) {
+        AudioManager a = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+        int lo = Build.VERSION.SDK_INT >= 28 ? a.getStreamMinVolume(stream) : 0;
+        return (a.getStreamVolume(stream) - lo) / (float) Math.max(1, a.getStreamMaxVolume(stream) - lo);
+    }
+
+    static void volume(Context c, int stream, float v) {
+        AudioManager a = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+        try {
+            int lo = Build.VERSION.SDK_INT >= 28 ? a.getStreamMinVolume(stream) : 0;
+            a.setStreamVolume(stream, lo + Math.round(v * (a.getStreamMaxVolume(stream) - lo)), 0);
+        } catch (Exception ignored) { // con Non disturbare attivo Android può rifiutare la suoneria
+        }
+    }
+
     // ---------- torcia ----------
 
     /** Quanti livelli ha la torcia (1 = solo accesa o spenta). */
@@ -244,6 +262,14 @@ final class IsolaPhone {
             COLORS.put(pkg, IsolaItem.vivid(b));
         }
         return ICONS.get(pkg);
+    }
+
+    private static final Map<String, String> NAMES = new HashMap<>();
+
+    static String label(Context c, String pkg) {
+        String n = NAMES.get(pkg);
+        if (n == null) NAMES.put(pkg, n = ShadeNote.label(c, pkg));
+        return n;
     }
 
     static int color(Context c, String pkg) {
