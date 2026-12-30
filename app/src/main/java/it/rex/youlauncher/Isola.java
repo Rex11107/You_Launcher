@@ -117,6 +117,7 @@ final class Isola {
     private void apply() {
         homes.clear(); // il launcher predefinito può essere cambiato
         remove();
+        pages();
         listen(prefs.getBoolean(PREF, false));
         HomeActivity.statusBar();
         if (listening) {
@@ -630,6 +631,13 @@ final class Isola {
         if (i == null || !i.listening || !i.prefs.getBoolean(IsolaBar.PREF, false) || i.prefs.getStringSet(SKIP, new HashSet<>()).contains(i.s.getPackageName())) return false;
         android.view.accessibility.AccessibilityManager am = (android.view.accessibility.AccessibilityManager) i.s.getSystemService(Context.ACCESSIBILITY_SERVICE);
         return am == null || !am.isTouchExplorationEnabled();
+    }
+
+    /** Chi aveva già scelto le pagine del pannello non vedrebbe mai quelle arrivate dopo: si aggiungono una volta sola. */
+    private void pages() {
+        String had = prefs.getString("isolaPages", null);
+        if (had == null || prefs.getBoolean("isolaPagesNew", false)) return;
+        prefs.edit().putString("isolaPages", IsolaActs.merge(had)).putBoolean("isolaPagesNew", true).apply();
     }
 
     private long shadeAt;

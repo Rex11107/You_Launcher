@@ -11497,8 +11497,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         st.section(T.t("Cosa contiene"));
         st.row(SectionIcons.ROWS, T.t("A sinistra della fotocamera"), isolaNames(IsolaBar.LEFT, IsolaBar.ON_LEFT), () -> isolaOrder(T.t("A sinistra della fotocamera"), IsolaBar.LEFT, IsolaBar.ON_LEFT, IsolaBar.ALL, 4));
         st.row(SectionIcons.ROWS, T.t("A destra della fotocamera"), isolaNames(IsolaBar.RIGHT, IsolaBar.ON_RIGHT), () -> isolaOrder(T.t("A destra della fotocamera"), IsolaBar.RIGHT, IsolaBar.ON_RIGHT, IsolaBar.ALL, 4));
-        isolaPick(st, SectionIcons.RESIZE, T.t("Larghezza"), "isolaBarW", 0, new String[]{T.t("Quanto serve"), T.t("Tutto lo schermo")});
-        st.note(T.t("Tocca l'ora per Oggi, il meteo per le previsioni, le icone per le notifiche. Tira in giù per la tendina di Android. Se qualcosa non ci sta, sparisce prima ciò che è più vicino alla fotocamera. Con musica, timer o chiamate resta ciò che trova posto accanto."));
+        isolaPick(st, SectionIcons.RESIZE, T.t("Forma"), "isolaBarShape", 0, new String[]{T.t("Fascia attaccata al bordo"), T.t("Pillola, larga quanto serve"), T.t("Pillola, larga quanto lo schermo")});
+        st.note(T.t("Tocca il meteo per le previsioni, le icone per le notifiche, il resto per Oggi. Tira in giù per la tendina di Android. Se qualcosa non ci sta, sparisce prima ciò che è più vicino alla fotocamera. Con musica, timer o chiamate resta ciò che trova posto accanto."));
     }
 
     private String isolaNames(String key, String def) {

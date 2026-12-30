@@ -28,7 +28,7 @@ final class IsolaBar {
 
     String time = "", date = "", temp = "", event = "", alarm = "";
     int sky, count, net, level = 4, ring, battery;
-    boolean charging, wide;
+    boolean charging, wide, band;
     final List<Drawable> icons = new ArrayList<>();
     String[] left, right;
 
@@ -75,7 +75,9 @@ final class IsolaBar {
     private void scelte(SharedPreferences p) {
         left = IsolaActs.list(p, LEFT, ON_LEFT);
         right = IsolaActs.list(p, RIGHT, ON_RIGHT);
-        wide = p.getInt("isolaBarW", 0) == 1;
+        int form = p.getInt("isolaBarShape", 0);
+        band = form == 0;
+        wide = form == 2;
     }
 
     static String date(long at) {

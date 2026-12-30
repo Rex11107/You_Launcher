@@ -129,4 +129,10 @@ public class IsolaTest {
         org.junit.Assert.assertEquals(2, IsolaBar.bars(-70));
         org.junit.Assert.assertEquals(0, IsolaBar.bars(-95));
     }
+
+    @Test
+    public void lePagineNuoveSiAggiungonoAQuelleScelte() {
+        assertEquals("today,inbox,weather,tools,tasks", IsolaActs.merge("tools,tasks"));
+        assertEquals("inbox,weather,tools,today", IsolaActs.merge("tools,today"));
+    }
 }

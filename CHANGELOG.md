@@ -2,6 +2,14 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.64
+
+**Isola al posto della barra di stato**
+- Forma nuova: una fascia attaccata al bordo in alto, larga quanto lo schermo, con gli angoli bassi arrotondati. In "Forma" si può tornare alla pillola.
+- Con più attività insieme le icone stanno dentro alla fascia, invece che in bolle a parte.
+- Corretto il tocco che apriva sempre gli strumenti rapidi: ora il meteo apre le previsioni, le icone le notifiche, tutto il resto Oggi.
+- Le pagine Oggi, Notifiche e Meteo si aggiungono da sole a chi aveva già scelto le pagine del pannello.
+
 ## 1.0.63
 
 **Isola al posto della barra di stato** (Isola → Al posto della barra di stato)

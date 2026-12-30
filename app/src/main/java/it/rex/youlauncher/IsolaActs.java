@@ -8,6 +8,14 @@ import java.util.List;
 /** Azioni che si possono dare ai gesti dell'isola e ai tasti degli strumenti rapidi. */
 final class IsolaActs {
     static final String PAGES = "today,tools,inbox,weather,tasks", BTNS = "torch,ring,shot,lock";
+    /** Le pagine scelte, precedute da quelle nuove che mancano. */
+    static String merge(String had) {
+        java.util.List<String> l = new java.util.ArrayList<>(), old = split(had);
+        for (String x : new String[]{"today", "inbox", "weather"}) if (!old.contains(x)) l.add(x);
+        l.addAll(old);
+        return String.join(",", l);
+    }
+
     static final String[] ALL_PAGES = {"today", "tools", "inbox", "weather", "tasks", "apps", "volumes"};
     /** Tasti possibili negli strumenti rapidi. */
     static final String[] ALL_BTNS = {"torch", "ring", "shot", "lock", "shade", "quick", "recents", "power", "clock"};
