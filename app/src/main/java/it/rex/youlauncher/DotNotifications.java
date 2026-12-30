@@ -130,23 +130,66 @@ public class DotNotifications extends NotificationListenerService {
 
     /** Durata del brano e punto in cui è, in millisecondi; 0 se il lettore non li dice. */
     static long duration() {
+        return mLong;
+    }
+
+    /** Stato e durata tenuti da parte: chiederli al lettore a ogni fotogramma rallenterebbe le animazioni. */
+    private static PlaybackState mState;
+    private static long mLong;
+
+    static long position() {
+        PlaybackState p = mState;
+        if (p == null) return 0;
+        long at = p.getPosition();
+        if (p.getState() == PlaybackState.STATE_PLAYING) at += (long) ((android.os.SystemClock.elapsedRealtime() - p.getLastPositionUpdateTime()) * p.getPlaybackSpeed());
+        return Math.max(0, mLong > 0 ? Math.min(mLong, at) : at);
+    }
+
+    /** Tasti in più del lettore (casuale, mi piace…), al massimo due. */
+    static List<PlaybackState.CustomAction> extras() {
+        List<PlaybackState.CustomAction> out = new ArrayList<>();
         try {
-            MediaMetadata m = controller == null ? null : controller.getMetadata();
-            return m == null ? 0 : Math.max(0, m.getLong(MediaMetadata.METADATA_KEY_DURATION));
-        } catch (Exception e) {
-            return 0;
+            PlaybackState p = mState;
+            if (p != null) for (PlaybackState.CustomAction a : p.getCustomActions()) if (out.size() < 2 && a.getIcon() != 0) out.add(a);
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
+    static void extra(PlaybackState.CustomAction a) {
+        try {
+            if (controller != null) controller.getTransportControls().sendCustomAction(a, a.getExtras());
+        } catch (Exception ignored) {
         }
     }
 
-    static long position() {
+    /** I prossimi brani, se il lettore li racconta. */
+    static List<android.media.session.MediaSession.QueueItem> queue(int max) {
+        List<android.media.session.MediaSession.QueueItem> out = new ArrayList<>();
         try {
-            PlaybackState p = controller == null ? null : controller.getPlaybackState();
-            if (p == null) return 0;
-            long at = p.getPosition();
-            if (p.getState() == PlaybackState.STATE_PLAYING) at += (long) ((android.os.SystemClock.elapsedRealtime() - p.getLastPositionUpdateTime()) * p.getPlaybackSpeed());
-            return Math.max(0, at);
-        } catch (Exception e) {
-            return 0;
+            List<android.media.session.MediaSession.QueueItem> q = controller == null ? null : controller.getQueue();
+            if (q == null) return out;
+            PlaybackState p = controller.getPlaybackState();
+            long now = p == null ? -1 : p.getActiveQueueItemId();
+            boolean after = false;
+            for (android.media.session.MediaSession.QueueItem i : q) if (i.getQueueId() == now) after = true;
+            boolean past = after;
+            for (android.media.session.MediaSession.QueueItem i : q) {
+                if (past) {
+                    if (i.getQueueId() == now) past = false;
+                    continue;
+                }
+                if (out.size() < max && i.getDescription().getTitle() != null) out.add(i);
+            }
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
+    static void play(long id) {
+        try {
+            if (controller != null) controller.getTransportControls().skipToQueueItem(id);
+        } catch (Exception ignored) {
         }
     }
 
@@ -435,6 +478,8 @@ public class DotNotifications extends NotificationListenerService {
         if (c == null) {
             mActive = false;
             mPlaying = false;
+            mState = null;
+            mLong = 0;
             mTitle = mArtist = mPkg = "";
             mArt = null;
         } else {
@@ -442,6 +487,8 @@ public class DotNotifications extends NotificationListenerService {
             PlaybackState st = c.getPlaybackState();
             mActive = true;
             mPkg = c.getPackageName();
+            mState = st;
+            mLong = md == null ? 0 : Math.max(0, md.getLong(MediaMetadata.METADATA_KEY_DURATION));
             mPlaying = st != null && st.getState() == PlaybackState.STATE_PLAYING;
             mTitle = md == null ? "" : str(md.getString(MediaMetadata.METADATA_KEY_TITLE));
             mArtist = md == null ? "" : str(md.getString(MediaMetadata.METADATA_KEY_ARTIST));

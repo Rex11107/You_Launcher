@@ -34,6 +34,7 @@ Ogni permesso serve a una funzione precisa e quasi tutti si chiedono solo quando
 - **Attività fisica**: contapassi.
 - **Accesso ai dati di utilizzo** e **accesso alle notifiche** (da concedere a mano): benessere digitale, pallini e anteprima delle notifiche.
 - **Foto, video e audio** (solo se attivi "File nella ricerca"): trovare i file per nome nella ricerca.
+- **Stato della rete**: gli avvisi dell'isola quando Wi-Fi e VPN cambiano.
 - **Impronta o PIN**: app nascoste e app bloccate.
 - **Installazione e rimozione di app**: aggiornamenti dell'app e voce Disinstalla.
 - **Servizio di accessibilità** (facoltativo): gesti per bloccare lo schermo, screenshot, app recenti, l'isola attorno alla fotocamera e il blocco rigido del benessere digitale. Non legge il contenuto dello schermo.

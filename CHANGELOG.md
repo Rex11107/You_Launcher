@@ -2,6 +2,28 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.58
+**Isola attorno alla fotocamera: nuove funzioni** (Impostazioni → Notifiche → Isola, che ora ha una pagina sua)
+- **Nuovo aspetto**: resta nera in alto e in basso prende il colore della copertina o dell'app. Gli avvisi accendono un alone attorno. I tre aspetti di prima ci sono ancora.
+- **Musica**: tempi ai lati dell'onda, tasti in più del lettore (casuale, mi piace…) e, tirando ancora in giù, volume e prossimi brani.
+- **Notifiche**: foto di chi scrive con l'icona dell'app. I codici di verifica si vedono grandi e si copiano con un tocco.
+- **Chiamate**: rispondi, rifiuta e chiudi con tasti tondi. **Navigazione**: distanza in grande e via sotto.
+- **Ricarica**: aprendola mostra tempo alla carica completa, volt, ampere, watt e temperatura in diretta. Può restare sempre visibile.
+- **Torcia**: cursore dell'intensità, sui telefoni che lo permettono.
+- **Avvisi su una riga**: cuffie e casse, Wi-Fi, VPN, dispositivi USB, suoneria, batteria scarica.
+- **Due bolle**: con tre attività ce n'è una per lato.
+- **Strumenti rapidi**: quando non c'è niente, un tocco sulla fotocamera apre timer con righello, torcia, suoneria, screenshot, blocco e, di lato, le tue attività.
+- **Consegne e corse**: se la notifica fissa dice i minuti, l'isola li mostra.
+- Nuove scelte: larghezza, tasti della musica, durata degli avvisi, bolle, gesto di lato sulla musica, app da ignorare.
+
+**Corretto**
+- Un avviso aperto non sparisce più mentre lo leggi.
+- La prima notifica dopo l'accensione poteva non comparire.
+- Scambiare due attività non fa più perdere l'avviso in corso.
+
+**Permesso nuovo**
+- "Stato della rete", solo per sapere quando Wi-Fi e VPN si accendono o si spengono. Android lo concede da solo.
+
 ## 1.0.57
 L'isola è un primo prototipo: è spenta finché non la accendi.
 

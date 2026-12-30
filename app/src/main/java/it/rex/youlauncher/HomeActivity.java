@@ -10210,7 +10210,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     // ---------- categorie ----------
 
     static final int SP_MAIN = -1, SP_LOOK = 1, SP_ANIM = 2, SP_HOME = 3, SP_WIDGETS = 4, SP_APPS = 5,
-            SP_NOTIF = 6, SP_WELL = 7, SP_SYSTEM = 8, SP_INFO = 9, SP_AI = 10;
+            SP_NOTIF = 6, SP_WELL = 7, SP_SYSTEM = 8, SP_INFO = 9, SP_AI = 10, SP_ISOLA = 11;
     /** Categoria aperta nelle impostazioni (SP_MAIN = elenco delle categorie). */
     private int settingsPage = SP_MAIN;
     /** Testo cercato nella pagina principale ("" = nessuna ricerca). */
@@ -10228,6 +10228,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             case SP_WELL: return T.t("Benessere digitale");
             case SP_SYSTEM: return T.t("Sistema");
             case SP_INFO: return T.t("Informazioni");
+            case SP_ISOLA: return T.t("Isola");
             case SP_AI: return T.t("Trasparenza sull'IA");
             default: return null;
         }
@@ -10254,7 +10255,9 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     /** Indietro dalle impostazioni: da una categoria (o da una ricerca) si torna all'elenco, poi si chiude. */
     private void settingsBack() {
         if (settingsSearch != null && settingsSearch.hasFocus()) hideSettingsKeyboard();
-        if (settingsPage == SP_AI) {
+        if (settingsPage == SP_ISOLA) {
+            openSettingsPage(SP_NOTIF);
+        } else if (settingsPage == SP_AI) {
             openSettingsPage(SP_SYSTEM); // la pagina dell'IA sta dentro Sistema
         } else if (settingsPage != SP_MAIN) {
             openSettingsPage(SP_MAIN);
@@ -10335,6 +10338,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         if (pg == 0 || pg == SP_WIDGETS) settingsWidgets(st);
         if (pg == 0 || pg == SP_APPS) settingsApps(st);
         if (pg == 0 || pg == SP_NOTIF) settingsNotif(st);
+        if (pg == 0 || pg == SP_ISOLA) settingsIsola(st);
         if (pg == 0 || pg == SP_WELL) wellbeingSettings(st);
         if (pg == 0 || pg == SP_SYSTEM) settingsSystem(st);
         if (pg == 0 || pg == SP_INFO) settingsInfo(st);
@@ -11161,7 +11165,9 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                     onNotificationsChanged();
                 });
         st.row(SectionIcons.BADGE, T.t("Aspetto dei pallini"), badgeSummary(), this::chooseBadgeLook);
-        settingsIsola(st);
+        st.section(T.t("Isola"));
+        st.row(SectionIcons.STATUS, T.t("Isola attorno alla fotocamera"), prefs.getBoolean(Isola.PREF, false) ? T.t("Accesa: aspetto, avvisi e gesti") : T.t("Musica, chiamate, timer, navigazione e avvisi, sopra a tutte le app"),
+                () -> openSettingsPage(SP_ISOLA));
         if (Shade.AVAILABLE) settingsShade(st);
     }
 
@@ -11179,24 +11185,49 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         if (!on) return;
         if (!DotAccessibility.active()) st.row(SectionIcons.A11Y, T.t("Manca il servizio di accessibilità"), T.t("Serve per stare sopra alle altre app: tocca per attivarlo"), this::isolaNeeds);
         if (!DotNotifications.active()) st.row(Draw.BELL, T.t("Manca l'accesso alle notifiche"), T.t("Serve per musica, timer e avvisi: tocca per attivarlo"), this::askNotificationAccess);
-        if (Isola.on()) st.row(SectionIcons.PLAY, T.t("Prova l'isola"), T.t("Mostra un avviso di esempio"), Isola::demo);
-        isolaPick(st, SectionIcons.DROP, T.t("Colore dell'isola"), "isolaStyle", 1, new String[]{T.t("Sempre nera, come la fotocamera"),
-                T.t("Nera, si colora quando si apre"), T.t("Sempre del colore del tema")});
+        if (Isola.on()) {
+            st.row(SectionIcons.PLAY, T.t("Prova l'isola"), T.t("Mostra un avviso di esempio"), Isola::demo);
+            st.row(SectionIcons.PANEL, T.t("Strumenti rapidi"), T.t("Timer, torcia, screenshot e attività: si aprono anche toccando la fotocamera"), Isola::tools);
+        }
+
+        st.section(T.t("Aspetto"));
+        isolaPick(st, SectionIcons.DROP, T.t("Colore dell'isola"), "isolaStyle", 3, new String[]{T.t("Sempre nera, come la fotocamera"),
+                T.t("Nera, si colora quando si apre"), T.t("Sempre del colore del tema"), T.t("Nera con la luce della copertina o dell'app")});
+        isolaPick(st, SectionIcons.PANEL, T.t("Larghezza da aperta"), "isolaWide", 2, new String[]{T.t("Stretta"), T.t("Media"), T.t("Larga")});
+        isolaPick(st, SectionIcons.PLAY, T.t("Tasti della musica"), "isolaKeys", 0, new String[]{T.t("Collegati"), T.t("A biscotto")});
+        isolaToggle(st, SectionIcons.STATUS, T.t("Luce attorno agli avvisi"), T.t("Un alone del colore dell'app quando arriva qualcosa"), "isolaGlow", true);
+        st.row(SectionIcons.PANEL, T.t("Allinea alla fotocamera"), T.t("Sposta o ridimensiona di un punto alla volta"), this::isolaAlign);
+
+        st.section(T.t("Contenuto"));
+        st.row(SectionIcons.SLIDERS, T.t("Cosa mostrare"), T.t("Musica, chiamate, cuffie, ricarica e altro"), this::isolaWhat);
         isolaPick(st, Draw.BELL, T.t("Avvisi nell'isola"), "isolaNotes", 0, new String[]{T.t("Solo quelli senza il banner di Android"),
                 T.t("Tutti (con alcuni vedrai anche il banner)"), T.t("Nessuno")});
-        st.row(SectionIcons.SLIDERS, T.t("Cosa mostrare"), T.t("Musica, chiamate, torcia, ricarica e altro"), this::isolaWhat);
-        st.row(SectionIcons.PANEL, T.t("Allinea alla fotocamera"), T.t("Sposta o ridimensiona di un punto alla volta"), this::isolaAlign);
-        st.toggle(SectionIcons.PLAY, T.t("Ferma le animazioni a riposo"), T.t("Dopo qualche secondo le barre della musica si fermano: consuma meno"), prefs.getBoolean("isolaStill", true), v -> {
-            prefs.edit().putBoolean("isolaStill", v).apply();
+        isolaPick(st, Draw.BELL, T.t("Durata degli avvisi"), "isolaTime", 1, new String[]{T.t("Breve: 3 secondi"), T.t("Media: 4 secondi e mezzo"), T.t("Lunga: 7 secondi")});
+        isolaPick(st, SectionIcons.BADGE, T.t("Più attività insieme"), "isolaBubbles", 2, new String[]{T.t("Solo la principale"), T.t("Una bolla a destra"), T.t("Una bolla per lato")});
+        isolaToggle(st, SectionIcons.STATUS, T.t("Ricarica sempre visibile"), T.t("Finché il cavo è attaccato; aperta mostra tempo, watt e temperatura"), "isolaCharge", false);
+        isolaApps(st, T.t("App da ignorare"), Isola.MUTE, T.t(" app ignorate"));
+
+        st.section(T.t("Gesti e consumi"));
+        isolaPick(st, SectionIcons.PLAY, T.t("Di lato sulla musica"), "isolaSide", 0, new String[]{T.t("La manda via"), T.t("Cambia brano")});
+        isolaToggle(st, SectionIcons.PLAY, T.t("Ferma le animazioni a riposo"), T.t("Dopo qualche secondo le barre della musica si fermano: consuma meno"), "isolaStill", true);
+        isolaApps(st, T.t("App senza isola"), Isola.SKIP, T.t(" app escluse"));
+        st.note(T.t("Tocca per aprire, tieni premuto per andare all'app, tira in su per chiudere, di lato per mandarla via. Nella musica aperta tira ancora in giù per volume e prossimi brani. In orizzontale, a schermo intero e sulla schermata di blocco non compare."));
+    }
+
+    private void isolaToggle(SettingsScreen st, String[] icon, String title, String what, String key, boolean def) {
+        st.toggle(icon, title, what, prefs.getBoolean(key, def), v -> {
+            prefs.edit().putBoolean(key, v).apply();
             Isola.sync();
         });
-        final Set<String> skip = new HashSet<>(prefs.getStringSet(Isola.SKIP, new HashSet<>()));
-        st.row(SectionIcons.BLOCK, T.t("App senza isola"), skip.isEmpty() ? T.t("Nessuna") : skip.size() + T.t(" app escluse"), () -> pickApps(T.t("App senza isola"), skip, sel -> {
-            prefs.edit().putStringSet(Isola.SKIP, new HashSet<>(sel)).apply();
+    }
+
+    private void isolaApps(SettingsScreen st, String title, String key, String count) {
+        final Set<String> set = new HashSet<>(prefs.getStringSet(key, new HashSet<>()));
+        st.row(SectionIcons.BLOCK, title, set.isEmpty() ? T.t("Nessuna") : set.size() + count, () -> pickApps(title, set, sel -> {
+            prefs.edit().putStringSet(key, new HashSet<>(sel)).apply();
             Isola.sync();
             showSettings();
         }));
-        st.note(T.t("Tocca per aprire, tieni premuto per andare all'app, tira in su per chiudere, di lato per mandarla via. Con due attività la seconda si stacca in una bolla. In orizzontale, a schermo intero e sulla schermata di blocco non compare."));
     }
 
     private void isolaPick(SettingsScreen st, String[] icon, String title, String key, int def, String[] names) {
@@ -11217,7 +11248,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     /** Righe con un segno di spunta: si tocca per accendere o spegnere. */
     private void isolaWhat() {
-        final String[] names = {T.t("Chiamate"), T.t("Navigazione"), T.t("Timer e cronometro"), T.t("Torcia"), T.t("Download e avanzamenti"), T.t("Musica"), T.t("Notifiche"), T.t("Ricarica e batteria scarica"), T.t("Cambio di suoneria")};
+        final String[] names = {T.t("Chiamate"), T.t("Navigazione"), T.t("Timer e cronometro"), T.t("Torcia"), T.t("Download e avanzamenti"), T.t("Musica"), T.t("Notifiche"), T.t("Ricarica e batteria scarica"), T.t("Cambio di suoneria"), T.t("Cuffie e casse"), T.t("Wi-Fi e VPN"), T.t("Dispositivi USB"), T.t("Strumenti rapidi toccando la fotocamera")};
         final Set<String> off = new HashSet<>(prefs.getStringSet(Isola.OFF, new HashSet<>()));
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);

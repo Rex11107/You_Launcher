@@ -8,17 +8,30 @@ import android.service.notification.StatusBarNotification;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Una cosa in corso (o appena successa) che l'isola può mostrare. Più è bassa la priorità, più è importante. */
 final class IsolaItem {
-    static final int CALL = 0, NAV = 1, TIMER = 2, TORCH = 3, PROGRESS = 4, MEDIA = 5, NOTE = 6, CHARGE = 7, RINGER = 8;
+    static final int CALL = 0, NAV = 1, TIMER = 2, TORCH = 3, PROGRESS = 4, MEDIA = 5, NOTE = 6, CHARGE = 7, RINGER = 8, AUDIO = 9, NET = 10, USB = 11, PANEL = 12;
     /** Nomi per le impostazioni, nello stesso ordine dei tipi. */
-    static final String[] IDS = {"call", "nav", "timer", "torch", "progress", "media", "note", "charge", "ringer"};
+    static final String[] IDS = {"call", "nav", "timer", "torch", "progress", "media", "note", "charge", "ringer", "audio", "net", "usb", "panel"};
 
     final int kind;
     String key = "", pkg = "", title = "", text = "", trail = "";
+    /** Stato a destra della fotocamera negli avvisi su una riga ("VPN … Attiva"). */
+    String state = "";
+    /** Codice di verifica trovato nel testo, da mostrare grande e copiare. */
+    String code = "";
     int icon;
-    Bitmap cover;
+    /** Copertina o foto di chi scrive (tonda), e icona vera dell'app. */
+    Bitmap cover, face, app;
+    /** Colore di chi l'ha mandata (copertina, app): 0 = quello del tema. */
+    int color;
+    /** Chiamata che sta squillando. */
+    boolean ringing;
+    /** Quello che si vede resta anche passato il momento (la ricarica, se lo si sceglie). */
+    boolean stay;
     ShadeNote note;
     /** Istante di fine (conto alla rovescia) o di inizio (cronometro); 0 se non c'è. */
     long when;
@@ -41,7 +54,12 @@ final class IsolaItem {
 
     /** Cose che durano solo un momento: finito quello, spariscono. */
     boolean momentary() {
-        return kind == NOTE || kind == CHARGE || kind == RINGER;
+        return !stay && kind >= NOTE && kind != PANEL;
+    }
+
+    /** Avvisi del telefono: una riga sola, larga, ai lati della fotocamera. */
+    boolean line() {
+        return kind == CHARGE || kind == RINGER || kind == AUDIO || kind == NET || kind == USB;
     }
 
     /** Il testo piccolo accanto alla fotocamera, aggiornato a questo istante. */
@@ -95,9 +113,14 @@ final class IsolaItem {
         else if (Notification.CATEGORY_NAVIGATION.equals(cat)) kind = NAV;
         else if (Notification.CATEGORY_STOPWATCH.equals(cat) || chrono) kind = TIMER;
         else if (Notification.CATEGORY_PROGRESS.equals(cat) || max > 0 || busy || crit != null) kind = PROGRESS;
-        else return null;
+        else {
+            String all = x.getCharSequence(Notification.EXTRA_TITLE, "") + " " + x.getCharSequence(Notification.EXTRA_TEXT, "");
+            if (eta(all).isEmpty()) return null; // corse e consegne che dicono i minuti solo a parole
+            kind = PROGRESS;
+        }
         IsolaItem i = new IsolaItem(kind, n.getKey());
         i.note = ShadeNote.of(c, n, false);
+        i.color = no.color;
         i.pkg = n.getPackageName();
         i.title = i.note.title;
         i.text = i.note.text;
@@ -111,11 +134,75 @@ final class IsolaItem {
             i.part = i.note.part;
             i.trail = Math.round(i.part * 100) + "%";
         }
+        i.ringing = kind == CALL && x.getInt("android.callType", 0) == 1;
+        if (kind == CALL) i.face = i.note.face();
         if (crit != null && crit.length() > 0) i.trail = crit.toString();
         else if (i.trail.isEmpty() && kind == NAV) {
             i.trail = brief(i.title);
             if (i.trail.isEmpty()) i.trail = brief(i.text);
-        }
+        } else if (i.trail.isEmpty() && kind == PROGRESS) i.trail = eta(i.title + " " + i.text);
         return i;
+    }
+
+    private static final Pattern MIN = Pattern.compile("(\\d{1,3})\\s?(min\\b|minut|mins\\b)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern WAY = Pattern.compile("arriv|consegn|corsa|rider|driver|autista|ordine|delivery|deliver|pickup|on the way|in viaggio|ritiro", Pattern.CASE_INSENSITIVE);
+
+    /** "Il rider arriva tra 12 minuti" diventa "12 min"; vuoto se non parla di qualcosa in arrivo. */
+    static String eta(String s) {
+        if (s == null || !WAY.matcher(s).find()) return "";
+        Matcher m = MIN.matcher(s);
+        return m.find() ? m.group(1) + " min" : "";
+    }
+
+    private static final Pattern CODE = Pattern.compile("(?<![\\d.,€$/:]|\\d-)(\\d{3}[ -]\\d{3}|\\d{4,8})(?![\\d€%/:]|[.,]\\d)");
+    private static final Pattern ASK = Pattern.compile("codic|code\\b|otp|\\bpin\\b|verific|verif|password monouso|one-time|autenticazion|2fa|accesso", Pattern.CASE_INSENSITIVE);
+
+    /** Codice usa e getta dentro a un messaggio; vuoto se il testo non parla di codici. */
+    static String code(String s) {
+        if (s == null || !ASK.matcher(s).find()) return "";
+        Matcher m = CODE.matcher(s);
+        while (m.find()) {
+            String k = m.group(1).replaceAll("[ -]", "");
+            if (k.length() == 4 && (k.startsWith("19") || k.startsWith("20"))) continue; // è un anno
+            return k;
+        }
+        return "";
+    }
+
+    /** Il colore più vivo di un'immagine, 0 se è grigia. */
+    static int vivid(Bitmap b) {
+        if (b == null) return 0;
+        try {
+            Bitmap k = b.getConfig() == Bitmap.Config.HARDWARE ? b.copy(Bitmap.Config.ARGB_8888, false) : b;
+            k = Bitmap.createScaledBitmap(k, 20, 20, true);
+            int[] px = new int[400];
+            k.getPixels(px, 0, 20, 0, 0, 20, 20);
+            return vivid(px);
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    static int vivid(int[] px) {
+        float[] sum = new float[12], r = new float[12], g = new float[12], bl = new float[12];
+        for (int p : px) {
+            int R = p >> 16 & 255, G = p >> 8 & 255, B = p & 255, hi = Math.max(R, Math.max(G, B)), lo = Math.min(R, Math.min(G, B));
+            if ((p >>> 24) < 128 || hi < 40 || hi - lo < 28) continue;
+            float h = hi == R ? (G - B) / (float) (hi - lo) : hi == G ? 2 + (B - R) / (float) (hi - lo) : 4 + (R - G) / (float) (hi - lo);
+            int k = Math.floorMod(Math.round(h * 2), 12);
+            float w = (hi - lo) / (float) hi * hi;
+            sum[k] += w;
+            r[k] += R * w;
+            g[k] += G * w;
+            bl[k] += B * w;
+        }
+        int best = 0;
+        float all = 0;
+        for (int i = 0; i < 12; i++) {
+            all += sum[i];
+            if (sum[i] > sum[best]) best = i;
+        }
+        if (all < px.length * 4f) return 0;
+        return 0xFF000000 | Math.round(r[best] / sum[best]) << 16 | Math.round(g[best] / sum[best]) << 8 | Math.round(bl[best] / sum[best]);
     }
 }

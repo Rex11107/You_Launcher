@@ -44,6 +44,37 @@ public class IsolaTest {
         assertEquals("0:50", i.trail(10000));
         i.down = false;
         assertEquals("0:10", i.trail(70000));
-        assertEquals(IsolaItem.IDS.length, IsolaItem.RINGER + 1);
+        assertEquals(IsolaItem.IDS.length, IsolaItem.PANEL + 1);
+    }
+
+    @Test
+    public void findsCodesOnlyWhereTheyAreCodes() {
+        assertEquals("482913", IsolaItem.code("Il tuo codice di verifica è 482913. Non condividerlo."));
+        assertEquals("123456", IsolaItem.code("Your code: 123 456"));
+        assertEquals("482913", IsolaItem.code("G-482913 is your verification code"));
+        assertEquals("", IsolaItem.code("Ci vediamo alle 1830"));
+        assertEquals("", IsolaItem.code("Codice sconto del 2026"));
+        assertEquals("", IsolaItem.code("Codice ordine, totale 1250,00 €"));
+        assertEquals("", IsolaItem.code(null));
+    }
+
+    @Test
+    public void readsMinutesOnlyFromDeliveries() {
+        assertEquals("12 min", IsolaItem.eta("Il rider arriva tra 12 minuti"));
+        assertEquals("4 min", IsolaItem.eta("Your driver is 4 mins away"));
+        assertEquals("", IsolaItem.eta("Registrazione in corso da 12 minuti"));
+    }
+
+    @Test
+    public void vividIgnoresGreys() {
+        assertEquals(0, IsolaItem.vivid(new int[]{0xFF000000, 0xFF888888, 0xFFFFFFFF}));
+        assertEquals(0xFF1A73E8, IsolaItem.vivid(new int[]{0xFF1A73E8}));
+    }
+
+    @Test
+    public void currentInMicroOrMilliAmps() {
+        assertEquals(1.5f, IsolaPhone.amps(1500000), 0.001f);
+        assertEquals(1.5f, IsolaPhone.amps(-1500), 0.001f);
+        assertEquals(0f, IsolaPhone.amps(Integer.MIN_VALUE), 0f);
     }
 }

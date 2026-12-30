@@ -28,7 +28,32 @@ final class ShadeNote {
     Drawable small, large;
     Bitmap picture;
     PendingIntent open;
+    /** Chiamate: rispondi, rifiuta, chiudi. */
+    PendingIntent answer, decline, hangup;
     Notification.Action[] actions = new Notification.Action[0];
+
+    private static PendingIntent intent(Bundle x, String key) {
+        Object o = x.get(key);
+        return o instanceof PendingIntent ? (PendingIntent) o : null;
+    }
+
+    /** Immagine di chi scrive o chiama, se la notifica ne ha una. */
+    Bitmap face() {
+        return bitmap(large, 128);
+    }
+
+    static Bitmap bitmap(Drawable d, int size) {
+        if (d == null) return null;
+        if (d instanceof android.graphics.drawable.BitmapDrawable) return ((android.graphics.drawable.BitmapDrawable) d).getBitmap();
+        try {
+            Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            d.setBounds(0, 0, size, size);
+            d.draw(new android.graphics.Canvas(b));
+            return b;
+        } catch (Exception e) {
+            return null;
+        }
+    }
 
     static ShadeNote of(Context c, StatusBarNotification n, boolean silent) {
         Notification no = n.getNotification();
@@ -57,6 +82,9 @@ final class ShadeNote {
         o.large = load(c, no.getLargeIcon());
         o.picture = picture(x);
         o.open = no.contentIntent;
+        o.answer = intent(x, "android.answerIntent");
+        o.decline = intent(x, "android.declineIntent");
+        o.hangup = intent(x, "android.hangUpIntent");
         if (no.actions != null) o.actions = no.actions;
         return o;
     }
