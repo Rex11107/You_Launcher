@@ -916,10 +916,6 @@ class AppSections extends LinearLayout {
         return hs;
     }
 
-    private View titleRow(String title, Runnable menu) {
-        return titleRow(title, -1, menu);
-    }
-
     /** Titolo della sezione ("headline") con il numero di app sotto, e i pulsanti cerca e menu. */
     private View titleRow(String title, int count, Runnable menu) {
         LinearLayout r = new LinearLayout(getContext());

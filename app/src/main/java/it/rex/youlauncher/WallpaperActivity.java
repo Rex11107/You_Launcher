@@ -1204,7 +1204,6 @@ public class WallpaperActivity extends Activity {
         private final java.io.File file;
         private final android.app.Dialog dlg;
         private CropView crop;
-        private int bgMode; // 0 automatico (colore dei bordi), 1 nero, 2 bianco
         private int edge = 0xFF000000;
 
         CropEditor(java.io.File file) {
@@ -1277,7 +1276,6 @@ public class WallpaperActivity extends Activity {
             for (int i = 0; i < 3; i++) {
                 final int k = i;
                 bgChips[i] = chip(bgNames[i], () -> {
-                    bgMode = k;
                     crop.setBackgroundFill(k == 0 ? edge : k == 1 ? 0xFF000000 : 0xFFFFFFFF);
                     paint(bgChips, k);
                 });

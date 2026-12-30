@@ -396,6 +396,11 @@ final class Isola {
             } else own.remove("torch" + id);
             refresh(false);
         }
+
+        @Override
+        public void onTorchModeUnavailable(String id) { // un'app ha preso la fotocamera: la torcia si è spenta e nessun altro avviso lo dice
+            if (own.remove("torch" + id) != null) refresh(false);
+        }
     };
 
     static void torchOff(Context c) {
@@ -486,6 +491,11 @@ final class Isola {
 
     /** Notifiche appena arrivate. isolaNotes: 0 quelle senza il banner di Android, 1 tutte, 2 nessuna. */
     private void fresh() {
+        if (!DotNotifications.active()) { // accesso interrotto: al ritorno le notifiche che ci sono già non sono novità
+            own.values().removeIf(i -> i.kind == IsolaItem.NOTE);
+            seen = null;
+            return;
+        }
         Map<String, Long> all = new HashMap<>();
         List<IsolaItem> news = new ArrayList<>();
         int mode = prefs.getInt("isolaNotes", 0);
@@ -494,6 +504,7 @@ final class Isola {
             all.put(n.getKey(), n.getPostTime());
             Long old = seen == null ? null : seen.get(n.getKey());
             if (seen == null || mode == 2 || old != null && (old == n.getPostTime() || (n.getNotification().flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0)) continue;
+            if (System.currentTimeMillis() - n.getPostTime() > 60000) continue; // rimaste in attesa (Non disturbare): non sono appena arrivate
             if (mode == 0 && (int) o[1] >= 4 || n.getPackageName().equals(inFront()) || n.getPackageName().equals(s.getPackageName())) continue;
             if (prefs.getStringSet(MUTE, new HashSet<>()).contains(n.getPackageName())) continue;
             IsolaItem i = new IsolaItem(IsolaItem.NOTE, n.getKey());
@@ -730,6 +741,7 @@ final class Isola {
     }
 
     private List<IsolaItem> items(long t) {
+        own.values().removeIf(i -> i.momentary() && i.until <= t); // finite: tenerle terrebbe in memoria anche foto e icone
         List<IsolaItem> all = new ArrayList<>(own.values());
         for (IsolaItem i : DotNotifications.live(s)) {
             if (prefs.getStringSet(MUTE, new HashSet<>()).contains(i.pkg)) continue;
@@ -812,6 +824,18 @@ final class Isola {
             remove();
             if (listening && !off) ui.postDelayed(again, 5000);
         }
+    }
+
+    /** Errore mentre disegnava: si toglie e si riprova tra poco. */
+    static void broken(RuntimeException e) {
+        android.util.Log.w("Isola", e);
+        Isola i = now;
+        if (i == null || i.view == null) return;
+        i.log("errore nel disegno " + e + (e.getStackTrace().length > 0 ? " " + e.getStackTrace()[0] : ""));
+        i.ui.post(() -> {
+            i.remove();
+            if (i.listening && !i.off) i.ui.postDelayed(i.again, 5000);
+        });
     }
 
     private int tries;
@@ -912,6 +936,7 @@ final class Isola {
         boolean[] pulled = new boolean[1], held = new boolean[1];
         long[] tapAt = new long[1];
         final Runnable tap = () -> act(empty("isoETap"), null), press = () -> {
+            if (!v.isAttachedToWindow()) return;
             held[0] = true;
             act(empty("isoEHold"), null);
         };
@@ -926,11 +951,11 @@ final class Isola {
                 if (Math.hypot(e.getRawX() - x0[0], e.getRawY() - y0[0]) > px(12)) ui.removeCallbacks(press);
                 if (e.getRawY() - y0[0] > px(12) && e.getRawY() - y0[0] > Math.abs(e.getRawX() - x0[0])) pulled[0] = true;
             }
+            else if (held[0] && k0 != MotionEvent.ACTION_DOWN) return true;
             else if ((k0 == MotionEvent.ACTION_UP || k0 == MotionEvent.ACTION_CANCEL) && pulled[0]) { // tirava giù la tendina: il punto copre un pezzetto di barra, la apriamo noi
                 ui.postDelayed(() -> s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS), 120);
             } else if (k0 == MotionEvent.ACTION_UP || k0 == MotionEvent.ACTION_CANCEL && e.getEventTime() - e.getDownTime() < 250) { // la barra di stato può annullare anche un tocco fermo
                 ui.removeCallbacks(press);
-                if (held[0]) return true;
                 float dx = e.getRawX() - x0[0];
                 if (Math.abs(dx) > px(22)) {
                     act(empty(dx < 0 ? "isoELeft" : "isoERight"), null);
@@ -943,7 +968,7 @@ final class Isola {
                 ui.removeCallbacks(tap);
                 if (second) ui.post(() -> act(empty("isoEDouble"), null));
                 else ui.postDelayed(tap, twice ? 300 : 0); // fuori dal tocco: aprendosi toglie questa stessa finestra
-            }
+            } else if (k0 == MotionEvent.ACTION_CANCEL) ui.removeCallbacks(press); // annullato tardi: non è una pressione lunga
             return true;
         });
         WindowManager.LayoutParams p = params(side, tall, "You: isola, punto");

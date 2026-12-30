@@ -99,4 +99,18 @@ public class IsolaTest {
         assertEquals(true, IsolaItem.clockApp("com.google.android.deskclock"));
         assertEquals(false, IsolaItem.clockApp("com.spotify.music"));
     }
+
+    @Test
+    public void tastiDalPiuCortoAlPiuLungo() {
+        org.junit.Assert.assertArrayEquals(new int[]{1, 2, 0}, IsolaView.order(new float[]{130, 70, 71}));
+        org.junit.Assert.assertArrayEquals(new int[]{0, 1}, IsolaView.order(new float[]{70, 70}));
+        org.junit.Assert.assertArrayEquals(new int[0], IsolaView.order(new float[0]));
+    }
+
+    @Test
+    public void testoLungoSiSpezzaAMeta() {
+        org.junit.Assert.assertEquals(10, IsolaView.half("Segna come già letto"));
+        org.junit.Assert.assertEquals(-1, IsolaView.half("Rispondi"));
+        org.junit.Assert.assertEquals(5, IsolaView.half("Copia codice"));
+    }
 }

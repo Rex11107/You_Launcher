@@ -425,9 +425,17 @@ public class DotNotifications extends NotificationListenerService {
 
     private void rebuild() {
         Map<String, List<StatusBarNotification>> m = new HashMap<>();
+        StatusBarNotification[] all;
         try {
-            StatusBarNotification[] all = getActiveNotifications();
+            all = getActiveNotifications();
+        } catch (Exception e) {
+            return; // Android a volte rifiuta per un attimo: meglio l'elenco di prima che uno vuoto
+        }
+        try {
             readOngoing(all);
+        } catch (Exception ignored) {
+        }
+        try {
             raw = all == null ? new StatusBarNotification[0] : all;
             if (all != null) {
                 for (StatusBarNotification n : all) {

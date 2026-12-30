@@ -19,7 +19,6 @@ final class Theme {
     static final int RED = 0xFFB3261E;
 
     final boolean light;
-    final boolean grey;          // non più usato: un solo tema scuro tonale
     final boolean nuovo;         // sempre vero: un solo stile, Material You
     final boolean wall;
     /** Materiale "vetro tonale": superfici tonali semitrasparenti, con lo sfondo sfocato dietro quando c'è. */
@@ -60,7 +59,6 @@ final class Theme {
         boolean sysNight = (c.getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         light = "light".equals(mode) || ("auto".equals(mode) && !sysNight);
-        grey = false;
         nuovo = true;
         dots = false;
         upperLabels = false;

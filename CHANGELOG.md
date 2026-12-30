@@ -2,6 +2,21 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.62
+
+**Isola**
+- **Foto doppia corretta:** con i simboli colorati la foto di chi scrive appariva a sinistra e a destra. Ora a sinistra c'è il simbolo dell'app e la foto sta solo a destra.
+- **Tasti leggibili:** quelli con il testo lungo, come "Segna come già letto", prendono più spazio o vanno su due righe invece di essere tagliati.
+- **Nomi:** se il titolo di una notifica ripete il nome dell'app, a destra compare il messaggio. Con l'isola stretta il nome si rimpicciolisce prima di tagliarsi.
+- **Notifiche vecchie:** non vengono più annunciate come nuove dopo Non disturbare o se Android interrompe l'accesso alle notifiche.
+- **Torcia:** non resta più segnata come accesa quando un'app apre la fotocamera.
+- **Risposte:** la riga per scrivere segue il testo se intanto arriva un altro messaggio.
+- **Gesti:** un tocco annullato non vale più come pressione lunga.
+- **Stabilità:** un errore mentre l'isola si disegna non chiude più la home.
+
+**Codice**
+- Revisione di tutto il launcher con un analizzatore automatico, e tolto un po' di codice che non serviva più.
+
 ## 1.0.61
 **Isola: tutto ai lati della fotocamera**
 - **Avvisi delle notifiche** su una riga: a sinistra icona e app, a destra chi scrive con la sua foto, o il codice di verifica.

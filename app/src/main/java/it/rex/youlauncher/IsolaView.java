@@ -233,6 +233,11 @@ final class IsolaView extends FrameLayout {
         return a.note == null || a.note.app.isEmpty() ? a.title : a.note.app;
     }
 
+    /** Chi scrive; vuoto se il titolo ripete solo il nome dell'app. */
+    private String who() {
+        return a.title.equals(app()) ? "" : a.title;
+    }
+
     /** Cosa va a sinistra della fotocamera, accanto all'icona. */
     private String leftText() {
         return a.kind == IsolaItem.NOTE || a.kind == IsolaItem.PROGRESS || a.kind == IsolaItem.NAV && !a.trail.isEmpty() ? app() : a.title;
@@ -242,7 +247,7 @@ final class IsolaView extends FrameLayout {
     private String rightText() {
         if (a.line()) return a.state;
         switch (a.kind) {
-            case IsolaItem.NOTE: return a.code.isEmpty() ? a.title : a.code;
+            case IsolaItem.NOTE: return !a.code.isEmpty() ? a.code : !who().isEmpty() ? who() : look.rows == 0 ? words() : "";
             case IsolaItem.MEDIA: return a.text;
             case IsolaItem.CALL: return a.ringing ? T.t("Sta chiamando") : a.trail(System.currentTimeMillis());
             default: return a.trail(System.currentTimeMillis());
@@ -541,8 +546,19 @@ final class IsolaView extends FrameLayout {
 
     // ---------- disegno ----------
 
+    /** Un errore mentre si disegna (una copertina già buttata dal lettore, per esempio) chiuderebbe anche la home. */
     @Override
     protected void onDraw(Canvas c) {
+        int save = c.save();
+        try {
+            paint(c);
+        } catch (RuntimeException e) {
+            Isola.broken(e);
+        }
+        c.restoreToCount(save);
+    }
+
+    private void paint(Canvas c) {
         slides.clear();
         if (a == null) return;
         float q = hue(), o = clamp(open.value), p = clamp(peek.value) * (1 - o);
@@ -758,14 +774,18 @@ final class IsolaView extends FrameLayout {
             if (alpha <= 0.01f) return;
         }
         if (i.face != null) {
-            picture(c, i.face, x, y, z, z / 2, alpha);
-            if (big > 0.1f && i.app != null) {
+            // negli avvisi la foto sta già a destra della fotocamera: qui resta il simbolo dell'app, e la foto compare solo dove a destra non c'è
+            float k = i != a || i.kind != IsolaItem.NOTE || i.app != null && look.icons == 0 ? 1f : rail() ? 0f : clamp(big * 1.6f), whole = alpha;
+            alpha *= k;
+            if (k > 0.01f) picture(c, i.face, x, y, z, z / 2, alpha);
+            if (k > 0.01f && big > 0.1f && i.app != null) {
                 float e = z * 0.42f, ex = x + z * 0.34f, ey = y + z * 0.34f;
                 pt.setColor(Theme.alpha(surface(q), alpha));
                 c.drawCircle(ex, ey, e / 2 + 2 * dp, pt);
                 picture(c, i.app, ex, ey, e, e / 2, alpha);
             }
-            return;
+            alpha = whole * (1 - k);
+            if (alpha <= 0.01f) return;
         }
         int acc = i.tint != 0 ? i.tint : accent(i, q), on = i.tint != 0 ? 0xFFFFFFFF : onAccent(i, q);
         if (big > 0.02f) {
@@ -934,8 +954,8 @@ final class IsolaView extends FrameLayout {
         boolean music = a.kind == IsolaItem.MEDIA, below = (note || music) && !under().isEmpty(); // il titolo intero è sotto: qui non si ripete a metà
         String ago = note ? ShadeNote.ago(a.note.when, System.currentTimeMillis()) : "";
         String l = below && music ? a.pkg.isEmpty() ? T.t("Musica") : IsolaPhone.label(getContext(), a.pkg) : leftText();
-        String t = below ? ago : note ? a.title : rightText(); // il codice si legge già grande qui sotto
-        font(th.labelFace, 15);
+        String t = below ? ago : note ? who() : rightText(); // il codice si legge già grande qui sotto
+        font(th.labelFace, fits(l, false, 15) ? 15 : 13); // con l'isola stretta il nome si rimpicciolisce prima di tagliarsi
         line(c, l, x, y, room(false), note ? dimFg(q) : music && below ? dimFg(q) : a.color != 0 && music ? accent(a, q) : fg(q), al);
         if (music && below) bars(c, end - 18 * dp, cy, 20 * dp, accent(a, q), al);
         if (note && !below) { // da quanto è arrivato, se accanto al nome dell'app c'è posto
@@ -1177,6 +1197,34 @@ final class IsolaView extends FrameLayout {
                 }
             });
         }
+        share();
+    }
+
+    /** Larghezze secondo il testo: chi è corto prende ciò che gli serve, chi è lungo tutto il resto. */
+    private void share() {
+        font(th.labelFace, 14);
+        int n = btns.size();
+        if (n == 0) return;
+        float room = openW() - 32 * dp - 4 * dp * (n - 1), left = room;
+        float[] need = new float[n];
+        for (int k = 0; k < n; k++) need[k] = Math.max(70 * dp, tp.measureText(btns.get(k).label) + 26 * dp);
+        int[] by = order(need);
+        for (int k = 0; k < n; k++) {
+            btns.get(by[k]).weight = Math.min(need[by[k]], left / (n - k));
+            left -= btns.get(by[k]).weight;
+        }
+        if (left > 0) for (Btn k : btns) k.weight += left / n;
+    }
+
+    /** Posizioni dal più piccolo al più grande. */
+    static int[] order(float[] v) {
+        int[] o = new int[v.length];
+        for (int i = 0; i < v.length; i++) {
+            int k = i;
+            while (k > 0 && v[o[k - 1]] > v[i]) o[k] = o[--k];
+            o[k] = i;
+        }
+        return o;
     }
 
     private boolean row() {
@@ -1606,7 +1654,7 @@ final class IsolaView extends FrameLayout {
             y += 38 * dp;
         }
         y += 10 * dp;
-        if (pages[page].equals("tasks")) rowY = y;
+        if (pages[page].equals("tasks")) rowAt(y);
         if (typing == null) connected(c, 4, s.left + 16 * dp + off, s.right - 16 * dp + off, y, 46 * dp, q, al);
     }
 
@@ -1669,7 +1717,7 @@ final class IsolaView extends FrameLayout {
             sum += k.weight * (k == down ? 1 + 0.16f * squeeze.value : 1f);
         }
         if (n == 0) return;
-        if (a.kind != IsolaItem.PANEL) rowY = y;
+        if (a.kind != IsolaItem.PANEL) rowAt(y);
         if (typing != null && a.kind != IsolaItem.PANEL) return;
         float x = l, wide = r - l - gap * (n - 1);
         int i = 0;
@@ -1698,8 +1746,26 @@ final class IsolaView extends FrameLayout {
         }
         font(th.labelFace, 14);
         float ic = k.icon == 0 ? 0 : 26 * dp, tw = Math.min(tp.measureText(k.label), k.r.width() - 20 * dp - ic);
+        int cut = ic == 0 && tp.measureText(k.label) > tw + 1 ? half(k.label) : -1;
+        if (cut > 0) { // non ci sta: due righe più piccole si leggono, un testo tagliato no
+            font(th.labelFace, 12);
+            float max = k.r.width() - 14 * dp;
+            for (int i = 0; i < 2; i++) {
+                String x = i == 0 ? k.label.substring(0, cut) : k.label.substring(cut + 1);
+                float xw = Math.min(max, tp.measureText(x));
+                line(c, x, k.r.centerX() - xw / 2, k.r.centerY() + (i == 0 ? -3 : 12) * dp, xw + dp, f, 1f);
+            }
+            return;
+        }
         if (ic > 0) Symbols.draw(c, k.icon, k.r.centerX() - tw / 2 - 2 * dp, k.r.centerY(), 20 * dp, pt, f, true);
         line(c, k.label, k.r.centerX() - tw / 2 + ic / 2, k.r.centerY() + 5 * dp, tw + dp, f, 1f);
+    }
+
+    /** Lo spazio più vicino a metà, o -1. */
+    static int half(String x) {
+        int best = -1;
+        for (int i = x.indexOf(' '); i >= 0; i = x.indexOf(' ', i + 1)) if (best < 0 || Math.abs(2 * i - x.length()) < Math.abs(2 * best - x.length())) best = i;
+        return best;
     }
 
     /** Un tasto tondo, o a biscotto (che gira piano mentre suona), con la sua icona. */
@@ -1832,6 +1898,14 @@ final class IsolaView extends FrameLayout {
             InputMethodManager im = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
             if (im != null && typing != null) im.showSoftInput(typing, 0);
         }, 120);
+    }
+
+    /** Se mentre si scrive il testo sopra cambia altezza, la riga lo segue. */
+    private void rowAt(float y) {
+        rowY = y;
+        if (typing == null) return;
+        float k = y - ((LayoutParams) typing.getLayoutParams()).topMargin;
+        if (Math.abs(k - typing.getTranslationY()) > 0.5f) typing.setTranslationY(k);
     }
 
     private void answer(Notification.Action x) {
