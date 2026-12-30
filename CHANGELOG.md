@@ -2,6 +2,15 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.61
+**Isola: tutto ai lati della fotocamera**
+- **Avvisi delle notifiche** su una riga: a sinistra icona e app, a destra chi scrive con la sua foto, o il codice di verifica.
+- **Da aperta** la prima riga usa lo spazio accanto alla fotocamera: a destra tempo, distanza, percentuale o artista. Sotto restano solo testo, tasti e cursori, quindi è più bassa.
+- **Strumenti rapidi**: sveglia a sinistra e batteria a destra, attività da fare, volume. Ogni pagina ha la sua riga in alto.
+- **Nomi e titoli lunghi**: si leggono interi nella riga sotto, senza ripetersi.
+- **Con lo sfondo trasparente** da aperta diventa quasi piena, così i testi non si mescolano con ciò che c'è dietro.
+- **Nuove scelte** in Forma e misure: icona e nomi ai lati o sotto la fotocamera, avvisi con o senza il messaggio.
+
 ## 1.0.60
 **Isola: corretto**
 - **Restava visibile da vuota**: toccandola mentre stava uscendo si riapriva con il contenuto vecchio e nessuno la toglieva più. Ora quando non c'è niente sparisce sempre.

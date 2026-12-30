@@ -11330,6 +11330,9 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     }
 
     private void isolaForm(SettingsScreen st) {
+        st.section(T.t("Disposizione"));
+        isolaPick(st, SectionIcons.PANEL, T.t("Icona, nomi e numeri"), "isolaHead", 0, new String[]{T.t("Ai lati della fotocamera"), T.t("Sotto la fotocamera")});
+        if (prefs.getInt("isolaHead", 0) == 0) isolaPick(st, Draw.BELL, T.t("Avvisi delle notifiche"), "isolaRows", 0, new String[]{T.t("Una riga: app e nome"), T.t("Con il messaggio sotto")});
         st.section(T.t("Da piccola"));
         isolaSlide(st, SectionIcons.RESIZE, T.t("Altezza"), "isolaTall", -4, 16, 0, " dp", IsolaPreview.SMALL);
         isolaSlide(st, SectionIcons.RESIZE, T.t("Spazio ai lati"), "isolaSideW", 0, 60, 0, " dp", IsolaPreview.SMALL);
