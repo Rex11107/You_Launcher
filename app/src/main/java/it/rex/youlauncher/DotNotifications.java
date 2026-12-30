@@ -6,6 +6,7 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
+import android.media.session.MediaSession;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
 import android.os.Handler;
@@ -98,15 +99,31 @@ public class DotNotifications extends NotificationListenerService {
     /** Attività in corso per l'isola: chiamate, navigazione, timer, avanzamenti. */
     static List<IsolaItem> live(Context c) {
         List<IsolaItem> out = new ArrayList<>();
+        Map<StatusBarNotification, IsolaItem> now = new java.util.IdentityHashMap<>();
         for (StatusBarNotification n : raw) {
             if (n.getPackageName().equals(c.getPackageName())) continue;
-            try {
-                IsolaItem i = IsolaItem.live(c, n);
-                if (i != null) out.add(i);
+            IsolaItem i = null;
+            if (read.containsKey(n)) i = read.get(n);
+            else try {
+                i = IsolaItem.live(c, n);
             } catch (Exception ignored) {
             }
+            now.put(n, i);
+            if (i != null) out.add(i);
         }
+        read = now;
         return out;
+    }
+
+    /** Notifiche già lette: rileggerle ogni pochi secondi vorrebbe dire ricaricarne le icone ogni volta. */
+    private static Map<StatusBarNotification, IsolaItem> read = new java.util.IdentityHashMap<>();
+
+    /** C'è una notifica fissa di un'app Orologio messa dopo questo istante? Dice se il timer chiesto è partito davvero. */
+    static boolean clockSince(String pkg, long wall) {
+        for (StatusBarNotification n : raw) {
+            if (n.isOngoing() && n.getPostTime() >= wall && (n.getPackageName().equals(pkg) || IsolaItem.clockApp(n.getPackageName()))) return true;
+        }
+        return false;
     }
 
     /** Notifiche che suonano o vibrano, con l'importanza data da Android (4 = mostra già il suo banner). */
@@ -164,17 +181,17 @@ public class DotNotifications extends NotificationListenerService {
     }
 
     /** I prossimi brani, se il lettore li racconta. */
-    static List<android.media.session.MediaSession.QueueItem> queue(int max) {
-        List<android.media.session.MediaSession.QueueItem> out = new ArrayList<>();
+    static List<MediaSession.QueueItem> queue(int max) {
+        List<MediaSession.QueueItem> out = new ArrayList<>();
         try {
-            List<android.media.session.MediaSession.QueueItem> q = controller == null ? null : controller.getQueue();
+            List<MediaSession.QueueItem> q = controller == null ? null : controller.getQueue();
             if (q == null) return out;
             PlaybackState p = controller.getPlaybackState();
             long now = p == null ? -1 : p.getActiveQueueItemId();
             boolean after = false;
-            for (android.media.session.MediaSession.QueueItem i : q) if (i.getQueueId() == now) after = true;
+            for (MediaSession.QueueItem i : q) if (i.getQueueId() == now) after = true;
             boolean past = after;
-            for (android.media.session.MediaSession.QueueItem i : q) {
+            for (MediaSession.QueueItem i : q) {
                 if (past) {
                     if (i.getQueueId() == now) past = false;
                     continue;
@@ -296,12 +313,21 @@ public class DotNotifications extends NotificationListenerService {
     public void onListenerConnected() {
         instance = this;
         rebuild();
+        listenMedia(5);
+    }
+
+    /** Subito dopo un aggiornamento o l'accensione Android può rifiutare: si riprova invece di restare senza musica. */
+    private void listenMedia(int tries) {
+        if (instance != this) return;
         try {
             msm = (MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
             ComponentName me = new ComponentName(this, DotNotifications.class);
+            List<MediaController> now = msm.getActiveSessions(me);
+            msm.removeOnActiveSessionsChangedListener(sessions);
             msm.addOnActiveSessionsChangedListener(sessions, me, UI);
-            pickSession(msm.getActiveSessions(me));
-        } catch (Exception ignored) {
+            watch(now);
+        } catch (Exception e) {
+            if (tries > 0) UI.postDelayed(() -> listenMedia(tries - 1), 2000);
         }
     }
 
@@ -314,8 +340,12 @@ public class DotNotifications extends NotificationListenerService {
             if (msm != null) msm.removeOnActiveSessionsChangedListener(sessions);
         } catch (Exception ignored) {
         }
-        setController(null);
+        watch(null);
         notifyChanged();
+        try {
+            requestRebind(new ComponentName(this, DotNotifications.class)); // se l'ha staccato il sistema, si riattacca
+        } catch (Exception ignored) {
+        }
     }
 
     @Override
@@ -364,7 +394,9 @@ public class DotNotifications extends NotificationListenerService {
                 boolean chrono = ex != null && ex.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER);
                 int max = ex == null ? 0 : ex.getInt(Notification.EXTRA_PROGRESS_MAX, 0);
                 String k;
-                if (Notification.CATEGORY_CALL.equals(cat)) k = "call";
+                long[] time = chrono ? null : IsolaItem.time(this, n);
+                if (time != null) k = "timer";
+                else if (Notification.CATEGORY_CALL.equals(cat)) k = "call";
                 else if (Notification.CATEGORY_NAVIGATION.equals(cat)) k = "nav";
                 else if (Notification.CATEGORY_STOPWATCH.equals(cat) || Notification.CATEGORY_ALARM.equals(cat) || chrono) k = "timer";
                 else if (Notification.CATEGORY_PROGRESS.equals(cat) || max > 0) k = "progress";
@@ -381,8 +413,8 @@ public class DotNotifications extends NotificationListenerService {
                 if ("call".equals(k) && s.isEmpty()) s = T.t("Chiamata in corso");
                 kind = k;
                 text = s;
-                when = chrono ? no.when : 0;
-                down = chrono && android.os.Build.VERSION.SDK_INT >= 24 && ex.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN);
+                when = chrono ? no.when : time != null ? time[0] : 0;
+                down = time != null ? time[2] == 1 : chrono && android.os.Build.VERSION.SDK_INT >= 24 && ex.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN);
             }
         }
         ongoingKind = kind;
@@ -421,56 +453,122 @@ public class DotNotifications extends NotificationListenerService {
 
     // ---------- musica ----------
 
-    private final MediaSessionManager.OnActiveSessionsChangedListener sessions = this::pickSession;
+    private final MediaSessionManager.OnActiveSessionsChangedListener sessions = DotNotifications::watch;
 
-    /** Sceglie la sessione da mostrare: quella in riproduzione, altrimenti la più recente. */
-    private void pickSession(List<MediaController> list) {
-        MediaController best = null;
-        if (list != null) {
-            for (MediaController c : list) {
-                PlaybackState st = c.getPlaybackState();
-                if (st != null && st.getState() == PlaybackState.STATE_PLAYING) {
-                    best = c;
-                    break;
-                }
-            }
-            if (best == null && !list.isEmpty()) best = list.get(0);
+    /**
+     * Tutti i lettori aperti, ognuno con il suo ascolto. Android avvisa quando la lista cambia, non quando un lettore
+     * già in lista riparte: ascoltandone uno solo, la musica avviata dagli altri passava inosservata.
+     */
+    private static final Map<MediaSession.Token, Player> players = new HashMap<>();
+    private static long plays;
+
+    private static final class Player extends MediaController.Callback {
+        final MediaController c;
+        /** Quando è partito l'ultima volta (numero crescente), 0 = mai. */
+        long last;
+        boolean on;
+
+        Player(MediaController c) {
+            this.c = c;
         }
-        setController(best);
-    }
 
-    private static final MediaController.Callback CB = new MediaController.Callback() {
+        void look() {
+            boolean now = playing(c.getPlaybackState());
+            if (now && !on) last = ++plays;
+            on = now;
+        }
+
         @Override
         public void onPlaybackStateChanged(PlaybackState state) {
-            readMedia();
+            look();
+            choose();
         }
 
         @Override
         public void onMetadataChanged(MediaMetadata metadata) {
-            readMedia();
+            choose();
         }
 
         @Override
         public void onSessionDestroyed() {
-            setController(null);
+            players.remove(c.getSessionToken());
+            choose();
         }
-    };
+    }
 
-    private static void setController(MediaController c) {
-        if (controller != null) {
+    /** Anche mentre carica o salta la musica sta suonando: tra un brano e l'altro l'isola non deve sparire. */
+    static boolean playing(PlaybackState p) {
+        if (p == null) return false;
+        int s = p.getState();
+        return s == PlaybackState.STATE_PLAYING || s == PlaybackState.STATE_BUFFERING || s == PlaybackState.STATE_FAST_FORWARDING || s == PlaybackState.STATE_REWINDING
+                || s == PlaybackState.STATE_SKIPPING_TO_NEXT || s == PlaybackState.STATE_SKIPPING_TO_PREVIOUS || s == PlaybackState.STATE_SKIPPING_TO_QUEUE_ITEM;
+    }
+
+    private static void watch(List<MediaController> list) {
+        Map<MediaSession.Token, MediaController> now = new java.util.LinkedHashMap<>();
+        if (list != null) for (MediaController c : list) now.put(c.getSessionToken(), c);
+        for (MediaSession.Token t : new ArrayList<>(players.keySet())) {
+            if (now.containsKey(t)) continue;
+            Player p = players.remove(t);
             try {
-                controller.unregisterCallback(CB);
+                p.c.unregisterCallback(p);
             } catch (Exception ignored) {
             }
         }
-        controller = c;
-        if (c != null) {
+        for (Map.Entry<MediaSession.Token, MediaController> e : now.entrySet()) {
+            if (players.containsKey(e.getKey())) continue;
+            Player p = new Player(e.getValue());
+            players.put(e.getKey(), p);
             try {
-                c.registerCallback(CB, UI);
+                p.c.registerCallback(p, UI);
             } catch (Exception ignored) {
             }
+            p.look();
         }
+        choose();
+    }
+
+    /** Il lettore da mostrare: tra quelli che suonano l'ultimo partito, altrimenti l'ultimo che ha suonato. */
+    private static void choose() {
+        Player best = null;
+        for (Player p : players.values()) if (best == null || (p.on != best.on ? p.on : p.last > best.last)) best = p;
+        controller = best == null ? null : best.c;
         readMedia();
+    }
+
+    /** Per la diagnosi: nome dell'app, stato e se dichiara un titolo. Mai il titolo. */
+    static String sessions() {
+        StringBuilder b = new StringBuilder();
+        for (Player p : players.values()) {
+            PlaybackState st = p.c.getPlaybackState();
+            MediaMetadata md = p.c.getMetadata();
+            b.append("- ").append(p.c.getPackageName()).append(" stato=").append(st == null ? "?" : st.getState())
+                    .append(" titolo=").append(md == null ? "no" : title(md).isEmpty() ? "vuoto" : "sì").append(p.c == controller ? " (scelto)" : "").append('\n');
+        }
+        return b.length() == 0 ? "nessuno\n" : b.toString();
+    }
+
+    private static String title(MediaMetadata md) {
+        String t = str(md.getString(MediaMetadata.METADATA_KEY_TITLE));
+        if (t.isEmpty()) t = str(md.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE));
+        return t;
+    }
+
+    private static String artist(MediaMetadata md) {
+        for (String k : new String[]{MediaMetadata.METADATA_KEY_ARTIST, MediaMetadata.METADATA_KEY_ALBUM_ARTIST, MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE,
+                MediaMetadata.METADATA_KEY_AUTHOR, MediaMetadata.METADATA_KEY_ALBUM}) {
+            String t = str(md.getString(k));
+            if (!t.isEmpty()) return t;
+        }
+        return "";
+    }
+
+    private static Bitmap art(MediaMetadata md) {
+        for (String k : new String[]{MediaMetadata.METADATA_KEY_ALBUM_ART, MediaMetadata.METADATA_KEY_ART, MediaMetadata.METADATA_KEY_DISPLAY_ICON}) {
+            Bitmap b = md.getBitmap(k);
+            if (b != null) return b;
+        }
+        return null;
     }
 
     private static void readMedia() {
@@ -489,12 +587,10 @@ public class DotNotifications extends NotificationListenerService {
             mPkg = c.getPackageName();
             mState = st;
             mLong = md == null ? 0 : Math.max(0, md.getLong(MediaMetadata.METADATA_KEY_DURATION));
-            mPlaying = st != null && st.getState() == PlaybackState.STATE_PLAYING;
-            mTitle = md == null ? "" : str(md.getString(MediaMetadata.METADATA_KEY_TITLE));
-            mArtist = md == null ? "" : str(md.getString(MediaMetadata.METADATA_KEY_ARTIST));
-            if (mArtist.isEmpty() && md != null) mArtist = str(md.getString(MediaMetadata.METADATA_KEY_ALBUM));
-            Bitmap art = md == null ? null : md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
-            if (art == null && md != null) art = md.getBitmap(MediaMetadata.METADATA_KEY_ART);
+            mPlaying = playing(st);
+            mTitle = md == null ? "" : title(md);
+            mArtist = md == null ? "" : artist(md);
+            Bitmap art = md == null ? null : art(md);
             // copertina di ripiego del lettore (nota su fondo bianco): meglio la nostra, in tinta col widget
             mArt = art == null || placeholderArt(art) ? null : art;
         }

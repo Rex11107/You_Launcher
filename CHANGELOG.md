@@ -2,6 +2,25 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.59
+**Isola: correzioni**
+- **Musica**: compare con tutti i lettori. Prima ne ascoltava uno solo: se la musica partiva da un'altra app già aperta non se ne accorgeva. Ora si vede anche con brani senza titolo e tra un brano e l'altro.
+- **Musica sulla home**: compare sempre, anche con la barra di stato nascosta sulla home. Prima a volte credeva che fosse ancora aperto il lettore.
+- **Musica mandata via col dito**: torna quando la fai ripartire. Vale anche per chiamate e timer: la volta dopo ricompaiono.
+- **Ricarica**: al 100% il telefono stacca e riattacca la corrente da solo, e a ogni ripresa partiva l'avviso. Ora viene ignorata.
+- **Tocco sulla fotocamera**: la zona da toccare è più larga e torna da sola dopo lo sblocco, lo schermo intero e l'accensione.
+- **Timer**: compare subito, con il conto alla rovescia, e riconosce i formati nuovi delle app Orologio, anche in pausa. Se l'Orologio non conferma il timer, si apre la sua pagina.
+- Un errore nell'isola non può più chiudere la home.
+
+**Nuovo**
+- "Musica anche nella sua app": l'isola si vede anche mentre guardi il lettore. Si può spegnere.
+- "Diagnosi dell'isola": dice perché compare o no, da copiare se qualcosa non va. Contiene nomi di app, mai testi o titoli.
+
+**Impostazioni che restano aperte**
+- Se esci per una notifica o un'altra app, tornando alla home le ritrovi aperte allo stesso punto. Un secondo gesto Home le chiude.
+- Riaprendole entro 15 minuti ripartono dalla pagina in cui eri.
+- La home non si ricostruisce più a ogni rotazione fatta in un'altra app.
+
 ## 1.0.58
 **Isola attorno alla fotocamera: nuove funzioni** (Impostazioni → Notifiche → Isola, che ora ha una pagina sua)
 - **Nuovo aspetto**: resta nera in alto e in basso prende il colore della copertina o dell'app. Gli avvisi accendono un alone attorno. I tre aspetti di prima ci sono ancora.

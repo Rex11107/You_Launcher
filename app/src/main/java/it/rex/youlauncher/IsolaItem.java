@@ -4,6 +4,7 @@ import android.app.Notification;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.service.notification.StatusBarNotification;
 
 import java.util.ArrayList;
@@ -108,8 +109,10 @@ final class IsolaItem {
         int max = x.getInt(Notification.EXTRA_PROGRESS_MAX, 0);
         boolean busy = x.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE);
         CharSequence crit = x.getCharSequence("android.shortCriticalText"); // attività in diretta di Android 16
+        long[] time = chrono && no.when > 0 ? null : time(c, n);
         int kind;
-        if (Notification.CATEGORY_CALL.equals(cat)) kind = CALL;
+        if (time != null) kind = TIMER;
+        else if (Notification.CATEGORY_CALL.equals(cat)) kind = CALL;
         else if (Notification.CATEGORY_NAVIGATION.equals(cat)) kind = NAV;
         else if (Notification.CATEGORY_STOPWATCH.equals(cat) || chrono) kind = TIMER;
         else if (Notification.CATEGORY_PROGRESS.equals(cat) || max > 0 || busy || crit != null) kind = PROGRESS;
@@ -126,7 +129,11 @@ final class IsolaItem {
         i.text = i.note.text;
         if (i.title.isEmpty()) i.title = i.note.app;
         i.icon = kind == CALL ? 0xf0d4 : kind == TIMER ? 0xe425 : kind == PROGRESS ? 0xf090 : 0xe7f5;
-        if (chrono) {
+        if (time != null) {
+            i.when = time[0];
+            i.down = time[2] == 1;
+            if (i.when == 0) i.trail = clock(time[1]); // in pausa
+        } else if (chrono) {
             i.when = no.when;
             i.down = x.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN);
         }
@@ -142,6 +149,91 @@ final class IsolaItem {
             if (i.trail.isEmpty()) i.trail = brief(i.text);
         } else if (i.trail.isEmpty() && kind == PROGRESS) i.trail = eta(i.title + " " + i.text);
         return i;
+    }
+
+    private static final Pattern CLOCKS = Pattern.compile("clock|timer|alarm|stopwatch|orologio", Pattern.CASE_INSENSITIVE);
+    private static final Pattern GO_ON = Pattern.compile("riprendi|resume|continu|avvia|start", Pattern.CASE_INSENSITIVE), PAUSE = Pattern.compile("paus|sospendi", Pattern.CASE_INSENSITIVE);
+
+    static boolean clockApp(String pkg) {
+        return CLOCKS.matcher(pkg).find();
+    }
+
+    /**
+     * Tempo di un timer o di un cronometro che non usa il contatore classico delle notifiche: le app Orologio recenti lo mettono
+     * tra le "misure" delle attività in diretta di Android, quelle meno recenti in un disegno proprio.
+     * Restituisce {istante zero in ms, o 0 se è in pausa; tempo fermo in ms; 1 se conta alla rovescia}, o null.
+     */
+    static long[] time(Context c, StatusBarNotification n) {
+        Notification no = n.getNotification();
+        if (no.extras == null || !n.isOngoing()) return null;
+        long[] m = metric(no.extras, System.currentTimeMillis(), SystemClock.elapsedRealtime());
+        return m != null || !clockApp(n.getPackageName()) ? m : drawn(c, no);
+    }
+
+    @SuppressWarnings("deprecation")
+    static long[] metric(Bundle x, long wall, long up) {
+        try {
+            Object l = x.get("android.metrics");
+            Object[] all = l instanceof List ? ((List<?>) l).toArray() : l instanceof Object[] ? (Object[]) l : new Object[0];
+            int main = x.getInt("android.metrics.criticalIndex", 0);
+            for (int i = -1; i < all.length; i++) { // prima quella principale, poi le altre
+                int k = i < 0 ? main : i;
+                if (k < 0 || k >= all.length || !(all[k] instanceof Bundle)) continue;
+                Bundle v = ((Bundle) all[k]).getBundle("value");
+                if (v == null) continue;
+                long[] t = zero(v.getLong("zeroElapsedRealtime", -1), v.containsKey("pausedDuration") ? Math.max(0, v.getLong("pausedDuration")) : -1, v.getBoolean("countDown"), wall, up);
+                if (t != null) return t;
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    /** Da "tempo dall'accensione" a orologio; senza né l'uno né l'altro non è un tempo. */
+    static long[] zero(long zeroUp, long paused, boolean down, long wall, long up) {
+        if (zeroUp > 0) return new long[]{wall + zeroUp - up, 0, down ? 1 : 0};
+        return paused >= 0 ? new long[]{0, paused, down ? 1 : 0} : null;
+    }
+
+    /** Il cronometro dentro al disegno della notifica di un'app Orologio. */
+    @SuppressWarnings("deprecation")
+    private static long[] drawn(Context c, Notification no) {
+        for (android.widget.RemoteViews v : new android.widget.RemoteViews[]{no.contentView, no.bigContentView}) {
+            if (v == null) continue;
+            try {
+                android.widget.Chronometer k = chronometer(v.apply(c, new android.widget.FrameLayout(c)));
+                if (k == null) continue;
+                long up = SystemClock.elapsedRealtime(), left = k.getBase() - up;
+                boolean stop = false, run = false;
+                if (no.actions != null) for (Notification.Action a : no.actions) {
+                    if (a == null || a.title == null) continue;
+                    stop |= GO_ON.matcher(a.title).find();
+                    run |= PAUSE.matcher(a.title).find();
+                }
+                k.stop();
+                return zero(stop && !run ? -1 : k.getBase(), Math.abs(left), k.isCountDown(), System.currentTimeMillis(), up);
+            } catch (Exception ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static android.widget.Chronometer chronometer(android.view.View v) {
+        if (v.getVisibility() != android.view.View.VISIBLE) return null;
+        if (v instanceof android.widget.Chronometer) return (android.widget.Chronometer) v;
+        if (v instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++) {
+            android.widget.Chronometer k = chronometer(((android.view.ViewGroup) v).getChildAt(i));
+            if (k != null) return k;
+        }
+        return null;
+    }
+
+    /**
+     * Arrivati al 100% (o al limite scelto) molti telefoni staccano e riattaccano la corrente da soli: per Android è come se si
+     * togliesse e rimettesse il cavo. gap = da quanto era staccato (-1 se non si sa).
+     */
+    static boolean samePlug(long gap, int level) {
+        return gap >= 0 && (gap < 15000 || level >= 98 && gap < 30 * 60000L);
     }
 
     private static final Pattern MIN = Pattern.compile("(\\d{1,3})\\s?(min\\b|minut|mins\\b)", Pattern.CASE_INSENSITIVE);

@@ -178,6 +178,24 @@ final class IsolaPhone {
         }
     }
 
+    /** L'app Orologio che riceverà il timer; "" se Android farà scegliere. */
+    static String clock(Context c) {
+        try {
+            android.content.pm.ResolveInfo i = c.getPackageManager().resolveActivity(new Intent(AlarmClock.ACTION_SET_TIMER), 0);
+            return i == null || "android".equals(i.activityInfo.packageName) ? "" : i.activityInfo.packageName;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** Apre la pagina dei timer. */
+    static void timers(Context c) {
+        try {
+            c.startActivity(new Intent(AlarmClock.ACTION_SHOW_TIMERS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception ignored) {
+        }
+    }
+
     // ---------- attività (le stesse della pagina a sinistra) ----------
 
     static JSONArray tasks(SharedPreferences p) {

@@ -24,10 +24,10 @@ final class Backup {
     private static final List<String> SKIP = Arrays.asList(
             "themeApplied", "themeUndo", "wjson", "wt", "blurWallId", "askedLoc", "wcity", "layoutBeforeFit", "pagesBeforeFit",
             "stepDay", "stepBase", "stepLast", "stepAcc", "stepToday", "pendPos", "newsCache", "newsTime",
-            "pendIcon", "customIcons", "font", "focusUntil", "focusDndSet", "onboardPage", "crashAt", "crashNew", "layoutBad", "batTest");
+            "pendIcon", "customIcons", "font", "focusUntil", "focusDndSet", "onboardPage", "crashAt", "crashNew", "layoutBad", "batTest", "setPlace");
 
     // tipi attesi delle impostazioni lette come numeri o sì/no (le altre sono testi o insiemi)
-    private static final Set<String> BOOLS = new HashSet<>(Arrays.asList("isolaOn", "isolaStill", "isolaGlow", "isolaCharge", "shadeOn", "landIcon", "homeDepth", "unlockIn", "anim", "askedLoc", "dockInit",
+    private static final Set<String> BOOLS = new HashSet<>(Arrays.asList("isolaOn", "isolaStill", "isolaGlow", "isolaCharge", "isolaSelf", "shadeOn", "landIcon", "homeDepth", "unlockIn", "anim", "askedLoc", "dockInit",
             "drawerAll", "ghost", "labels", "panel", "scHint", "wall", "h24", "badges", "dockBg", "hideStatus", "locked", "focusDnd", "hardBlock", "onboarded", "hiddenLock", "hiddenSearch", "oneHand",
             "dimIcons", "newDot", "rowsFill", "smoothCorners", "tiltLight", "wallDim", "wallRipple", "wallScroll", "widgetLabels",
             "inboxSeen", "workSec", "cloudAll"));

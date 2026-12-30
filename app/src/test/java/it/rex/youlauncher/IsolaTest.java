@@ -77,4 +77,26 @@ public class IsolaTest {
         assertEquals(1.5f, IsolaPhone.amps(-1500), 0.001f);
         assertEquals(0f, IsolaPhone.amps(Integer.MIN_VALUE), 0f);
     }
+
+    @Test
+    public void chargerFlappingIsNotNews() {
+        assertEquals(false, IsolaItem.samePlug(-1, 100)); // mai staccato da quando si guarda
+        assertEquals(true, IsolaItem.samePlug(4000, 80));
+        assertEquals(true, IsolaItem.samePlug(10 * 60000, 100));
+        assertEquals(false, IsolaItem.samePlug(60000, 60));
+        assertEquals(false, IsolaItem.samePlug(3 * 3600000L, 99));
+    }
+
+    @Test
+    public void clockAppsTimes() {
+        long[] run = IsolaItem.zero(500000, -1, true, 1000000, 200000);
+        assertEquals(1300000, run[0]);
+        assertEquals(1, run[2]);
+        long[] stop = IsolaItem.zero(-1, 65000, true, 1000000, 200000);
+        assertEquals(0, stop[0]);
+        assertEquals("1:05", IsolaItem.clock(stop[1]));
+        assertEquals(null, IsolaItem.zero(-1, -1, true, 1, 1));
+        assertEquals(true, IsolaItem.clockApp("com.google.android.deskclock"));
+        assertEquals(false, IsolaItem.clockApp("com.spotify.music"));
+    }
 }

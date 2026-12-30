@@ -236,6 +236,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         cfgFont = cfg.fontScale;
         WidgetTile.bigText = Math.max(1f, Math.min(1.3f, cfg.fontScale));
         cfgWidth = cfg.screenWidthDp;
+        cfgNight = cfg.uiMode & Configuration.UI_MODE_NIGHT_MASK;
         prefs = getSharedPreferences("dot", MODE_PRIVATE);
         self = new java.lang.ref.WeakReference<>(this);
         ensureLayout();
@@ -506,7 +507,9 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     @Override
     protected void onResume() {
         super.onResume();
-        homeResumed = true;
+        homeResumed = shown = true;
+        leftAt = 0;
+        Isola.home();
         autoStacks();
         if (th.wall) {
             // lo sfondo può essere cambiato fuori dal launcher: si ricontrolla se è animato
@@ -526,7 +529,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     @Override
     protected void onPause() {
         super.onPause();
-        homeResumed = false;
+        homeResumed = shown = false;
+        Isola.home();
         updateTiltLight();
         updateLiveCover();
     }
@@ -544,6 +548,10 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     }
 
     private boolean homeResumed, homeFocused = true;
+    /** La home è davanti: serve all'isola, che vive nello stesso processo. */
+    static boolean shown;
+    /** Quando si è usciti verso un'altra app, 0 se siamo qui. */
+    private long leftAt;
 
     /**
      * Lo sfondo animato si muove solo quando la home è davvero in vista: niente pannelli aperti, nessuna
@@ -559,6 +567,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         super.onStop();
         IconLanding.end();
         wasStopped = true;
+        leftAt = android.os.SystemClock.elapsedRealtime();
+        if (settingsOpen) keepPlace();
         try {
             android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
             android.app.KeyguardManager km = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
@@ -644,10 +654,12 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         if (autoTheme(c)) return;
         // dimensioni dello schermo, densità o grandezza del testo cambiate: tutte le misure vanno ricalcolate
         boolean sizes = c.densityDpi != cfgDpi || c.fontScale != cfgFont || c.screenWidthDp != cfgWidth;
-        if (sizes || "auto".equals(prefs.getString("mode", "auto"))) recreate();
+        int night = c.uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        // solo se è cambiato il tema: ricostruirsi a ogni rotazione fatta in un'altra app rallentava il ritorno
+        if (sizes || night != cfgNight && "auto".equals(prefs.getString("mode", "auto"))) recreate();
     }
 
-    private int cfgDpi, cfgWidth;
+    private int cfgDpi, cfgWidth, cfgNight;
     private float cfgFont;
 
     @Override
@@ -675,6 +687,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         // Solo se eravamo già sulla home (Home premuto di nuovo): chiudi il cassetto o torna alla prima pagina.
         // Se invece si sta tornando da un'app, la home resta com'era, senza animazioni.
         // con un pannello (menù) aperto la finestra non ha il focus, ma siamo comunque sulla home
+        // le impostazioni invece si comportano come un'app: uscendo per una notifica o un'altra app si ritrovano dov'erano
+        if (settingsOpen && leftAt > 0 && android.os.SystemClock.elapsedRealtime() - leftAt < PLACE_MS) return;
         boolean alreadyHome = hasWindowFocus() | Sheet.dismissOpen();
         if (dragSrc >= 0) finishDrag(false);
         exitResize();
@@ -4742,8 +4756,9 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                                 widgetHub(page, col, row, 0);
                                 break;
                             case 2:
+                                boolean back = place() != null; // usciti da poco da una pagina: si ritrova quella
                                 showSettings();
-                                openSettingsPage(SP_HOME);
+                                if (!back) openSettingsPage(SP_HOME);
                                 break;
                             default: homeMenu(page, col, row); break;
                         }
@@ -10154,6 +10169,25 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         homeBox.setVisibility(View.INVISIBLE);
     }
 
+    private static final long PLACE_MS = 15 * 60000;
+
+    /** Pagina e punto in cui si è, per ritrovarli anche se Android chiude la home nel frattempo. */
+    private void keepPlace() {
+        if (settings == null) return;
+        prefs.edit().putString("setPlace", settingsPage + "|" + settings.scrollY() + "|" + System.currentTimeMillis()).apply();
+    }
+
+    private long[] place() {
+        try {
+            String[] p = prefs.getString("setPlace", "").split("\\|");
+            long ago = System.currentTimeMillis() - Long.parseLong(p[2]);
+            int page = Integer.parseInt(p[0]);
+            return page == SP_MAIN || pageTitle(page) == null || ago < 0 || ago > PLACE_MS ? null : new long[]{page, Integer.parseInt(p[1])};
+        } catch (RuntimeException e) {
+            return null; // mai salvato
+        }
+    }
+
     private void mountSettings() {
         if (settings == null) {
             settings = new SettingsScreen(this, th, this::settingsBack);
@@ -10168,14 +10202,19 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private void showSettings() {
         mountSettings();
         settings.leaving = false;
-        if (!settingsOpen) {
-            // si riparte sempre dall'elenco delle categorie, senza ricerca
-            settingsPage = SP_MAIN;
-            settingsQuery = "";
-            if (settingsSearch != null) settingsSearch.setText("");
+        if (settingsOpen) { // una modifica: si ridisegna la pagina restando dove si è
+            int y = settings.scrollY();
+            fillSettings();
+            settings.scrollTo(y);
+            return;
         }
+        // chi ne è uscito da poco senza volerlo ritrova la pagina e il punto; altrimenti si parte dall'elenco
+        long[] place = place();
+        settingsPage = place == null ? SP_MAIN : (int) place[0];
+        settingsQuery = "";
+        if (settingsSearch != null) settingsSearch.setText("");
         fillSettings();
-        if (settingsOpen) return;
+        settings.scrollTo(place == null ? 0 : (int) place[1]);
         settingsOpen = true;
 
         settings.bringToFront();
@@ -10189,6 +10228,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     private void closeSettings() {
         if (settings == null || !settingsOpen) return;
+        keepPlace();
         settingsOpen = false;
         settings.leaving = true;
         hideSettingsKeyboard();
@@ -11211,7 +11251,35 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         isolaPick(st, SectionIcons.PLAY, T.t("Di lato sulla musica"), "isolaSide", 0, new String[]{T.t("La manda via"), T.t("Cambia brano")});
         isolaToggle(st, SectionIcons.PLAY, T.t("Ferma le animazioni a riposo"), T.t("Dopo qualche secondo le barre della musica si fermano: consuma meno"), "isolaStill", true);
         isolaApps(st, T.t("App senza isola"), Isola.SKIP, T.t(" app escluse"));
+        isolaToggle(st, SectionIcons.PLAY, T.t("Musica anche nella sua app"), T.t("Mostra l'isola pure mentre guardi il lettore che sta suonando"), "isolaSelf", true);
+        st.row(SectionIcons.INFO, T.t("Diagnosi dell'isola"), T.t("Perché compare o no, da copiare se qualcosa non va"), this::isolaReport);
         st.note(T.t("Tocca per aprire, tieni premuto per andare all'app, tira in su per chiudere, di lato per mandarla via. Nella musica aperta tira ancora in giù per volume e prossimi brani. In orizzontale, a schermo intero e sulla schermata di blocco non compare."));
+    }
+
+    private void isolaReport() {
+        final String log = Isola.report();
+        TextView v = new TextView(this);
+        v.setText(log);
+        v.setTextColor(th.sub);
+        v.setTypeface(th.bodyFace);
+        v.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        v.setPadding(px(4), px(4), px(4), px(4));
+        TextView copy = new TextView(this);
+        copy.setText(T.t("Copia"));
+        copy.setGravity(Gravity.CENTER);
+        copy.setTextColor(th.onAccent);
+        copy.setTypeface(th.labelFace);
+        copy.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(th.accent);
+        g.setCornerRadius(px(24));
+        copy.setBackground(g);
+        copy.setOnClickListener(x -> {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("You Launcher", log));
+            toast(T.t("Diagnosi copiata: contiene nomi di app, non testi né titoli"));
+        });
+        Sheet.custom(this, th, T.t("Diagnosi dell'isola"), copy, px(48), v);
     }
 
     private void isolaToggle(SettingsScreen st, String[] icon, String title, String what, String key, boolean def) {

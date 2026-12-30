@@ -1123,8 +1123,7 @@ final class IsolaView extends FrameLayout {
         final Context c = getContext();
         add(-1, T.t("Avvia"), 0, 1, 1, () -> {
             host.buzz(true);
-            if (IsolaPhone.timer(c, Math.round(minutes))) go(COMPACT);
-            else android.widget.Toast.makeText(c, T.t("Nessuna app Orologio può avviare il timer"), android.widget.Toast.LENGTH_SHORT).show();
+            if (!Isola.timer(Math.round(minutes))) android.widget.Toast.makeText(c, T.t("Nessuna app Orologio può avviare il timer"), android.widget.Toast.LENGTH_SHORT).show();
         });
         boolean lit = Isola.torchOn(), loud = IsolaPhone.sounds(c);
         add(0, T.t("Torcia"), lit ? 0xf00b : 0xf00a, lit ? 1 : 0, 1, () -> IsolaPhone.torchTo(c, !Isola.torchOn()));
@@ -1659,7 +1658,7 @@ final class IsolaView extends FrameLayout {
         }
         if (stage == OPEN) {
             if (a.kind == IsolaItem.PANEL) return;
-            if (a.kind == IsolaItem.MEDIA || a.note != null) host.open(a);
+            if (a.kind == IsolaItem.MEDIA || a.note != null || !a.pkg.isEmpty()) host.open(a);
             else go(COMPACT);
         } else if (a.line() && a.kind != IsolaItem.CHARGE) { // niente da aprire: scuote la testa
             slide.velocity = 900 * dp;
