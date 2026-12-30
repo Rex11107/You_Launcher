@@ -235,6 +235,17 @@ public class DotNotifications extends NotificationListenerService {
         }
     }
 
+    /** Di importanza minima: nemmeno Android ne mostra l'icona in alto. */
+    static boolean minor(StatusBarNotification n) {
+        DotNotifications s = instance;
+        try {
+            Ranking r = new Ranking();
+            return s != null && s.getCurrentRanking().getRanking(n.getKey(), r) && r.getImportance() <= android.app.NotificationManager.IMPORTANCE_MIN;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /** Cambia ogni volta che cambiano le notifiche. */
     static int stamp;
 

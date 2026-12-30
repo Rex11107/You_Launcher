@@ -181,7 +181,7 @@ final class IsolaView extends FrameLayout {
     }
 
     private float openW() {
-        return Math.min(W() - 16 * dp, look.wide * dp);
+        return rolls() ? W() : Math.min(W() - 16 * dp, look.wide * dp);
     }
 
     /** Lato delle icone sulla riga della fotocamera; il centro non cambia mai, così restano concentriche agli angoli. */
@@ -285,7 +285,7 @@ final class IsolaView extends FrameLayout {
     }
 
     private float targetW() {
-        return stage == HIDDEN ? cr * 2 : stage == COMPACT ? compactW() : stage == PEEK ? (flat() ? lineW() : rail() ? Math.min(openW(), Math.max(lineW(), 300 * dp)) : Math.min(openW(), 360 * dp)) : openW();
+        return stage == HIDDEN ? cr * 2 : docked(stage) ? docks() : stage == COMPACT ? compactW() : stage == PEEK ? (flat() ? lineW() : rail() ? Math.min(openW(), Math.max(lineW(), 300 * dp)) : Math.min(openW(), 360 * dp)) : openW();
     }
 
     private float targetH() {
@@ -303,7 +303,40 @@ final class IsolaView extends FrameLayout {
 
     // ---------- fascia: attaccata al bordo in alto, larga quanto lo schermo ----------
 
-    private static final int EDGE = 12, BELOW = 5;
+    /** Misure scelte per la fascia: restano anche mentre si stacca, quando bar non c'è già più. */
+    private float edgeDp = 12, tallDp = 5, curve = 100, size = 100, gapDp = 9;
+    private int fill;
+
+    /** Aperta non si stacca: è la fascia stessa che si allunga verso il basso. */
+    private boolean rolls() {
+        return band() && bar.stay && rail();
+    }
+
+    /** Da dove parte il contenuto: il bordo della forma staccata, anche quando la fascia arriva più su. */
+    private float oy;
+
+    private boolean docked(int st) {
+        return st == COMPACT ? band() : st != HIDDEN && rolls();
+    }
+
+    private float docks() {
+        if (a.kind != IsolaItem.PANEL) barW(); // decide anche quali elementi ci stanno
+        return W();
+    }
+
+    private float u() {
+        return dp * size / 100f;
+    }
+
+    private float gap() {
+        return gapDp * dp;
+    }
+
+    /** Caratteri degli elementi della barra: la loro grandezza non dipende dai testi dell'isola. */
+    private void small(Typeface f, float sp) {
+        tp.setTypeface(f);
+        tp.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp * size / 100f, getResources().getDisplayMetrics()));
+    }
 
     private boolean band() {
         return bar != null && bar.band;
@@ -311,7 +344,7 @@ final class IsolaView extends FrameLayout {
 
     /** Quanto il contenuto sta lontano dagli angoli dello schermo. */
     private float edge() {
-        return EDGE * dp * clamp(dock.value);
+        return mix(edgeDp, 3, clamp(open.value)) * dp * clamp(dock.value); // aperta si allinea a ciò che c'è sotto
     }
 
     private float lx() {
@@ -337,13 +370,14 @@ final class IsolaView extends FrameLayout {
             p.addRoundRect(t, r, r, Path.Direction.CW);
             return;
         }
-        float up = r * (1 - k), sx = mix(r, (52 * look.roundC / 100f) * dp + grow, k), sy = mix(r, s.height() * 0.8f * look.roundC / 100f + grow, k);
+        float o = clamp(open.value), up = r * (1 - k), low = Math.min(s.height(), cy + base / 2f + tallDp * dp);
+        float sx = mix(r, mix(52 * curve / 100f * dp, look.round * dp, o) + grow, k), sy = mix(r, mix(low * 0.8f * Math.min(1.2f, curve / 100f), look.round * dp, o) + grow, k);
         p.addRoundRect(t, new float[]{up, up, up, up, sx, sy, sx, sy}, Path.Direction.CW);
     }
 
     /** Superficie di arrivo più le bolle: dove il dito conta. */
     RectF touch() {
-        if (stage == COMPACT && band()) return new RectF(0, 0, W(), top(base) + base + BELOW * dp);
+        if (docked(stage)) return new RectF(0, 0, W(), top(targetH()) + targetH() + (stage == OPEN ? 5 : tallDp) * dp);
         float tw = targetW(), t0 = top(targetH());
         RectF r = new RectF(left(tw), t0, left(tw) + tw, t0 + targetH());
         if (stage == COMPACT && b != null && second) r.right = Math.min(W(), r.right + look.gap * dp + base);
@@ -405,7 +439,7 @@ final class IsolaView extends FrameLayout {
         else {
             boolean changed = buttons();
             // niente di nuovo: rilanciare le molle ogni volta consumerebbe batteria per restare fermi
-            if (changed || !same || news || Math.abs(targetW() - w.target) > dp || Math.abs(targetH() - h.target) > dp || (second && !band()) != (split.target > 0.5f) || (third && !band()) != (split2.target > 0.5f) || (stage == COMPACT && band()) != (dock.target > 0.5f)) go(stage);
+            if (changed || !same || news || Math.abs(targetW() - w.target) > dp || Math.abs(targetH() - h.target) > dp || (second && !band()) != (split.target > 0.5f) || (third && !band()) != (split2.target > 0.5f) || docked(stage) != (dock.target > 0.5f)) go(stage);
         }
     }
 
@@ -444,7 +478,7 @@ final class IsolaView extends FrameLayout {
         }
         open.tune((grow ? 260f : 420f) * fast(), 1f, 0.004f).to(st == OPEN ? 1f : 0f, null);
         peek.tune(300f, 1f, 0.004f).to(st == PEEK ? 1f : 0f, null);
-        dock.tune(st == COMPACT ? 260f : 420f, st == COMPACT ? 0.9f : 1f, 0.002f).to(st == COMPACT && band() ? 1f : 0f, null);
+        dock.tune(docked(st) ? 260f : 420f, docked(st) ? 0.9f : 1f, 0.002f).to(docked(st) ? 1f : 0f, null);
         boolean two = st == COMPACT && second && !band(), tre = st == COMPACT && third && !band();
         split.tune(210f, two ? 0.62f : 1f, 0.004f).to(two ? 1f : 0f, () -> {
             if (!second) b = null;
@@ -485,6 +519,11 @@ final class IsolaView extends FrameLayout {
             a = b = d = null;
             host.gone();
         }
+    }
+
+    /** Torna piccola, se era aperta. */
+    void close() {
+        if (stage == OPEN) go(COMPACT);
     }
 
     /** C'è un tempo che cambia ogni secondo. */
@@ -540,8 +579,17 @@ final class IsolaView extends FrameLayout {
 
     /** Quanto la superficie è colorata: 0 nera come la fotocamera, 1 del tema. */
     private float hue() {
-        return look.style == 0 || look.style == 3 ? 0f : look.style == 2 ? 1f : clamp(open.value * 1.4f);
+        float own = look.style == 0 || look.style == 3 ? 0f : look.style == 2 ? 1f : clamp(open.value * 1.4f);
+        return fill == 1 ? mix(own, 1f, closed()) : own;
     }
+
+    /** Quanto è barra e basta: niente avvisi, niente di aperto. È lì che vale il fondo scelto per la barra. */
+    private float closed() {
+        return (band() ? clamp(dock.value) : bar != null ? 1f : 0f) * (1 - clamp(Math.max(open.value, peek.value) * 1.6f));
+    }
+
+    /** Senza fondo: i testi sono quelli dello sfondo della home. */
+    private boolean bare;
 
     /** Superficie tinta con il colore principale: da sola, sopra a qualsiasi app, un grigio neutro sembrerebbe spento. */
     private final int card;
@@ -551,10 +599,12 @@ final class IsolaView extends FrameLayout {
     }
 
     private int fg(float q) {
+        if (bare) return 0xFF000000 | th.onWall;
         return q < 0.5f ? (pale() ? 0xFF1B1B1F : 0xFFFFFFFF) : 0xFF000000 | th.onTile;
     }
 
     private int dimFg(float q) {
+        if (bare) return Theme.alpha(th.onWall, 0.75f);
         return q < 0.5f ? (pale() ? 0xFF46464F : 0xFFC4C7C5) : 0xFF000000 | th.sub;
     }
 
@@ -579,6 +629,7 @@ final class IsolaView extends FrameLayout {
     }
 
     private int accent(IsolaItem i, float q) {
+        if (bare) return 0xFF000000 | th.onWall;
         return q < 0.5f ? pal(i).tone(Palette.A1, pale() ? 40 : 80) : 0xFF000000 | th.accent;
     }
 
@@ -619,10 +670,13 @@ final class IsolaView extends FrameLayout {
     private void paint(Canvas c) {
         slides.clear();
         if (a == null) return;
+        float none = fill >= 2 ? closed() : 0; // quanto manca del fondo pieno
+        bare = fill == 3 && none > 0.5f;
         float q = hue(), o = clamp(open.value), p = clamp(peek.value) * (1 - o);
         float in0 = clamp(dock.value), grow = press.value * 0.035f * (1 - in0), W = w.value * (1 + grow), H = h.value * (1 + (h.value < base * 1.3f ? grow : 0));
         float l = left(W) + slide.value * 0.35f * (1 - in0), tp0 = top(h.value) - (h.value < base * 1.3f ? h.value * grow / 2 : 0);
-        s.set(l, mix(tp0, -4 * dp, in0), l + W, tp0 + H + BELOW * dp * in0); // un filo oltre il bordo, così lassù non si vede nessuna linea
+        oy = tp0;
+        s.set(l, mix(tp0, -4 * dp, in0), l + W, tp0 + H + mix(tallDp, 5, o) * dp * in0); // un filo oltre il bordo, così lassù non si vede nessuna linea
         // la parte verso cui si tira si allunga di più: la fotocamera resta sempre coperta
         if (slide.value > 0) s.left = Math.min(s.left, cx - cr - 6 * dp);
         else s.right = Math.max(s.right, cx + cr + 6 * dp);
@@ -632,13 +686,14 @@ final class IsolaView extends FrameLayout {
         if (split2.value > 0.01f && d != null) bubble(-1, split2.value);
         shape(path, r, 0);
         if (halo.value > 0.01f) halo(c, q, r);
-        if (look.style == 2 || q > 0.01f) shadow(c, q, r);
+        if ((look.style == 2 || q > 0.01f) && none < 0.01f) shadow(c, q, r);
         pt.setStyle(Paint.Style.FILL);
         pt.setShader(null);
         // aperta c'è da leggere: sotto al 94% ciò che sta dietro si mescolerebbe ai testi
-        pt.setColor(Theme.alpha(surface(q), mix(look.alpha / 100f, Math.max(0.94f, look.alpha / 100f), o)));
+        pt.setColor(Theme.alpha(surface(q), mix(look.alpha / 100f, Math.max(0.94f, look.alpha / 100f), o) * (1 - none)));
         c.drawPath(path, pt);
-        if (look.edge > 0) {
+        if (fill == 2 && none > 0.01f) fade(c, q, none);
+        if (look.edge > 0 && none < 0.5f) {
             pt.setStyle(Paint.Style.STROKE);
             pt.setStrokeWidth(look.edge * 0.8f * dp);
             pt.setColor(look.edgeInk == 1 ? Theme.alpha(fg(q), 0.38f) : accent(a, q));
@@ -650,7 +705,7 @@ final class IsolaView extends FrameLayout {
             pt.setStyle(Paint.Style.FILL);
         }
         if (look.style == 3 && o > 0.02f) light(c, o, r);
-        if (q > 0.01f || look.back != 0 || look.alpha < 100) { // la fotocamera è nera: un disco un po' più grande la fa sembrare voluta
+        if (!bare && (q > 0.01f || look.back != 0 || look.alpha < 100)) { // la fotocamera è nera: un disco un po' più grande la fa sembrare voluta
             pt.setColor(0xFF000000);
             c.drawCircle(cx, cy, cr + 1.5f * dp, pt);
         }
@@ -698,12 +753,14 @@ final class IsolaView extends FrameLayout {
         int key = (col * 31 + bottom) * 31 + look.light;
         if (lit == null || key != litKey) {
             litKey = key;
-            lit = new LinearGradient(0, s.top + base, 0, bottom, new int[]{Theme.alpha(col, 0f), Theme.alpha(col, 0.35f * look.light / 100f), Theme.alpha(col, 0.95f * look.light / 100f)}, new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP);
+            lit = new LinearGradient(0, oy + base, 0, bottom, new int[]{Theme.alpha(col, 0f), Theme.alpha(col, 0.35f * look.light / 100f), Theme.alpha(col, 0.95f * look.light / 100f)}, new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP);
         }
         pt.setColor(0xFF000000);
         pt.setAlpha(Math.round(255 * o));
         pt.setShader(lit);
-        c.drawRoundRect(s, r, r, pt);
+        pill.rewind();
+        shape(pill, r, 0);
+        c.drawPath(pill, pt);
         pt.setShader(null);
         pt.setAlpha(255);
     }
@@ -740,6 +797,26 @@ final class IsolaView extends FrameLayout {
             path.quadTo((x1 + x2) / 2, cy - up * mid, x1, cy - up * y1);
             path.close();
         }
+    }
+
+    private LinearGradient fade;
+    private int fadeKey;
+
+    /** Fondo sfumato: pieno dove ci sono i testi, poi si perde nello sfondo. */
+    private void fade(Canvas c, float q, float k) {
+        int col = surface(q), key = (col * 31 + Math.round(s.bottom)) * 31 + look.alpha;
+        float end = s.bottom + 18 * dp;
+        if (fade == null || key != fadeKey) {
+            fadeKey = key;
+            float m = Math.min(0.85f, (cy + 10 * dp) / end), al = look.alpha / 100f;
+            fade = new LinearGradient(0, 0, 0, end, new int[]{Theme.alpha(col, al), Theme.alpha(col, 0.86f * al), Theme.alpha(col, 0.4f * al), Theme.alpha(col, 0f)}, new float[]{0f, m, (1 + m) / 2, 1f}, Shader.TileMode.CLAMP);
+        }
+        pt.setColor(0xFF000000);
+        pt.setAlpha(Math.round(255 * k));
+        pt.setShader(fade);
+        c.drawRect(0, 0, W(), end, pt);
+        pt.setShader(null);
+        pt.setAlpha(255);
     }
 
     private void innerIcon(Canvas c, IsolaItem i, int side, float q, float k) {
@@ -789,8 +866,8 @@ final class IsolaView extends FrameLayout {
         }
         float P = a.line() ? 0 : clamp(peek.value);
         float z0 = ic(), x0 = lx() + inset(0), y0 = cy, big = look.icon / (float) Look.ICON;
-        float z1 = 42 * dp, x1 = s.left + 16 * dp + z1 / 2, y1 = s.top + base + 24 * dp;
-        float z2 = leadOpen(), x2 = s.left + 18 * dp + z2 / 2, y2 = s.top + base + 8 * dp + z2 / 2;
+        float z1 = 42 * dp, x1 = s.left + 16 * dp + z1 / 2, y1 = oy + base + 24 * dp;
+        float z2 = leadOpen(), x2 = s.left + 18 * dp + z2 / 2, y2 = oy + base + 8 * dp + z2 / 2;
         float z = mix(mix(z0, z1 * big, P), z2 * big, open.value), x = mix(mix(x0, x1, P), x2, open.value), y = mix(mix(y0, y1, P), y2, open.value);
         if (a.kind == IsolaItem.CHARGE && o > 0.02f) { // aperta: il livello è l'anello attorno al fulmine
             int col = a.tint == Theme.RED ? small(a, q) : accent(a, q);
@@ -967,45 +1044,54 @@ final class IsolaView extends FrameLayout {
     /** Sulla home: ora, meteo, notifiche, rete e batteria stanno qui, insieme a ciò che è in corso. null = isola normale. */
     void bar(IsolaBar k) {
         bar = k;
+        if (k != null) {
+            edgeDp = k.edge;
+            tallDp = k.tall;
+            curve = k.curve;
+            size = k.size;
+            gapDp = k.gap;
+            fill = k.fill == 2 && !k.band ? 0 : k.fill; // sfumare una pillola non avrebbe senso
+        } else if (dock.value < 0.01f) fill = 0;
         invalidate();
     }
 
-    private static final int BAR_GAP = 9;
 
     private float part(String id) {
-        font(th.labelFace, 14);
+        small(th.labelFace, 14);
         switch (id) {
-            case "time": return tp.measureText(bar.time);
+            case "time":
+                clock();
+                return tp.measureText(bar.time);
             case "date": return tp.measureText(bar.date);
-            case "weather": return bar.temp.isEmpty() ? 0 : 20 * dp + tp.measureText(bar.temp);
-            case "event": return bar.event.isEmpty() ? 0 : Math.min(96 * dp, tp.measureText(bar.event));
-            case "alarm": return bar.alarm.isEmpty() ? 0 : 18 * dp + tp.measureText(bar.alarm);
-            case "notes": return bar.count == 0 ? 0 : bar.icons.isEmpty() ? 16 * dp : (bar.icons.size() * 18 - 3) * dp + (bar.count > bar.icons.size() ? 2 * dp + tp.measureText("+" + (bar.count - bar.icons.size())) : 0);
-            case "ring": return bar.ring == 0 ? 0 : 15 * dp;
-            case "net": return bar.net == IsolaBar.NONE ? 0 : 16 * dp;
-            case "batt": return tp.measureText(String.valueOf(bar.battery)) + (bar.charging ? 24 : 14) * dp;
+            case "weather": return bar.temp.isEmpty() ? 0 : bar.weather == 2 ? 17 * u() : (bar.weather == 1 ? 0 : 20 * u()) + tp.measureText(bar.temp);
+            case "event": return bar.event.isEmpty() ? 0 : Math.min(96 * u(), tp.measureText(bar.event));
+            case "alarm": return bar.alarm.isEmpty() ? 0 : 18 * u() + tp.measureText(bar.alarm);
+            case "notes": return bar.count == 0 ? 0 : bar.notes == 2 ? 7 * u() : bar.notes == 1 ? Math.max(18 * u(), tp.measureText(String.valueOf(bar.count)) + 11 * u()) : bar.icons.isEmpty() ? 16 * u() : (bar.icons.size() * 18 - 3) * u() + (bar.count > bar.icons.size() ? 2 * u() + tp.measureText("+" + (bar.count - bar.icons.size())) : 0);
+            case "ring": return bar.ring == 0 ? 0 : 15 * u();
+            case "net": return bar.net == IsolaBar.NONE ? 0 : 16 * u();
+            case "batt": return bar.batt == 1 ? tp.measureText(bar.battery + "%") + (bar.charging ? 13 * u() : 0) : bar.batt == 2 ? 25 * u() : bar.batt == 3 ? 18 * u() : tp.measureText(String.valueOf(bar.battery)) + (bar.charging ? 24 : 14) * u();
             default: return 0;
         }
     }
 
     /** Margini: dentro ci sono l'icona di ciò che è in corso a sinistra e il suo stato a destra. */
     private float barPad(boolean right) {
-        if (a.kind == IsolaItem.HOME) return band() ? 12 * dp : Math.max(14 * dp, base * 0.36f * look.roundC / 100f);
+        if (a.kind == IsolaItem.HOME) return band() ? 14 * dp : Math.max(14 * dp, base * 0.36f * look.roundC / 100f);
         if (!right) return inset(0) + ic() / 2 + 8 * dp + (band() && third ? ic() + 6 * dp : 0);
         float tr = trailW(a);
         return (band() && second ? ic() + 8 * dp : 0) + (tr > 0 ? 11 * dp + tr + 10 * dp : a.kind == IsolaItem.NOTE && (a.face != null || !a.code.isEmpty()) ? inset(0) + ic() / 2 + 8 * dp : 14 * dp);
     }
 
     private float barW() {
-        float room = Math.min(cx, W() - cx) - cr - 8 * dp - (band() ? EDGE * dp : 8 * dp + (second || third ? base + look.gap * dp : 0)), side = 0;
+        float room = Math.min(cx, W() - cx) - cr - 8 * dp - (band() ? edgeDp * dp : 8 * dp + (second || third ? base + look.gap * dp : 0)), side = 0;
         for (int k = 0; k < 2; k++) {
             String[] ids = k == 0 ? bar.left : bar.right;
             float[] ws = new float[ids.length];
             for (int i = 0; i < ids.length; i++) ws[i] = part(ids[i]);
             float pad = barPad(k == 1), sum = pad;
-            List<Integer> in = IsolaBar.fit(ws, BAR_GAP * dp, room - pad, k == 1);
+            List<Integer> in = IsolaBar.fit(ws, gap(), room - pad, k == 1);
             for (int i : in) sum += ws[i];
-            sum += Math.max(0, in.size() - 1) * BAR_GAP * dp;
+            sum += Math.max(0, in.size() - 1) * gap();
             if (k == 0) barL = in;
             else barR = in;
             side = Math.max(side, sum);
@@ -1020,7 +1106,7 @@ final class IsolaView extends FrameLayout {
         for (int i : barL) {
             if (i >= bar.left.length) continue;
             draw(c, bar.left[i], x, q, al);
-            x += part(bar.left[i]) + BAR_GAP * dp;
+            x += part(bar.left[i]) + gap();
         }
         x = s.right - edge() - barPad(true);
         for (int k = barR.size() - 1; k >= 0; k--) {
@@ -1028,63 +1114,114 @@ final class IsolaView extends FrameLayout {
             if (i >= bar.right.length) continue;
             x -= part(bar.right[i]);
             draw(c, bar.right[i], x, q, al);
-            x -= BAR_GAP * dp;
+            x -= gap();
         }
     }
 
     private void draw(Canvas c, String id, float x, float q, float al) {
-        float y = cy + 5 * dp;
-        int f = fg(q);
-        font(th.labelFace, 14);
+        float y = cy + 5 * u();
+        int f = bar.tint ? accent(null, q) : fg(q);
+        small(th.labelFace, 14);
         switch (id) {
-            case "time": line(c, bar.time, x, y, 90 * dp, f, al); break;
-            case "date": line(c, bar.date, x, y, 120 * dp, f, al); break;
-            case "event": line(c, bar.event, x, y, 97 * dp, accent(null, q), al); break;
+            case "time":
+                clock();
+                line(c, bar.time, x, cy + (bar.clock == 1 ? 7 : 5) * u(), 120 * u(), f, al);
+                break;
+            case "date": line(c, bar.date, x, y, 120 * u(), f, al); break;
+            case "event": line(c, bar.event, x, y, 97 * u(), accent(null, q), al); break;
             case "weather":
-                Symbols.draw(c, bar.sky, x + 8 * dp, cy, 17 * dp, pt, Theme.alpha(accent(null, q), al), true);
-                line(c, bar.temp, x + 20 * dp, y, 60 * dp, f, al);
+                if (bar.weather != 1) Symbols.draw(c, bar.sky, x + 8 * u(), cy, 17 * u(), pt, Theme.alpha(accent(null, q), al), true);
+                if (bar.weather != 2) line(c, bar.temp, x + (bar.weather == 1 ? 0 : 20 * u()), y, 60 * u(), f, al);
                 break;
             case "alarm":
-                Symbols.draw(c, 0xe855, x + 7 * dp, cy, 15 * dp, pt, Theme.alpha(dimFg(q), al), true);
-                line(c, bar.alarm, x + 18 * dp, y, 70 * dp, f, al);
+                Symbols.draw(c, 0xe855, x + 7 * u(), cy, 15 * u(), pt, Theme.alpha(dimFg(q), al), true);
+                line(c, bar.alarm, x + 18 * u(), y, 70 * u(), f, al);
                 break;
-            case "ring": Symbols.draw(c, bar.ring, x + 7.5f * dp, cy, 15 * dp, pt, Theme.alpha(dimFg(q), al), true); break;
+            case "ring": Symbols.draw(c, bar.ring, x + 7.5f * u(), cy, 15 * u(), pt, Theme.alpha(dimFg(q), al), true); break;
             case "notes":
-                if (bar.icons.isEmpty()) {
-                    Symbols.draw(c, 0xe7f5, x + 8 * dp, cy, 16 * dp, pt, Theme.alpha(f, al), true);
+                if (bar.notes == 2) {
+                    pt.setStyle(Paint.Style.FILL);
+                    pt.setColor(Theme.alpha(accent(null, q), al));
+                    c.drawCircle(x + 3.5f * u(), cy, 3.5f * u(), pt);
                     break;
                 }
-                for (Drawable d : bar.icons) {
-                    drawable(c, d, x + 7.5f * dp, cy, 15 * dp, f, al);
-                    x += 18 * dp;
+                if (bar.notes == 1) {
+                    float ww = part("notes"), hh = 9 * u();
+                    t.set(x, cy - hh, x + ww, cy + hh);
+                    pt.setStyle(Paint.Style.FILL);
+                    pt.setColor(Theme.alpha(accent(null, q), (bare ? 0.25f : 1f) * al));
+                    c.drawRoundRect(t, hh, hh, pt);
+                    small(th.labelFace, 13);
+                    String n = String.valueOf(bar.count);
+                    line(c, n, x + (ww - tp.measureText(n)) / 2, cy + 4.6f * u(), 60 * u(), bare ? f : surface(q), al);
+                    break;
                 }
-                if (bar.count > bar.icons.size()) line(c, "+" + (bar.count - bar.icons.size()), x - dp, y, 40 * dp, dimFg(q), al);
+                if (bar.icons.isEmpty()) {
+                    Symbols.draw(c, 0xe7f5, x + 8 * u(), cy, 16 * u(), pt, Theme.alpha(f, al), true);
+                    break;
+                }
+                for (int i = 0; i < bar.icons.size(); i++) {
+                    Drawable d = bar.icons.get(i);
+                    if (d == null) Symbols.draw(c, IsolaBar.STAND[bar.fake ? i % 3 : 3], x + 7.5f * u(), cy, 15 * u(), pt, Theme.alpha(f, al), true); // l'app non ha dato un'icona leggibile
+                    else drawable(c, d, x + 7.5f * u(), cy, 15 * u(), f, al);
+                    x += 18 * u();
+                }
+                if (bar.count > bar.icons.size()) line(c, "+" + (bar.count - bar.icons.size()), x - u(), y, 40 * u(), dimFg(q), al);
                 break;
             case "net":
-                if (bar.net == IsolaBar.PLANE) Symbols.draw(c, 0xe539, x + 8 * dp, cy, 16 * dp, pt, Theme.alpha(f, al), true);
-                else if (bar.net == IsolaBar.WIFI) waves(c, x + 8 * dp, bar.level, f, al);
+                if (bar.net == IsolaBar.PLANE) Symbols.draw(c, 0xe539, x + 8 * u(), cy, 16 * u(), pt, Theme.alpha(f, al), true);
+                else if (bar.net == IsolaBar.WIFI) waves(c, x + 8 * u(), bar.level, f, al);
                 else bars4(c, x, bar.level, f, al);
                 break;
             case "batt":
-                level(c, x, part("batt"), q, al);
+                if (bar.batt == 0) {
+                    level(c, x, part("batt"), q, al);
+                    break;
+                }
+                int col = bar.charging ? accent(null, q) : bar.battery <= 15 ? low(q) : f;
+                if (bar.batt == 1) {
+                    if (bar.charging) {
+                        Symbols.draw(c, 0xea0b, x + 5 * u(), cy, 13 * u(), pt, Theme.alpha(col, al), true);
+                        x += 13 * u();
+                    }
+                    line(c, bar.battery + "%", x, y, 70 * u(), col, al);
+                } else if (bar.batt == 2) {
+                    int save = c.save();
+                    c.scale(size / 100f, size / 100f, x, cy);
+                    battery(c, x, cy, bar.battery / 100f, col, al);
+                    c.restoreToCount(save);
+                } else {
+                    ring(c, x + 9 * u(), cy, 7.5f * u(), 2.8f * u(), bar.battery / 100f, Theme.alpha(f, 0.25f * al), Theme.alpha(col, al));
+                    if (bar.charging) Symbols.draw(c, 0xea0b, x + 9 * u(), cy, 9 * u(), pt, Theme.alpha(col, al), true);
+                }
                 break;
             default: break;
         }
     }
 
+    private void clock() {
+        small(bar.clock == 1 ? th.numFace : th.labelFace, bar.clock == 1 ? 20 : 14);
+    }
+
+    /** Rosso che si legge su qualunque fondo. */
+    private int low(float q) {
+        boolean dark = bare ? (th.onWall & 255) > 128 : q < 0.5f ? !pale() : !th.light;
+        return dark ? 0xFFFFB4AB : RED;
+    }
+
     /** Wi-Fi: un punto e tre archi, pieni quanto il segnale. */
     private void waves(Canvas c, float x, int level, int col, float al) {
-        float y = cy + 5.5f * dp;
+        float y = cy + 5.5f * u();
         pt.setStyle(Paint.Style.FILL);
         pt.setColor(Theme.alpha(col, (level > 0 ? 1f : 0.3f) * al));
-        c.drawCircle(x, y - dp, 1.7f * dp, pt);
+        c.drawCircle(x, y - u(), 1.7f * u(), pt);
         pt.setStyle(Paint.Style.STROKE);
-        pt.setStrokeWidth(1.9f * dp);
+        pt.setStrokeWidth(1.9f * u());
         pt.setStrokeCap(Paint.Cap.ROUND);
         for (int i = 1; i <= 3; i++) {
-            float r = (0.8f + i * 3.4f) * dp;
+            float r = (0.8f + i * 3.4f) * u();
             pt.setColor(Theme.alpha(col, (level > i ? 1f : 0.3f) * al));
-            t.set(x - r, y - dp - r, x + r, y - dp + r);
+            t.set(x - r, y - u() - r, x + r, y - u() + r);
             c.drawArc(t, 228, 84, false, pt);
         }
         pt.setStyle(Paint.Style.FILL);
@@ -1094,57 +1231,59 @@ final class IsolaView extends FrameLayout {
     private void bars4(Canvas c, float x, int level, int col, float al) {
         pt.setStyle(Paint.Style.FILL);
         for (int i = 0; i < 4; i++) {
-            float hh = (4 + i * 2.7f) * dp;
+            float hh = (4 + i * 2.7f) * u();
             pt.setColor(Theme.alpha(col, (level > i ? 1f : 0.3f) * al));
-            t.set(x + i * 4.2f * dp, cy + 6 * dp - hh, x + (i * 4.2f + 3) * dp, cy + 6 * dp);
-            c.drawRoundRect(t, 1.5f * dp, 1.5f * dp, pt);
+            t.set(x + i * 4.2f * u(), cy + 6 * u() - hh, x + (i * 4.2f + 3) * u(), cy + 6 * u());
+            c.drawRoundRect(t, 1.5f * u(), 1.5f * u(), pt);
         }
     }
 
     /** Batteria: una pastiglia che si riempie, con il numero dentro. */
     private void level(Canvas c, float x, float ww, float q, float al) {
-        boolean low = !bar.charging && bar.battery <= 15, dark = q < 0.5f ? !pale() : !th.light;
-        int col = bar.charging ? accent(null, q) : low ? dark ? 0xFFFFB4AB : RED : fg(q);
-        float hh = 9 * dp;
+        boolean low = !bar.charging && bar.battery <= 15;
+        int col = bar.charging ? accent(null, q) : low ? low(q) : bar.tint ? accent(null, q) : fg(q);
+        float hh = 9 * u();
         t.set(x, cy - hh, x + ww, cy + hh);
         pt.setStyle(Paint.Style.FILL);
         pt.setColor(Theme.alpha(col, 0.26f * al));
-        c.drawRoundRect(t, 6 * dp, 6 * dp, pt);
+        c.drawRoundRect(t, 6 * u(), 6 * u(), pt);
         pt.setColor(Theme.alpha(col, 0.42f * al));
         int save = c.save();
         c.clipRect(x, cy - hh, x + ww * clamp(bar.battery / 100f), cy + hh);
-        c.drawRoundRect(t, 6 * dp, 6 * dp, pt);
+        c.drawRoundRect(t, 6 * u(), 6 * u(), pt);
         c.restoreToCount(save);
-        float at = x + 7 * dp;
+        float at = x + 7 * u();
         if (bar.charging) {
-            Symbols.draw(c, 0xea0b, x + 9 * dp, cy, 13 * dp, pt, Theme.alpha(fg(q), al), true);
-            at += 10 * dp;
+            Symbols.draw(c, 0xea0b, x + 9 * u(), cy, 13 * u(), pt, Theme.alpha(fg(q), al), true);
+            at += 10 * u();
         }
-        font(th.labelFace, 13);
-        line(c, String.valueOf(bar.battery), at, cy + 4.6f * dp, 60 * dp, low ? col : fg(q), al);
+        small(th.labelFace, 13);
+        line(c, String.valueOf(bar.battery), at, cy + 4.6f * u(), 60 * u(), low ? col : fg(q), al);
     }
 
-    /** Dove si è toccato: il meteo apre il meteo, le notifiche le notifiche, tutto il resto Oggi. */
+    /** Azione dell'elemento toccato; "" = la barra dove non c'è niente. */
+    private void barTap(String part) {
+        String key = IsolaBar.key(part), rest = prefs.getString("isoETap", "tools");
+        Isola.act(prefs.getString(key, key.equals("isoBRest") && !rest.equals("tools") ? rest : IsolaBar.def(key)), null);
+    }
+
+    /** Quale elemento sta sotto al dito, "" se nessuno. */
     private String spot() {
-        if (bar == null) return "tools";
-        String hit = "today";
-        float g = BAR_GAP * dp / 2, x = lx() + barPad(false);
+        String hit = "";
+        if (bar == null) return hit;
+        float g = gap() / 2, x = lx() + barPad(false);
         for (int i : barL) {
             float ww = part(bar.left[i]);
-            if (x0 > x - g && x0 < x + ww + g) hit = page(bar.left[i], hit);
-            x += ww + BAR_GAP * dp;
+            if (x0 > x - g && x0 < x + ww + g) hit = bar.left[i];
+            x += ww + gap();
         }
         x = s.right - edge() - barPad(true);
         for (int k = barR.size() - 1; k >= 0; k--) {
             float ww = part(bar.right[barR.get(k)]);
-            if (x0 < x + g && x0 > x - ww - g) hit = page(bar.right[barR.get(k)], hit);
-            x -= ww + BAR_GAP * dp;
+            if (x0 < x + g && x0 > x - ww - g) hit = bar.right[barR.get(k)];
+            x -= ww + gap();
         }
         return hit;
-    }
-
-    private static String page(String part, String other) {
-        return part.equals("weather") ? "weather" : part.equals("notes") ? "inbox" : other;
     }
 
     // ---------- avviso ----------
@@ -1154,10 +1293,10 @@ final class IsolaView extends FrameLayout {
             line(c, q, al);
             if (flat()) return;
             font(th.bodyFace, 13);
-            line(c, words(), s.left + 18 * dp, s.top + base + 13 * dp + (1 - al) * 8 * dp, s.width() - 36 * dp, dimFg(q), al);
+            line(c, words(), s.left + 18 * dp, oy + base + 13 * dp + (1 - al) * 8 * dp, s.width() - 36 * dp, dimFg(q), al);
             return;
         }
-        float x = s.left + 70 * dp, max = s.right - 18 * dp - x, y = s.top + base + 24 * dp, dy = (1 - al) * 10 * dp;
+        float x = s.left + 70 * dp, max = s.right - 18 * dp - x, y = oy + base + 24 * dp, dy = (1 - al) * 10 * dp;
         boolean two = !a.text.isEmpty();
         font(th.labelFace, 15);
         line(c, a.title, x, y - (two ? 4 * dp : -5 * dp) + dy, max, a.color != 0 ? accent(a, q) : fg(q), al);
@@ -1169,7 +1308,7 @@ final class IsolaView extends FrameLayout {
     /** Una riga ai due lati della fotocamera: il testo esce da dietro a lei. */
     private void line(Canvas c, float q, float al) {
         int col = small(a, q);
-        float x = s.left + inset(0) + ic() / 2 + 6 * dp, dx = (1 - al) * 14 * dp, end = s.right - 16 * dp;
+        float x = lx() + inset(0) + ic() / 2 + 6 * dp, dx = (1 - al) * 14 * dp, end = s.right - edge() - 16 * dp;
         font(th.labelFace, 14);
         line(c, leftText(), x + dx, cy + 5 * dp, cx - cr - 6 * dp - x, a.kind == IsolaItem.NOTE ? dimFg(q) : fg(q), al);
         if (a.kind == IsolaItem.CHARGE) {
@@ -1177,8 +1316,8 @@ final class IsolaView extends FrameLayout {
             end -= 32 * dp;
         } else if (faced()) {
             float z = ic();
-            picture(c, a.face, s.right - inset(0), cy, z, z / 2, al);
-            end = s.right - inset(0) - z / 2 - 7 * dp;
+            picture(c, a.face, s.right - edge() - inset(0), cy, z, z / 2, al);
+            end = s.right - edge() - inset(0) - z / 2 - 7 * dp;
         }
         String t = rightText();
         float tw = Math.min(tp.measureText(t), end - cx - cr - 6 * dp);
@@ -1188,12 +1327,12 @@ final class IsolaView extends FrameLayout {
     // ---------- fascia della fotocamera, da aperta ----------
 
     private float railX() {
-        return s.left + inset(1) + ic() / 2 + 9 * dp;
+        return lx() + inset(1) + ic() / 2 + 9 * dp;
     }
 
     /** Spazio per il testo da una parte e dall'altra. */
     private float room(boolean right) {
-        float side = openW() / 2 - cr - 8 * dp;
+        float side = openW() / 2 - cr - 8 * dp - (rolls() ? 3 * dp : 0);
         float pic = inset(1) + ic() / 2 + 9 * dp;
         return right ? side - (faced() ? pic : 18 * dp) - (a.kind == IsolaItem.CHARGE ? 34 * dp : 0) : side - pic;
     }
@@ -1213,7 +1352,7 @@ final class IsolaView extends FrameLayout {
     }
 
     private void rail(Canvas c, float q, float al) {
-        float x = railX(), end = s.right - 18 * dp, y = cy + 5.5f * dp;
+        float x = railX(), end = s.right - edge() - 18 * dp, y = cy + 5.5f * dp;
         boolean note = a.kind == IsolaItem.NOTE;
         font(th.labelFace, 15);
         boolean music = a.kind == IsolaItem.MEDIA, below = (note || music) && !under().isEmpty(); // il titolo intero è sotto: qui non si ripete a metà
@@ -1233,8 +1372,8 @@ final class IsolaView extends FrameLayout {
             end -= 34 * dp;
         } else if (faced()) {
             float z = ic();
-            picture(c, a.face, s.right - inset(1), cy, z, z / 2, al);
-            end = s.right - inset(1) - z / 2 - 8 * dp;
+            picture(c, a.face, s.right - edge() - inset(1), cy, z, z / 2, al);
+            end = s.right - edge() - inset(1) - z / 2 - 8 * dp;
         }
         if (t.isEmpty()) return;
         boolean num = number() && !note;
@@ -1374,7 +1513,7 @@ final class IsolaView extends FrameLayout {
     /** Prepara tasti e testo di ciò che è aperto; vero se è cambiato qualcosa. */
     private boolean buttons() {
         if (a == null || stage != OPEN || finger) return false;
-        String now = signature();
+        String now = signature() + rolls(); // cambia la larghezza, quindi anche dove vanno a capo i testi
         if (now.equals(sig)) return false;
         sig = now;
         btns.clear();
@@ -1518,10 +1657,10 @@ final class IsolaView extends FrameLayout {
             panel(c, q, al);
             return;
         }
-        float x = s.left + 18 * dp + leadOpen() + 14 * dp, y = s.top + base + 8 * dp, L = leadOpen(), dy = (1 - al) * -10 * dp, end = s.right - 20 * dp;
+        float x = s.left + 18 * dp + leadOpen() + 14 * dp, y = oy + base + 8 * dp, L = leadOpen(), dy = (1 - al) * -10 * dp, end = s.right - 20 * dp;
         if (rail()) {
             rail(c, q, al);
-            y = s.top + base - 2 * dp + dy;
+            y = oy + base - 2 * dp + dy;
             middle(c, y, q, al);
             y += middle();
             if (a.kind == IsolaItem.MEDIA) {
@@ -1831,7 +1970,7 @@ final class IsolaView extends FrameLayout {
 
     /** Titolo di una pagina a sinistra e un dato a destra: ai lati della fotocamera, o sotto. */
     private void title(Canvas c, float off, int icon, String name, String more, String value, float batt, float q, float al) {
-        float y = rail() ? cy : s.top + base + 25 * dp, z = rail() ? ic() : 42 * dp, x = s.left + (rail() ? inset(1) - z / 2 : 16 * dp) + off, end = s.right - 18 * dp + off;
+        float y = rail() ? cy : oy + base + 25 * dp, z = rail() ? ic() : 42 * dp, x = s.left + edge() + (rail() ? inset(1) - z / 2 : 16 * dp) + off, end = s.right - edge() - 18 * dp + off;
         float max = rail() ? cx - cr - 8 * dp + off - x - z - 9 * dp : s.width() / 2;
         pt.setColor(Theme.alpha(tonal(a, q), al));
         c.drawPath(cookie(x + z / 2, y, z / 2), pt);
@@ -1973,7 +2112,7 @@ final class IsolaView extends FrameLayout {
     }
 
     private void today(Canvas c, float off, float q, float al) {
-        float l = s.left + 18 * dp + off, r = s.right - 18 * dp + off, y = s.top + panelY();
+        float l = s.left + 18 * dp + off, r = s.right - 18 * dp + off, y = oy + panelY();
         long now = System.currentTimeMillis();
         int level = IsolaPhone.level(getContext());
         title(c, off, 0xe8df, T.t("Oggi"), "", level + "%", level / 100f, q, al);
@@ -2021,7 +2160,7 @@ final class IsolaView extends FrameLayout {
     }
 
     private void inbox(Canvas c, float off, float q, float al) {
-        float l = s.left + 18 * dp + off, r = s.right - 18 * dp + off, y = s.top + panelY();
+        float l = s.left + 18 * dp + off, r = s.right - 18 * dp + off, y = oy + panelY();
         int all = DotNotifications.all().size();
         title(c, off, 0xe7f5, T.t("Notifiche"), "", all == 0 ? "" : String.valueOf(all), -1, q, al);
         if (mail.isEmpty()) {
@@ -2047,7 +2186,7 @@ final class IsolaView extends FrameLayout {
     }
 
     private void weather(Canvas c, float off, float q, float al) {
-        float l = s.left + 18 * dp + off, r = s.right - 18 * dp + off, y = s.top + panelY();
+        float l = s.left + 18 * dp + off, r = s.right - 18 * dp + off, y = oy + panelY();
         if (!State.wOk) {
             title(c, off, 0xf172, T.t("Meteo"), "", "", -1, q, al);
             font(th.bodyFace, 14);
@@ -2102,7 +2241,7 @@ final class IsolaView extends FrameLayout {
     }
 
     private void tools(Canvas c, float off, float q, float al) {
-        float l = s.left + 18 * dp + off, r = s.right - 18 * dp + off, y = s.top + panelY();
+        float l = s.left + 18 * dp + off, r = s.right - 18 * dp + off, y = oy + panelY();
         String[] wake = IsolaPhone.alarm(getContext());
         int level = IsolaPhone.level(getContext());
         title(c, off, 0xe855, wake == null ? T.t("Nessuna sveglia") : wake[0], wake == null ? "" : T.t("tra ") + wake[1], level + "%", level / 100f, q, al);
@@ -2141,7 +2280,7 @@ final class IsolaView extends FrameLayout {
     }
 
     private void list(Canvas c, float off, float q, float al) {
-        float l = s.left + 18 * dp + off, r = s.right - 18 * dp + off, y = s.top + panelY();
+        float l = s.left + 18 * dp + off, r = s.right - 18 * dp + off, y = oy + panelY();
         int left = 0;
         for (int i = 0; i < tasks.length(); i++) if (tasks.optJSONObject(i) != null && !tasks.optJSONObject(i).optBoolean("d")) left++;
         title(c, off, 0xe9de, T.t("Attività"), "", tasks.length() == 0 ? "" : left == 0 ? T.t("Tutte fatte") : left + T.t(" da fare"), -1, q, al);
@@ -2173,7 +2312,7 @@ final class IsolaView extends FrameLayout {
     }
 
     private void apps(Canvas c, float off, float q, float al) {
-        float l = s.left + 14 * dp + off, y = s.top + panelY(), col = (s.width() - 28 * dp) / 4;
+        float l = s.left + 14 * dp + off, y = oy + panelY(), col = (s.width() - 28 * dp) / 4;
         title(c, off, 0xf09a, T.t("Le tue app"), "", "", -1, q, al);
         if (apps.length == 0) {
             font(th.bodyFace, 14);
@@ -2202,7 +2341,7 @@ final class IsolaView extends FrameLayout {
             for (int i = 0; i < 3; i++) vols[i] = IsolaPhone.volume(getContext(), IsolaPhone.STREAMS[i]);
             volsAt = now;
         }
-        float l = s.left + 16 * dp + off, r = s.right - 16 * dp + off, y = s.top + panelY();
+        float l = s.left + 16 * dp + off, r = s.right - 16 * dp + off, y = oy + panelY();
         title(c, off, 0xe050, "Volume", "", Math.round((grab == LEVELS ? grabAt : vols[0]) * 100) + "%", -1, q, al);
         int[] icons = {0xe405, 0xe7f5, 0xe855};
         for (int i = 0; i < 3; i++) thick(c, LEVELS + i, l, r, y + 22 * dp + i * 48 * dp, grab == LEVELS + i ? grabAt : vols[i], icons[i], q, al);
@@ -2464,10 +2603,10 @@ final class IsolaView extends FrameLayout {
     /** Il gesto scelto per questo movimento, da chiusa. */
     private void act(String key, String def) {
         if (a.kind == IsolaItem.HOME) { // qui valgono i gesti della fotocamera vuota
-            if (key.equals("isoDown")) Isola.act("shade", null);
+            if (key.equals("isoDown")) Isola.act(prefs.getString("isoBDown", "shade"), null);
+            else if (key.equals("isoTap")) barTap(spot());
             else if (!key.equals("isoUp")) {
-                String id = prefs.getString("isoE" + key.substring(3), key.equals("isoTap") ? "tools" : "none");
-                Isola.act(key.equals("isoTap") && id.equals("tools") ? spot() : id, null);
+                Isola.act(prefs.getString("isoE" + key.substring(3), "none"), null);
             }
             return;
         }
@@ -2675,6 +2814,13 @@ final class IsolaView extends FrameLayout {
         if (side != null) {
             host.swap(side);
             return;
+        }
+        if (stage == COMPACT && a.kind != IsolaItem.HOME) { // anche con la musica o un timer, ora e batteria restano quelle di sempre
+            String part = spot();
+            if (!part.isEmpty()) {
+                barTap(part);
+                return;
+            }
         }
         if (stage == OPEN) {
             if (a.kind == IsolaItem.PANEL) return;

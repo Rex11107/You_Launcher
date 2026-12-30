@@ -2,6 +2,25 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.65
+
+**Isola sulla home: aspetto**
+- Quando si apre, la fascia si allunga verso il basso invece di staccarsi in un riquadro a parte (si può scegliere).
+- Via la sfumatura grigia sotto la fascia: serviva a leggere la barra di Android.
+- Niente più "+1" senza spiegazione: se un'app non dà un'icona leggibile c'è un simbolo, e le notifiche di importanza minima non si contano.
+
+**Isola sulla home: scelte nuove**
+- Sette stili pronti: Fascia, Fascia del tema, Sfumata, Solo gli elementi, Fascia alta, Minima, Pillola.
+- Fondo: come l'isola, del tema, sfumato verso lo sfondo o nessuno.
+- Spazio sotto, curva degli angoli, distanza dai lati, grandezza degli elementi e spazio tra loro.
+- Orologio grande; meteo con simbolo, gradi o tutti e due; notifiche come icone (da una a cinque), numero o punto; batteria come pastiglia, percentuale, disegno o anello; tutto nel colore degli accenti.
+- Un'azione diversa per ora, meteo, notifiche, batteria, spazio vuoto e per quando si tira in giù. Valgono anche con musica, timer e chiamate.
+
+**Isola**
+- Il tasto o gesto Home richiude l'isola aperta.
+- Nelle impostazioni si vedono solo le voci che hanno effetto con le scelte attuali.
+- La home non può più spostarsi per un attimo mentre l'isola fa da barra di stato.
+
 ## 1.0.64
 
 **Isola al posto della barra di stato**

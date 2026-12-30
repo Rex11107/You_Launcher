@@ -31,6 +31,28 @@ final class IsolaBar {
     boolean charging, wide, band;
     final List<Drawable> icons = new ArrayList<>();
     String[] left, right;
+    /** Aspetto: fondo (0 come l'isola, 1 del tema, 2 sfumato, 3 nessuno) e come si mostrano gli elementi. */
+    int fill, edge, tall, curve, size, gap, clock, weather, notes, batt;
+    boolean tint, stay, fake;
+    /** Simboli al posto delle icone che non si leggono: i primi tre solo nell'anteprima. */
+    static final int[] STAND = {0xe0c9, 0xe405, 0xebcc, 0xe7f5};
+    /** Ciò che cambia con uno stile pronto della barra. */
+    static final String[] KEYS = {"isolaBarShape", "isolaBarFill", "isolaBarEdge", "isolaBarTall", "isolaBarCurve", "isolaBarText", "isolaBarGap", "isolaBarClock", "isolaBarSky", "isolaBarNotes", "isolaBarIcons", "isolaBarBatt", "isolaBarTint", "isolaBarOpen"};
+
+    /** Il gesto che vale per un elemento. */
+    static String key(String part) {
+        switch (part) {
+            case "time": case "date": case "event": case "alarm": return "isoBTime";
+            case "weather": return "isoBWeather";
+            case "notes": return "isoBNotes";
+            case "ring": case "net": case "batt": return "isoBStatus";
+            default: return "isoBRest";
+        }
+    }
+
+    static String def(String key) {
+        return key.equals("isoBWeather") ? "weather" : key.equals("isoBNotes") ? "inbox" : "today";
+    }
 
     static IsolaBar read(Context c, SharedPreferences p) {
         IsolaBar b = new IsolaBar();
@@ -68,7 +90,9 @@ final class IsolaBar {
         b.battery = 82;
         b.ring = 0xe62d;
         b.net = WIFI;
-        b.count = 2;
+        b.count = 5;
+        b.fake = true;
+        for (int i = 0; i < Math.min(b.most, 5); i++) b.icons.add(null);
         return b;
     }
 
@@ -78,6 +102,19 @@ final class IsolaBar {
         int form = p.getInt("isolaBarShape", 0);
         band = form == 0;
         wide = form == 2;
+        fill = p.getInt("isolaBarFill", 0);
+        edge = p.getInt("isolaBarEdge", 12);
+        tall = p.getInt("isolaBarTall", 5);
+        curve = p.getInt("isolaBarCurve", 100);
+        size = p.getInt("isolaBarText", 100);
+        gap = p.getInt("isolaBarGap", 9);
+        clock = p.getInt("isolaBarClock", 0);
+        weather = p.getInt("isolaBarSky", 0);
+        notes = p.getInt("isolaBarNotes", 0);
+        most = p.getInt("isolaBarIcons", 3);
+        batt = p.getInt("isolaBarBatt", 0);
+        tint = p.getBoolean("isolaBarTint", false);
+        stay = p.getInt("isolaBarOpen", 0) == 0;
     }
 
     static String date(long at) {
@@ -112,6 +149,7 @@ final class IsolaBar {
         return rssi >= -55 ? 4 : rssi >= -66 ? 3 : rssi >= -77 ? 2 : rssi >= -88 ? 1 : 0;
     }
 
+    private int most = 3;
     private static final Map<String, Drawable> ICONS = new HashMap<>();
 
     /** Un'icona per app, le più recenti per prime. */
@@ -119,9 +157,9 @@ final class IsolaBar {
         Set<String> seen = new HashSet<>();
         for (StatusBarNotification n : recent()) {
             String pkg = n.getPackageName();
-            if (pkg.equals(c.getPackageName()) || !seen.add(pkg)) continue;
+            if (pkg.equals(c.getPackageName()) || DotNotifications.minor(n) || !seen.add(pkg)) continue;
             count++;
-            if (icons.size() == 3) continue;
+            if (icons.size() == most) continue;
             android.graphics.drawable.Icon i = n.getNotification().getSmallIcon();
             String key = pkg + i;
             Drawable d = ICONS.get(key);
@@ -131,7 +169,7 @@ final class IsolaBar {
                 if (d != null) ICONS.put(key, d = d.mutate());
             } catch (RuntimeException ignored) {
             }
-            if (d != null) icons.add(d);
+            icons.add(d); // null: ci pensa un simbolo, altrimenti resterebbe un "+1" senza spiegazione
         }
     }
 

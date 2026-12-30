@@ -576,6 +576,11 @@ final class Isola {
         i.look();
     }
 
+    /** Tasto o gesto Home: ciò che è aperto si richiude, come fa tutto il resto. */
+    static void close() {
+        if (now != null && now.view != null) now.view.close();
+    }
+
     /** La nostra home compare o se ne va: lo dice lei, senza aspettare gli avvisi di Android che a volte si perdono. */
     static void home() {
         if (now == null || !now.listening) return;

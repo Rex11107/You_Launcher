@@ -135,4 +135,13 @@ public class IsolaTest {
         assertEquals("today,inbox,weather,tools,tasks", IsolaActs.merge("tools,tasks"));
         assertEquals("inbox,weather,tools,today", IsolaActs.merge("tools,today"));
     }
+
+    @Test
+    public void ogniElementoDellaBarraHaIlSuoTocco() {
+        for (String x : IsolaBar.ALL) org.junit.Assert.assertNotEquals(x, "isoBRest", IsolaBar.key(x));
+        assertEquals("isoBRest", IsolaBar.key(""));
+        assertEquals("weather", IsolaBar.def(IsolaBar.key("weather")));
+        assertEquals("inbox", IsolaBar.def(IsolaBar.key("notes")));
+        assertEquals("today", IsolaBar.def(IsolaBar.key("time")));
+    }
 }
