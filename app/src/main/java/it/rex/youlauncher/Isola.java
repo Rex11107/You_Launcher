@@ -114,6 +114,15 @@ final class Isola {
         if (now != null) now.apply();
     }
 
+    private static String worn = "";
+
+    /** La home si è rifatta: se colori o caratteri sono altri, si rifà anche l'isola. */
+    static void themed(String sig) {
+        if (sig.equals(worn)) return;
+        worn = sig;
+        sync();
+    }
+
     private void apply() {
         homes.clear(); // il launcher predefinito può essere cambiato
         remove();
@@ -766,6 +775,8 @@ final class Isola {
         StringBuilder b = new StringBuilder("Android ").append(Build.VERSION.RELEASE).append(", ").append(Build.MODEL).append('\n');
         b.append("servizio ").append(i != null).append(", accesa ").append(on()).append(", notifiche ").append(DotNotifications.active()).append('\n');
         if (i != null) {
+            b.append("codici di verifica: ").append(Build.VERSION.SDK_INT < 35 ? "visibili" : i.s.checkSelfPermission("android.permission.RECEIVE_SENSITIVE_NOTIFICATIONS") == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    ? "permesso dato" : "Android può nasconderli").append('\n');
             float[] k = i.camera();
             b.append("davanti ").append(i.inFront()).append(", ferma per: ").append(i.stopped() == null ? "niente" : i.stopped()).append('\n');
             b.append("fotocamera ").append(Math.round(k[0])).append(' ').append(Math.round(k[1])).append(" r").append(Math.round(k[2]))
@@ -974,7 +985,8 @@ final class Isola {
             // appena sbloccato, o uscendo dallo schermo intero, il permesso arriva un attimo dopo e nessuno avvisa: si riguarda
             boolean wait = !ok || view == null && spot == null && wanted(IsolaItem.PANEL);
             if (view == null) emptyAt = 0;
-            if (listening && !off && wait) ui.postDelayed(again, tries++ < 4 ? 400 : tries < 14 || !l.isEmpty() ? 2000 : 10000);
+            if (listening && !off && wait) ui.postDelayed(again, tries++ < 4 ? 400 : tries < 14 ? 2000
+                    : l.isEmpty() || !"schermo intero".equals(why) ? 10000 : 5000); // un film: si controlla sempre più di rado
             return;
         }
         tries = 0;
@@ -1129,6 +1141,7 @@ final class Isola {
     /** Centro e raggio della fotocamera, in pixel: dal ritaglio dichiarato dal telefono, più le correzioni dell'utente. */
     private float[] camera() {
         float W = s.getResources().getDisplayMetrics().widthPixels, cx = W / 2f, cy = 0, r = px(10);
+        boolean hole = Build.VERSION.SDK_INT < 30; // prima di Android 11 non si sa: si disegna come sempre
         int id = s.getResources().getIdentifier("status_bar_height", "dimen", "android");
         cy = (id > 0 ? s.getResources().getDimensionPixelSize(id) : px(28)) / 2f;
         try {
@@ -1142,6 +1155,7 @@ final class Isola {
                         d.getCutoutPath().computeBounds(q, true);
                         if (q.width() > 0 && q.bottom <= b.bottom + 2) f = q;
                     }
+                    hole = true;
                     if (f.width() < px(60)) { // un foro; una tacca larga resta al centro della barra
                         r = Math.min(f.width(), f.top > 1 ? f.height() : f.width()) / 2f;
                         cx = f.centerX();
@@ -1151,7 +1165,7 @@ final class Isola {
             }
         } catch (Exception ignored) {
         }
-        return new float[]{cx + px(prefs.getInt("isolaX", 0)), cy + px(prefs.getInt("isolaY", 0)), Math.max(px(6), r + px(prefs.getInt("isolaSize", 0)) / 2f)};
+        return new float[]{cx + px(prefs.getInt("isolaX", 0)), cy + px(prefs.getInt("isolaY", 0)), Math.max(px(6), r + px(prefs.getInt("isolaSize", 0)) / 2f), hole ? 1 : 0};
     }
 
     private void add() {
@@ -1159,6 +1173,7 @@ final class Isola {
         Motion.bounce = Math.max(0, Math.min(2, prefs.getInt("animBounce", 1)));
         float[] k = camera();
         IsolaView v = new IsolaView(s, Theme.build(s, prefs), prefs, IsolaView.Look.of(prefs), host, k[0], k[1], k[2]);
+        v.hole = k[3] > 0;
         WindowManager.LayoutParams p = params(WindowManager.LayoutParams.MATCH_PARENT, px(560), "You: isola");
         p.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
         try {
@@ -1172,8 +1187,7 @@ final class Isola {
             token = null;
             return;
         }
-        pad = new View(s);
-        pad.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        pad = new IsolaPad(s, () -> view);
         pad.setOnTouchListener((x, e) -> {
             if (view == null) return true;
             if (e.getActionMasked() == MotionEvent.ACTION_OUTSIDE) {
@@ -1235,6 +1249,7 @@ final class Isola {
         p.flags = f;
         try {
             wm.updateViewLayout(pad, p);
+            pad.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
         } catch (Exception ignored) {
         }
     }
@@ -1262,6 +1277,10 @@ final class Isola {
             WindowManager.LayoutParams p = (WindowManager.LayoutParams) view.getLayoutParams();
             int no = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
             p.flags = on ? p.flags & ~no : p.flags | no;
+            if (Build.VERSION.SDK_INT >= 30) { // fino al bordo della tastiera: anche lì un tocco fuori chiude la scrittura
+                p.height = on ? WindowManager.LayoutParams.MATCH_PARENT : px(560);
+                p.setFitInsetsTypes(on ? WindowInsets.Type.ime() : 0);
+            }
             try {
                 wm.updateViewLayout(view, p);
             } catch (Exception ignored) {

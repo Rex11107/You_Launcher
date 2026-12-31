@@ -268,6 +268,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         BadgeDrawable.configure(prefs);
         Freq.on = "freq".equals(prefs.getString("drawerOrder", "alpha"));
         th = Theme.build(this, prefs);
+        Isola.themed(Theme.signature(prefs) + "|" + WidgetTile.globalColor + "|" + WidgetTile.globalFont + "|" + th.paletteKey);
         Sheet.glass = th.glassUi;
         themeSig = Theme.signature(prefs);
         h24 = prefs.getBoolean("h24", DateFormat.is24HourFormat(this));
@@ -464,7 +465,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     /** I colori dello sfondo sono cambiati dopo che la home è stata disegnata? (Solo con i colori automatici.) */
     private boolean wallColorsChanged() {
-        return prefs.getInt("accentC", 0) == 0 && Palette.of(this, 0).tone(Palette.A1, 40) != th.paletteKey;
+        int own = prefs.getInt("accentC", 0);
+        return Palette.dynamic(own) && Palette.of(this, own).tone(Palette.A1, 40) != th.paletteKey;
     }
 
     private final Runnable recolor = this::recolorNow;
@@ -1458,9 +1460,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         search.setImeOptions(EditorInfo.IME_ACTION_GO);
         GradientDrawable sb = new GradientDrawable();
-        sb.setColor(th.nuovo ? th.tile : (th.light ? 0xFFFFFFFF : 0xFF1A1A1A));
+        sb.setColor(th.tile);
         sb.setCornerRadius(px(26));
-        if (th.stroke != 0) sb.setStroke(Math.max(1, px(1)), th.stroke);
         search.setBackground(sb);
         search.setPadding(px(20), px(13), px(20), px(13));
         search.addTextChangedListener(new TextWatcher() {
@@ -4517,35 +4518,11 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     /** Scelta del widget con l'anteprima di ognuno (come nell'elenco dei widget di sistema). */
     private void pickPopupWidget(AppEntry a, List<AppWidgetProviderInfo> ws) {
         final Dialog[] dlg = new Dialog[1];
-        final PackageManager pm = getPackageManager();
-        final int dpi = getResources().getDisplayMetrics().densityDpi;
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(px(4), 0, px(4), px(8));
         for (AppWidgetProviderInfo info : ws) {
-            LinearLayout card = pickerCard();
-            ImageView iv = new ImageView(this);
-            iv.setAdjustViewBounds(true);
-            iv.setMaxHeight(px(140));
-            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            card.addView(iv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(110)));
-            bg(appExec, () -> {
-                android.graphics.drawable.Drawable d = null;
-                try {
-                    d = info.loadPreviewImage(this, dpi);
-                    if (d == null) d = info.loadIcon(this, dpi);
-                } catch (Exception ignored) {
-                }
-                final android.graphics.drawable.Drawable fd = d;
-                if (fd != null) ui.post(() -> iv.setImageDrawable(fd));
-            });
-            TextView name = new TextView(this);
-            name.setText(String.valueOf(info.loadLabel(pm)));
-            name.setTextColor(th.onTile);
-            name.setTypeface(th.bodyFace);
-            name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-            name.setPadding(0, px(8), 0, 0);
-            card.addView(name);
+            LinearLayout card = previewCard(info, String.valueOf(info.loadLabel(getPackageManager())));
             card.setOnClickListener(v -> {
                 if (dlg[0] != null) dlg[0].dismiss();
                 bindPopupWidget(a, info);
@@ -5021,7 +4998,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             list.addView(g[0]);
             for (int q = i; q < j; q++) {
                 AppWidgetProviderInfo info = providers.get(q);
-                g[q - i + 1] = sysCard(info, pm, cell, cellH, gap, dpi, dlg, page, col, row);
+                g[q - i + 1] = sysCard(info, pm, cell, cellH, gap, dlg, page, col, row);
                 list.addView(g[q - i + 1]);
                 k[q - i + 1] = Text.normalize(labels.get(info) + " " + appNames.get(pkg) + " " + pkg);
             }
@@ -5493,11 +5470,10 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     private TextView pickerHeader(String title) {
         TextView t = new TextView(this);
-        t.setText(th.upperLabels ? title.toUpperCase(T.loc()) : title);
+        t.setText(title);
         t.setTypeface(th.labelFace);
         t.setTextColor(th.accentText);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        t.setLetterSpacing(th.upperLabels ? 0.06f : 0f);
         t.setPadding(px(10), px(16), px(10), px(8));
         return t;
     }
@@ -5657,18 +5633,15 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         widgetHub(page, col, row, 2);
     }
 
-    /** Vecchio elenco dei soli widget di sistema (non più usato dai menu, tenuto come riserva). */
-    @SuppressWarnings("unused")
-    /** Scheda di un widget di sistema: anteprima caricata in sottofondo, nome e misura. */
-    private LinearLayout sysCard(AppWidgetProviderInfo info, PackageManager pm, float cell, float cellH, float gap, int dpi,
-                                 Dialog[] dlg, int page, int col, int row) {
+    /** Anteprima di un widget di sistema, caricata in sottofondo, con il testo sotto. */
+    private LinearLayout previewCard(AppWidgetProviderInfo info, String text) {
+        final int dpi = getResources().getDisplayMetrics().densityDpi;
         LinearLayout card = pickerCard();
         ImageView iv = new ImageView(this);
         iv.setAdjustViewBounds(true);
         iv.setMaxHeight(px(140));
         iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(110));
-        card.addView(iv, il);
+        card.addView(iv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(110)));
         bg(appExec, () -> {
             android.graphics.drawable.Drawable d = null;
             try {
@@ -5679,15 +5652,18 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             final android.graphics.drawable.Drawable fd = d;
             if (fd != null) ui.post(() -> iv.setImageDrawable(fd));
         });
-        int w = Math.max(1, Math.min(TileGrid.COLS, (int) Math.ceil((info.minWidth + gap) / (cell + gap))));
-        int h = Math.max(1, (int) Math.ceil((info.minHeight + gap) / (cellH + gap)));
-        TextView name = new TextView(this);
-        name.setText(String.valueOf(info.loadLabel(pm)) + "   ·   " + w + "×" + h);
-        name.setTextColor(th.onTile);
-        name.setTypeface(th.bodyFace);
-        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        TextView name = isolaText(text, 14);
         name.setPadding(0, px(8), 0, 0);
         card.addView(name);
+        return card;
+    }
+
+    /** Scheda di un widget di sistema: anteprima caricata in sottofondo, nome e misura. */
+    private LinearLayout sysCard(AppWidgetProviderInfo info, PackageManager pm, float cell, float cellH, float gap,
+                                 Dialog[] dlg, int page, int col, int row) {
+        int w = Math.max(1, Math.min(TileGrid.COLS, (int) Math.ceil((info.minWidth + gap) / (cell + gap))));
+        int h = Math.max(1, (int) Math.ceil((info.minHeight + gap) / (cellH + gap)));
+        LinearLayout card = previewCard(info, info.loadLabel(pm) + "   ·   " + w + "×" + h);
         card.setOnClickListener(v -> {
             if (dlg[0] != null) dlg[0].dismiss();
             pendingPage = page;
@@ -6291,6 +6267,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         if (!lookSig().equals(prefs.getString("themeApplied", ""))) e.putString("themeUndo", before);
         e.commit();
         Looks.apply(prefs, Item.leaves(items), look);
+        Isola.sync();
         saveLayout();
         prefs.edit().putString("themeNow", look.optString("id", "")).putString("themeApplied", lookSig()).commit();
         recreate();
@@ -6325,6 +6302,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             if (h == null || h.destroyed) return;
             try {
                 Looks.apply(h.prefs, Item.leaves(h.items), new JSONObject(before));
+                Isola.sync();
                 h.saveLayout();
                 SharedPreferences.Editor e = h.prefs.edit();
                 for (int i = 0; i < keys.length; i++) {
@@ -7076,7 +7054,30 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         refreshTiles(null);
     }
 
-    /** Scelta libera di un colore: tinta, intensità e luminosità. */
+    private static boolean near(float[] a, float[] b) {
+        float h = Math.abs(a[0] - b[0]);
+        return (Math.min(h, 360 - h) < 1.2f || a[1] < 0.02f && b[1] < 0.02f || a[2] < 0.02f && b[2] < 0.02f) && Math.abs(a[1] - b[1]) < 0.012f && Math.abs(a[2] - b[2]) < 0.012f;
+    }
+
+    /** Nome del colore pronto con la tinta più vicina. */
+    private static String hueName(int c) {
+        float[] k = Palette.hsl(c);
+        if (k[1] < 0.1f) return k[2] > 0.9f ? T.t("Bianco") : k[2] < 0.12f ? T.t("Nero") : T.t("Grigio");
+        int best = 1;
+        float gap = 999;
+        for (int i = 1; i < ACCENTS.length - 1; i++) {
+            float d = Math.abs(Palette.hsl(ACCENTS[i])[0] - k[0]);
+            d = Math.min(d, 360 - d);
+            if (d < gap) {
+                gap = d;
+                best = i;
+            }
+        }
+        return ACCENT_NAMES[best];
+    }
+
+    /** Un colore tra quelli pronti (sfondo, fissi, ultimi scelti) o regolato a mano: tinta, intensità e luminosità. */
+    @SuppressWarnings("unchecked")
     private void colorPicker(int start, java.util.function.IntConsumer cb) {
         final float[] hsv = new float[3];
         Color.colorToHSV(start, hsv);
@@ -7084,10 +7085,44 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(px(8), px(4), px(8), px(16));
+        final List<Runnable> marks = new ArrayList<>();
+        final android.widget.SeekBar[] bars = new android.widget.SeekBar[3];
+        final Runnable[] paint = new Runnable[1];
+        java.util.function.IntConsumer pick = c -> {
+            Color.colorToHSV(c, hsv);
+            for (int i = 0; i < 3; i++) bars[i].setProgress(Math.round(i == 0 ? hsv[0] : hsv[i] * 100));
+            paint[0].run();
+        };
+        // le stesse scelte pronte dei widget: colori dello sfondo, colori fissi e gli ultimi scelti a mano
+        final int first = 0xFF000000 | start;
+        java.util.LinkedHashSet<Integer> wall = new java.util.LinkedHashSet<>(), ready = new java.util.LinkedHashSet<>(), last = new java.util.LinkedHashSet<>();
+        for (String k : new String[]{"a1", "a2", "a3"}) wall.add(0xFF000000 | swatch(k));
+        for (int c : Glass.colors(this)) wall.add(c);
+        for (String k : WCOLORS) if (k.startsWith("#")) ready.add(Color.parseColor(k));
+        for (String k : prefs.getString("colorsLast", "").split(",")) if (k.startsWith("#")) last.add(Color.parseColor(k));
+        Object[][] groups = {{T.t("Dallo sfondo"), wall}, {T.t("Pronti"), ready}, {T.t("Ultimi scelti"), last}};
+        for (Object[] g : groups) {
+            java.util.Set<Integer> set = (java.util.Set<Integer>) g[1];
+            if (set.isEmpty()) continue;
+            LinearLayout r = strip(box, (String) g[0]);
+            for (int c : set) {
+                float[] at = new float[3];
+                Color.colorToHSV(c, at);
+                stripDot(r, colorDot(c), hueName(c), () -> near(at, hsv), marks, () -> pick.accept(c));
+            }
+        }
+        TextView free = new TextView(this);
+        free.setText(T.t("Oppure regolalo tu"));
+        free.setTextColor(th.accentText);
+        free.setTypeface(th.labelFace);
+        free.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        free.setPadding(px(8), px(16), px(8), px(8));
+        box.addView(free);
         View sample = new View(this);
         box.addView(sample, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(72)));
         final GradientDrawable[] tracks = new GradientDrawable[3];
-        final Runnable paint = () -> {
+        paint[0] = () -> {
+            for (Runnable m : marks) m.run();
             GradientDrawable g = new GradientDrawable();
             g.setCornerRadius(px(24));
             g.setColor(Color.HSVToColor(hsv));
@@ -7112,6 +7147,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             tracks[i] = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0, 0});
             tracks[i].setCornerRadius(px(10));
             android.widget.SeekBar b = new android.widget.SeekBar(this);
+            bars[k] = b;
             b.setMax(k == 0 ? 359 : 100);
             // la barra non può superare l'altezza massima del cursore (48 pixel di base): niente margini interni, che la farebbero sparire
             b.setProgressDrawable(tracks[i]);
@@ -7130,27 +7166,31 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 @Override public void onProgressChanged(android.widget.SeekBar s, int v, boolean user) {
                     if (!user) return;
                     hsv[k] = k == 0 ? v : v / 100f;
-                    paint.run();
+                    paint[0].run();
                 }
                 @Override public void onStartTrackingTouch(android.widget.SeekBar s) {}
                 @Override public void onStopTrackingTouch(android.widget.SeekBar s) {}
             });
             box.addView(b, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(44)));
         }
-        paint.run();
-        TextView ok = new TextView(this);
-        ok.setText(T.t("Usa questo colore"));
-        ok.setTextColor(th.onAccent);
-        ok.setTypeface(th.labelFace);
-        ok.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        ok.setGravity(Gravity.CENTER);
-        GradientDrawable ob = new GradientDrawable();
-        ob.setColor(th.accent);
-        ob.setCornerRadius(px(24));
-        ok.setBackground(ob);
+        paint[0].run();
+        TextView ok = pillButton(T.t("Usa questo colore"));
         ok.setOnClickListener(v -> {
             if (d[0] != null) d[0].dismiss();
-            cb.accept(Color.HSVToColor(hsv));
+            float[] at = new float[3];
+            Color.colorToHSV(first, at);
+            int c = near(at, hsv) ? first : Color.HSVToColor(hsv); // non toccato: resta identico
+            for (java.util.Set<Integer> s : Arrays.asList(wall, ready)) for (int k : s) {
+                Color.colorToHSV(k, at);
+                if (near(at, hsv)) c = k;
+            }
+            if (!wall.contains(c) && !ready.contains(c)) {
+                StringBuilder l = new StringBuilder(hex(c));
+                int n = 1;
+                for (int k : last) if (k != c && n++ < 8) l.append(",").append(hex(k));
+                prefs.edit().putString("colorsLast", l.toString()).apply();
+            }
+            cb.accept(c);
         });
         LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(48));
         ol.topMargin = px(18);
@@ -8661,7 +8701,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             db.setColor(da > 0 ? Theme.alpha(0xFF000000 | th.tile, da / 100f)
                     : Theme.alpha(th.tile, th.glassUi ? 0.7f : th.wall ? 0.75f : 1f));
             db.setCornerRadius(dr);
-            if (th.stroke != 0) db.setStroke(Math.max(1, px(1)), th.stroke);
             dock.setBackground(db);
             if (prefs.getBoolean("tiltLight", true)) {
                 dock.setForeground(new TiltLight.Glow(dr, th.light ? 70 : 45));
@@ -8868,7 +8907,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         t.setGravity(Gravity.CENTER);
         t.setTypeface(th.labelFace);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        t.setAllCaps(th.upperLabels);
         return t;
     }
 
@@ -10319,7 +10357,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             case SP_ISO_MOVE: return T.t("Musica e animazioni");
             case SP_ISO_SHOW: return T.t("Contenuto e durata");
             case SP_ISO_GEST: return T.t("Gesti dell'isola");
-            case SP_ISO_TOOLS: return T.t("Pannello");
+            case SP_ISO_TOOLS: return T.t("Pannello dell'isola");
             case SP_ISO_BAR: return T.t("Al posto della barra di stato");
             case SP_AI: return T.t("Trasparenza sull'IA");
             default: return null;
@@ -10377,7 +10415,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         GradientDrawable g = new GradientDrawable();
         g.setColor(th.tile);
         g.setCornerRadius(px(24));
-        if (th.stroke != 0) g.setStroke(Math.max(1, px(1)), th.stroke);
         e.setBackground(g);
         // il campo prende il focus solo quando lo si tocca: aprendo le impostazioni la tastiera resta chiusa
         // e il gesto indietro arriva sempre alla home
@@ -11299,7 +11336,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         if (!DotNotifications.active()) st.row(Draw.BELL, T.t("Manca l'accesso alle notifiche"), T.t("Serve per musica, timer e avvisi: tocca per attivarlo"), this::askNotificationAccess);
         if (Isola.on()) {
             st.row(SectionIcons.PLAY, T.t("Prova l'isola"), T.t("Mostra un avviso di esempio"), Isola::demo);
-            st.row(SectionIcons.PANEL, T.t("Strumenti rapidi"), T.t("Timer, torcia, screenshot e attività: si aprono anche toccando la fotocamera"), Isola::tools);
+            st.row(SectionIcons.PANEL, T.t("Apri il pannello"), T.t("Timer, torcia, screenshot e attività: si aprono anche toccando la fotocamera"), Isola::tools);
         }
         st.row(SectionIcons.STATUS, T.t("Al posto della barra di stato"), prefs.getBoolean(IsolaBar.PREF, false) ? T.t("Acceso: sulla home ora, meteo, rete e batteria stanno nell'isola") : T.t("Sulla home l'isola mostra ora, meteo, notifiche, rete e batteria"),
                 () -> openSettingsPage(SP_ISO_BAR));
@@ -11313,7 +11350,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         st.section(T.t("Comportamento"));
         st.row(SectionIcons.SLIDERS, T.t("Contenuto e durata"), T.t("Cosa compare, per quanto tempo, con quali app"), () -> openSettingsPage(SP_ISO_SHOW));
         st.row(SectionIcons.SWIPE_UP, T.t("Gesti dell'isola"), T.t("Tocco, doppio tocco, pressione, trascinamenti, anche da vuota"), () -> openSettingsPage(SP_ISO_GEST));
-        st.row(SectionIcons.TIMER, T.t("Pannello"), T.t("Pagine, tasti e app"), () -> openSettingsPage(SP_ISO_TOOLS));
+        st.row(SectionIcons.TIMER, T.t("Pannello dell'isola"), T.t("Pagine, tasti e app che trovi toccandola quando è vuota"), () -> openSettingsPage(SP_ISO_TOOLS));
         st.row(SectionIcons.INFO, T.t("Diagnosi dell'isola"), T.t("Perché compare o no, da copiare se qualcosa non va"), this::isolaReport);
         st.note(T.t("Da aperta: tira in su per chiudere. Nella musica tira ancora in giù per volume e prossimi brani, di lato per cambiare brano. In orizzontale, a schermo intero e sulla schermata di blocco non compare."));
     }
@@ -11333,46 +11370,21 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         st.section(T.t("Stili pronti"));
         for (int i = 0; i < names.length; i++) {
             final Object[] set = sets[i];
-            st.row(SectionIcons.PALETTE, names[i], what[i], () -> {
-                SharedPreferences.Editor e = prefs.edit();
-                for (String k : IsolaView.Look.KEYS) e.remove(k);
-                e.remove("isolaWide");
-                for (int k = 0; k < set.length; k += 2) {
-                    if (set[k + 1] instanceof Boolean) e.putBoolean((String) set[k], (Boolean) set[k + 1]);
-                    else e.putInt((String) set[k], (Integer) set[k + 1]);
-                }
-                e.apply();
-                isolaChanged(true);
+            boolean on = isolaIs(IsolaView.Look.KEYS, set);
+            st.row(SectionIcons.PALETTE, names[i], on ? T.t("In uso: ") + what[i].substring(0, 1).toLowerCase(T.loc()) + what[i].substring(1) : what[i], () -> {
+                if (!on) isolaWear(IsolaView.Look.KEYS, set, "isolaUndo", true);
             });
         }
+        if (prefs.contains("isolaUndo")) st.row(SectionIcons.ARROW_DOWN, T.t("Torna a com'era prima"), T.t("L'aspetto che avevi prima dell'ultimo stile"),
+                () -> isolaBack(IsolaView.Look.KEYS, prefs.getString("isolaUndo", "{}"), "isolaUndo", true));
         st.section(T.t("Il tuo stile"));
         st.row(SectionIcons.DOWNLOAD, T.t("Salva l'aspetto di adesso"), T.t("Per ritrovarlo dopo aver provato gli altri"), () -> {
-            org.json.JSONObject o = new org.json.JSONObject();
-            Map<String, ?> all = prefs.getAll();
-            try {
-                for (String k : IsolaView.Look.KEYS) if (all.get(k) != null) o.put(k, all.get(k));
-            } catch (org.json.JSONException ignored) {
-            }
-            prefs.edit().putString("isolaMine", o.toString()).apply();
+            prefs.edit().putString("isolaMine", isolaNow(IsolaView.Look.KEYS)).apply();
             toast(T.t("Stile salvato"));
             showSettings();
         });
         final String mine = prefs.getString("isolaMine", "");
-        if (!mine.isEmpty()) st.row(SectionIcons.STAR, T.t("Rimetti il tuo"), T.t("Quello salvato"), () -> {
-            try {
-                org.json.JSONObject o = new org.json.JSONObject(mine);
-                SharedPreferences.Editor e = prefs.edit();
-                for (String k : IsolaView.Look.KEYS) {
-                    Object x = o.opt(k);
-                    if (x instanceof Boolean) e.putBoolean(k, (Boolean) x);
-                    else if (x instanceof Number) e.putInt(k, ((Number) x).intValue());
-                    else e.remove(k);
-                }
-                e.apply();
-                isolaChanged(true);
-            } catch (org.json.JSONException ignored) {
-            }
-        });
+        if (!mine.isEmpty()) st.row(SectionIcons.STAR, T.t("Rimetti il tuo"), T.t("Quello salvato"), () -> isolaBack(IsolaView.Look.KEYS, mine, "isolaUndo", true));
         st.note(T.t("L'anteprima in alto cambia forma se la tocchi: piccola, avviso, musica, ricarica, notifica aperta."));
     }
 
@@ -11391,14 +11403,17 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         int room = Math.min(480, getResources().getConfiguration().screenWidthDp - 16); // oltre lo schermo non cambierebbe niente
         isolaSlide(st, SectionIcons.RESIZE, T.t("Larghezza"), "isolaOpenW", 280, room, Math.min(420, room), " dp", IsolaPreview.MUSIC);
         isolaSlide(st, SectionIcons.RESIZE, T.t("Angoli da aperta"), "isolaRound", 8, 48, 38, " dp", IsolaPreview.MUSIC);
+        st.section(T.t("Sempre"));
         isolaSlide(st, SectionIcons.FONT, T.t("Grandezza dei testi"), "isolaText", 85, 125, 100, "%", IsolaPreview.READ);
         st.section(T.t("Posizione"));
         st.row(SectionIcons.PANEL, T.t("Allinea alla fotocamera"), T.t("Sposta o ridimensiona di un punto alla volta"), this::isolaAlign);
     }
 
     private void isolaColor(SettingsScreen st) {
+        if (prefs.getBoolean(IsolaBar.PREF, false) && prefs.getInt("isolaBarFill", IsolaBar.FILL) == 1)
+            st.note(T.t("Queste scelte valgono dentro le app. Sulla home l'isola è «Come i widget» e prende i colori loro: si cambia in «Al posto della barra di stato»."));
         st.section(T.t("Colori"));
-        isolaPick(st, SectionIcons.DROP, T.t("Colore dell'isola"), "isolaStyle", 3, new String[]{T.t("Sempre del colore di fondo"),
+        isolaPick(st, SectionIcons.DROP, T.t("Quando si colora"), "isolaStyle", 3, new String[]{T.t("Sempre del colore di fondo"),
                 T.t("Di fondo, del tema quando si apre"), T.t("Sempre del colore del tema"), T.t("Di fondo, con la luce della copertina o dell'app")});
         final int back = prefs.getInt("isolaBack", 0);
         st.row(SectionIcons.DROP, T.t("Colore di fondo"), back == 0 ? T.t("Nero, come la fotocamera") : hex(back), () ->
@@ -11440,7 +11455,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         isolaSlide(st, SectionIcons.PLAY, T.t("Velocità"), "isolaSpeed", 50, 200, 100, "%", -1);
         isolaSlide(st, SectionIcons.PLAY, T.t("Rimbalzo"), "isolaBounce", 0, 200, 100, "%", -1);
         isolaToggle(st, SectionIcons.PLAY, T.t("Ferma le animazioni a riposo"), T.t("Dopo qualche secondo le barre della musica si fermano: consuma meno"), "isolaStill", true);
-        if (Isola.on()) st.row(SectionIcons.PLAY, T.t("Prova l'isola"), T.t("Mostra un avviso di esempio"), Isola::demo);
     }
 
     private void isolaShow(SettingsScreen st) {
@@ -11455,8 +11469,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         isolaSlide(st, SectionIcons.TIMER, T.t("Si richiude da sola dopo"), "isolaIdle", 4, 30, 9, " s", -1);
         st.section(T.t("App"));
         isolaToggle(st, SectionIcons.PLAY, T.t("Musica anche nella sua app"), T.t("Mostra l'isola pure mentre guardi il lettore che sta suonando"), "isolaSelf", true);
-        isolaApps(st, T.t("App da ignorare"), Isola.MUTE, T.t(" app ignorate"));
-        isolaApps(st, T.t("App senza isola"), Isola.SKIP, T.t(" app escluse"));
+        isolaApps(st, T.t("Non mostrare nulla di queste app"), Isola.MUTE, T.t(" app ignorate"));
+        isolaApps(st, T.t("Nascondi l'isola in queste app"), Isola.SKIP, T.t(" app escluse"));
     }
 
     private void isolaGest(SettingsScreen st) {
@@ -11483,7 +11497,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     private void isolaTools(SettingsScreen st) {
         st.section(T.t("Pannello"));
-        if (Isola.on()) st.row(SectionIcons.PLAY, T.t("Apri gli strumenti rapidi"), T.t("Si aprono anche toccando la fotocamera"), Isola::tools);
+        if (Isola.on()) st.row(SectionIcons.PLAY, T.t("Apri il pannello"), T.t("Si apre anche toccando la fotocamera"), Isola::tools);
         st.row(SectionIcons.PAGES, T.t("Pagine"), isolaNames("isolaPages", IsolaActs.PAGES), () -> isolaOrder(T.t("Pagine"), "isolaPages", IsolaActs.PAGES, IsolaActs.ALL_PAGES, 7));
         st.row(SectionIcons.SLIDERS, T.t("Tasti"), isolaNames("isolaBtns", IsolaActs.BTNS), () -> isolaOrder(T.t("Tasti"), "isolaBtns", IsolaActs.BTNS, IsolaActs.ALL_BTNS, 5));
         final List<String> apps = IsolaActs.split(prefs.getString("isolaApps", ""));
@@ -11500,6 +11514,9 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 }));
         st.note(T.t("Le pagine si scorrono di lato o toccando i simboli in basso. Volume regola musica, suoneria e sveglia."));
     }
+
+    /** Le misure della barra restano chiuse finché non servono. */
+    private boolean isolaMore;
 
     private void isolaBar(SettingsScreen st) {
         final boolean on = prefs.getBoolean(IsolaBar.PREF, false);
@@ -11529,12 +11546,11 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             if (prefs.getInt("isolaBarNotes", 0) == 0) isolaSlide(st, Draw.BELL, T.t("Quante icone al massimo"), "isolaBarIcons", 1, 5, IsolaBar.ICONI, "", IsolaPreview.HOME);
         }
         if (in.contains("batt")) isolaPick(st, SectionIcons.BATTERY, T.t("Batteria"), "isolaBarBatt", 0, new String[]{T.t("Pastiglia con il numero"), T.t("Solo la percentuale"), T.t("Solo il disegno"), T.t("Anello")});
-        st.toggle(SectionIcons.PALETTE, T.t("Elementi nel colore degli accenti"), T.t("Tutti dello stesso colore, invece che chiari o scuri"), prefs.getBoolean("isolaBarTint", false), v -> {
+        if (fill == 1) isolaPick(st, SectionIcons.PALETTE, T.t("Colore e carattere"), "isolaBarOwn", 0, new String[]{T.t("Quelli scelti per i widget"), T.t("Quelli del launcher")});
+        else st.toggle(SectionIcons.PALETTE, T.t("Elementi nel colore degli accenti"), T.t("Tutti dello stesso colore, invece che chiari o scuri"), prefs.getBoolean("isolaBarTint", false), v -> {
             prefs.edit().putBoolean("isolaBarTint", v).apply();
             isolaChanged(false);
         });
-        isolaSlide(st, SectionIcons.FONT, T.t("Grandezza degli elementi"), "isolaBarText", 85, 130, 100, "%", IsolaPreview.HOME);
-        isolaSlide(st, SectionIcons.RESIZE, T.t("Spazio tra gli elementi"), "isolaBarGap", 5, 20, 9, " dp", IsolaPreview.HOME);
 
         st.section(T.t("Forma e fondo"));
         isolaPick(st, SectionIcons.RESIZE, T.t("Forma"), "isolaBarShape", 0, new String[]{T.t("Fascia attaccata al bordo"), T.t("Pillola, larga quanto serve"), T.t("Pillola, larga quanto lo schermo")});
@@ -11548,11 +11564,19 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         }
         final int pick = at;
         st.row(SectionIcons.DROP, T.t("Fondo"), some[at], () -> Sheet.list(this, th, T.t("Fondo"), some, pick, w -> isolaPut("isolaBarFill", fills[w])));
-        if (form == 0) {
+        if (form == 0 && prefs.getInt("isolaHead", 0) == 0) isolaPick(st, SectionIcons.PANEL, T.t("Quando si apre"), "isolaBarOpen", 0, new String[]{T.t("Si allunga verso il basso"), T.t("Si stacca e diventa un riquadro")});
+        if (!isolaMore) st.row(SectionIcons.SLIDERS, T.t("Misure precise"), T.t("Grandezza, spazi, curva e distanza dai lati"), () -> {
+            isolaMore = true;
+            showSettings();
+        });
+        else {
+            isolaSlide(st, SectionIcons.FONT, T.t("Grandezza degli elementi"), "isolaBarText", 85, 130, 100, "%", IsolaPreview.HOME);
+            isolaSlide(st, SectionIcons.RESIZE, T.t("Spazio tra gli elementi"), "isolaBarGap", 5, 20, 9, " dp", IsolaPreview.HOME);
+        }
+        if (form == 0 && isolaMore) {
             isolaSlide(st, SectionIcons.RESIZE, T.t("Spazio sotto"), "isolaBarTall", -4, 24, IsolaBar.TALL, " dp", IsolaPreview.HOME);
             if (fill < 2) isolaSlide(st, SectionIcons.RESIZE, T.t("Curva degli angoli"), "isolaBarCurve", 0, 160, IsolaBar.CURVE, "%", IsolaPreview.HOME);
             isolaSlide(st, SectionIcons.RESIZE, T.t("Distanza dai lati"), "isolaBarEdge", 0, 40, IsolaBar.EDGE, " dp", IsolaPreview.HOME);
-            if (prefs.getInt("isolaHead", 0) == 0) isolaPick(st, SectionIcons.PANEL, T.t("Quando si apre"), "isolaBarOpen", 0, new String[]{T.t("Si allunga verso il basso"), T.t("Si stacca e diventa un riquadro")});
         }
 
         st.section(T.t("Toccando"));
@@ -11570,13 +11594,65 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         final Object[][] sets = {{}, {"isolaBarFill", 0, "isolaBarTall", 5, "isolaBarCurve", 100, "isolaBarEdge", 12, "isolaBarIcons", 3}, {"isolaBarFill", 2, "isolaBarTall", 5}, {"isolaBarFill", 3, "isolaBarBatt", 1},
                 {"isolaBarTall", 20, "isolaBarText", 112, "isolaBarClock", 1}, {"isolaBarTall", 0, "isolaBarText", 92, "isolaBarNotes", 2, "isolaBarBatt", 3, "isolaBarSky", 1, "isolaBarCurve", 60},
                 {"isolaBarShape", 1}};
-        Sheet.list(this, th, T.t("Stili della barra"), names, -1, w -> {
-            SharedPreferences.Editor e = prefs.edit();
-            for (String k : IsolaBar.KEYS) e.remove(k);
-            for (int k = 0; k < sets[w].length; k += 2) e.putInt((String) sets[w][k], (Integer) sets[w][k + 1]);
-            e.apply();
-            isolaChanged(false);
+        int on = -1;
+        for (int i = 0; i < sets.length; i++) if (isolaIs(IsolaBar.KEYS, sets[i])) on = i;
+        final int now = on;
+        List<String> all = new ArrayList<>(Arrays.asList(names));
+        if (prefs.contains("isolaBarUndo")) all.add(T.t("Torna a com'era prima"));
+        Sheet.list(this, th, T.t("Stili della barra"), all.toArray(new String[0]), on < 0 ? all.size() : on, w -> {
+            if (w == names.length) isolaBack(IsolaBar.KEYS, prefs.getString("isolaBarUndo", "{}"), "isolaBarUndo", false);
+            else if (w != now) isolaWear(IsolaBar.KEYS, sets[w], "isolaBarUndo", false);
         });
+    }
+
+    /** Le scelte di adesso tra quelle in keys, da rimettere dopo. */
+    private String isolaNow(String[] keys) {
+        JSONObject o = new JSONObject();
+        Map<String, ?> all = prefs.getAll();
+        try {
+            for (String k : keys) if (all.get(k) != null) o.put(k, all.get(k));
+        } catch (org.json.JSONException ignored) {
+        }
+        return o.toString();
+    }
+
+    /** L'aspetto è proprio quello di uno stile pronto: set = nome, valore, nome, valore… (il resto di partenza). */
+    private boolean isolaIs(String[] keys, Object[] set) {
+        Map<String, ?> all = prefs.getAll();
+        for (String k : keys) {
+            int i = Arrays.asList(set).indexOf(k);
+            if (!java.util.Objects.equals(all.get(k), i < 0 ? null : set[i + 1])) return false;
+        }
+        return true;
+    }
+
+    private void isolaWear(String[] keys, Object[] set, String undo, boolean demo) {
+        JSONObject o = new JSONObject();
+        try {
+            for (int k = 0; k < set.length; k += 2) o.put((String) set[k], set[k + 1]);
+        } catch (org.json.JSONException ignored) {
+        }
+        isolaBack(keys, o.toString(), undo, demo);
+    }
+
+    /** Mette le scelte salvate in json; quelle di adesso finiscono in undo, così si può sempre tornare indietro. */
+    private void isolaBack(String[] keys, String json, String undo, boolean demo) {
+        JSONObject o;
+        try {
+            o = new JSONObject(json);
+        } catch (org.json.JSONException ignored) {
+            return;
+        }
+        SharedPreferences.Editor e = prefs.edit().putString(undo, isolaNow(keys));
+        if (keys == IsolaView.Look.KEYS) e.remove("isolaWide");
+        for (String k : keys) {
+            Object x = o.opt(k);
+            if (x instanceof Boolean) e.putBoolean(k, (Boolean) x);
+            else if (x instanceof Number) e.putInt(k, ((Number) x).intValue());
+            else e.remove(k);
+        }
+        e.apply();
+        isolaChanged(demo);
     }
 
     private String isolaNames(String key, String def) {
@@ -11608,12 +11684,20 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 }));
     }
 
-    /** Elenco in cui il numero è la posizione: si tocca nell'ordine voluto. */
     private void isolaOrder(String title, String key, String def, String[] ids, int max) {
         final List<String> sel = new ArrayList<>(Arrays.asList(IsolaActs.list(prefs, key, def)));
+        orderSheet(title, T.t("Il numero è la posizione: tocca per togliere, tocca di nuovo per mettere in fondo. Al massimo ") + max + ".", ids, IsolaActs::name, sel, max, () -> {
+            prefs.edit().putString(key, sel.isEmpty() ? def : String.join(",", sel)).apply();
+            Isola.sync();
+            showSettings();
+        });
+    }
+
+    /** Elenco in cui il numero è la posizione: si tocca nell'ordine voluto. sel cambia a ogni tocco; done alla chiusura. */
+    private void orderSheet(String title, String help, String[] ids, java.util.function.Function<String, String> name, List<String> sel, int max, Runnable done) {
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
-        TextView hint = isolaText(T.t("Il numero è la posizione: tocca per togliere, tocca di nuovo per mettere in fondo. Al massimo ") + max + ".", 13);
+        TextView hint = isolaText(help, 13);
         hint.setTextColor(th.sub);
         hint.setPadding(px(14), 0, px(14), px(8));
         list.addView(hint);
@@ -11622,7 +11706,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             LinearLayout row = new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(px(14), px(10), px(14), px(10));
-            row.addView(isolaText(IsolaActs.name(id), 15), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            row.addView(isolaText(name.apply(id), 15), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             final TextView num = isolaText("", 13);
             num.setGravity(Gravity.CENTER);
             num.setTypeface(th.labelFace);
@@ -11636,7 +11720,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 num.setBackground(g);
                 num.setTextColor(th.onAccent);
                 num.setText(i >= 0 ? String.valueOf(i + 1) : "");
-                row.setContentDescription(IsolaActs.name(id) + (i >= 0 ? ", " + (i + 1) : T.t(", spento")));
+                row.setContentDescription(name.apply(id) + (i >= 0 ? ", " + (i + 1) : T.t(", spento")));
             });
             row.setOnClickListener(v -> {
                 if (!sel.remove(id) && sel.size() < max) sel.add(id);
@@ -11646,11 +11730,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             list.addView(row);
         }
         for (Runnable x : paints) x.run();
-        Sheet.custom(this, th, title, list).setOnDismissListener(x -> {
-            prefs.edit().putString(key, sel.isEmpty() ? def : String.join(",", sel)).apply();
-            Isola.sync();
-            showSettings();
-        });
+        Sheet.custom(this, th, title, list).setOnDismissListener(x -> done.run());
     }
 
     /** show = forma dell'anteprima che fa vedere il cambiamento, -1 per nessuna. */
@@ -11684,16 +11764,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         v.setTypeface(th.bodyFace);
         v.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         v.setPadding(px(4), px(4), px(4), px(4));
-        TextView copy = new TextView(this);
-        copy.setText(T.t("Copia"));
-        copy.setGravity(Gravity.CENTER);
-        copy.setTextColor(th.onAccent);
-        copy.setTypeface(th.labelFace);
-        copy.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(th.accent);
-        g.setCornerRadius(px(24));
-        copy.setBackground(g);
+        TextView copy = pillButton(T.t("Copia"));
         copy.setOnClickListener(x -> {
             android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("You Launcher", log));
@@ -11768,6 +11839,19 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             list.addView(row);
         }
         Sheet.custom(this, th, T.t("Cosa mostrare"), list);
+    }
+
+    /** Pulsante pieno del colore d'accento, per l'azione principale di un pannello. */
+    private TextView pillButton(String s) {
+        TextView t = isolaText(s, 15);
+        t.setGravity(Gravity.CENTER);
+        t.setTextColor(th.onAccent);
+        t.setTypeface(th.labelFace);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(th.accent);
+        g.setCornerRadius(px(24));
+        t.setBackground(g);
+        return t;
     }
 
     private TextView isolaText(String s, float sp) {
@@ -11874,51 +11958,10 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     /** Controlli della tendina: si toccano nell'ordine in cui devono comparire. */
     private void chooseTiles() {
         final List<String> sel = ShadeTiles.ids(prefs);
-        LinearLayout list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
-        TextView hint = new TextView(this);
-        hint.setText(T.t("Il numero è la posizione: tocca per togliere un controllo, toccalo di nuovo per metterlo in fondo. I primi quattro sono grandi."));
-        hint.setTextColor(th.sub);
-        hint.setTypeface(th.bodyFace);
-        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        hint.setPadding(px(14), 0, px(14), px(8));
-        list.addView(hint);
-        final List<Runnable> paints = new ArrayList<>();
-        for (final ShadeTiles.Tile t : ShadeTiles.ALL) {
-            LinearLayout row = new LinearLayout(this);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(px(14), px(10), px(14), px(10));
-            TextView name = new TextView(this);
-            name.setText(t.opens ? t.name + T.t(" (apre Android)") : t.name);
-            name.setTextColor(th.onTile);
-            name.setTypeface(th.bodyFace);
-            name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-            row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            final TextView num = new TextView(this);
-            num.setGravity(Gravity.CENTER);
-            num.setTypeface(th.labelFace);
-            num.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-            row.addView(num, new LinearLayout.LayoutParams(px(30), px(30)));
-            paints.add(() -> {
-                int i = sel.indexOf(t.id);
-                GradientDrawable g = new GradientDrawable();
-                g.setShape(GradientDrawable.OVAL);
-                if (i >= 0) g.setColor(th.accent);
-                else g.setStroke(px(2), Theme.alpha(th.onTile, 0.35f));
-                num.setBackground(g);
-                num.setTextColor(th.onAccent);
-                num.setText(i >= 0 ? String.valueOf(i + 1) : "");
-            });
-            row.setOnClickListener(v -> {
-                if (!sel.remove(t.id)) sel.add(t.id);
-                for (Runnable r : paints) r.run();
-                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-            });
-            list.addView(row);
-        }
-        for (Runnable r : paints) r.run();
-        Dialog d = Sheet.custom(this, th, T.t("Controlli mostrati"), list);
-        d.setOnDismissListener(x -> {
+        Map<String, String> names = new java.util.LinkedHashMap<>();
+        for (ShadeTiles.Tile x : ShadeTiles.ALL) names.put(x.id, x.opens ? x.name + T.t(" (apre Android)") : x.name);
+        orderSheet(T.t("Controlli mostrati"), T.t("Il numero è la posizione: tocca per togliere un controllo, toccalo di nuovo per metterlo in fondo. I primi quattro sono grandi."),
+                names.keySet().toArray(new String[0]), names::get, sel, names.size(), () -> {
             prefs.edit().putString("shadeTiles", sel.isEmpty() ? ShadeTiles.DEFAULT : ShadeTiles.join(sel)).apply();
             showSettings();
         });
@@ -12095,7 +12138,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         String mode = prefs.getString("mode", "auto");
         int accC = prefs.getInt("accentC", 0);
         st.row(SectionIcons.PALETTE, T.t("Aspetto e icone"), ("light".equals(mode) ? T.t("Chiaro") : "auto".equals(mode)
-                ? T.t("Automatico") : T.t("Scuro")) + " · " + (accC == 0 ? T.t("colori dallo sfondo") : accentName(accC)),
+                ? T.t("Automatico") : T.t("Scuro")) + " · " + (accC == 0 ? T.t("colori dallo sfondo") : accentName(accC).toLowerCase(T.loc())),
                 () -> openSettingsPage(SP_LOOK));
         st.row(SectionIcons.SWIPE_UP, T.t("Animazioni e gesti"), T.t("Pagine, menu, apertura delle app e gesti"),
                 () -> openSettingsPage(SP_ANIM));
@@ -12121,31 +12164,46 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             T.t("Viola"), T.t("Rosa"), T.t("Grigio")};
 
     private String accentName(int c) {
+        if (c == Palette.ANDROID) return T.t("Quelli scelti da Android");
         for (int i = 0; i < ACCENTS.length; i++) if (ACCENTS[i] == c) return ACCENT_NAMES[i];
-        return T.t("Personalizzato");
+        return hueName(c) + " · " + hex(c);
     }
 
     private void chooseAccent() {
-        int cur = prefs.getInt("accentC", 0);
-        Bitmap[] dots = new Bitmap[ACCENTS.length];
-        int sel = -1;
-        for (int i = 0; i < ACCENTS.length; i++) {
-            // il primo cerchio mostra il colore dinamico che si avrebbe tornando allo sfondo
-            int c = ACCENTS[i] == 0 ? Palette.of(this, 0).tone(Palette.A1, th.light ? 40 : 80) : ACCENTS[i];
-            Bitmap b = Bitmap.createBitmap(px(28), px(28), Bitmap.Config.ARGB_8888);
-            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-            p.setColor(c);
-            new Canvas(b).drawCircle(px(14), px(14), px(12), p);
-            dots[i] = b;
-            if (ACCENTS[i] == cur) sel = i;
+        final int cur = prefs.getInt("accentC", 0), tone = th.light ? 40 : 80;
+        final List<Integer> ids = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        List<Bitmap> dots = new ArrayList<>();
+        ids.add(0);
+        names.add(T.t("Dinamici, presi dallo sfondo"));
+        dots.add(colorDot(Palette.of(this, 0).tone(Palette.A1, tone))); // il colore che si avrebbe tornando allo sfondo
+        int[] wall = Glass.colors(this);
+        for (int i = 1; i < wall.length; i++) { // il primo è già quello dinamico
+            ids.add(wall[i]);
+            names.add(T.t("Dallo sfondo: ") + hueName(wall[i]).toLowerCase(T.loc()));
+            dots.add(colorDot(Palette.from(wall[i]).tone(Palette.A1, tone)));
         }
-        String[] names = ACCENT_NAMES.clone();
-        names[0] = T.t("Dinamici, presi dallo sfondo");
-        final int s0 = sel;
-        Sheet.list(this, th, T.t("Colori"), names, dots, s0, w -> {
-            if (ACCENTS[w] == 0) prefs.edit().remove("accentC").apply();
-            else prefs.edit().putInt("accentC", ACCENTS[w]).apply();
+        if (Build.VERSION.SDK_INT >= 31) {
+            ids.add(Palette.ANDROID);
+            names.add(T.t("Quelli scelti da Android"));
+            dots.add(colorDot(Palette.of(this, Palette.ANDROID).tone(Palette.A1, tone)));
+        }
+        for (int i = 1; i < ACCENTS.length; i++) {
+            ids.add(ACCENTS[i]);
+            names.add(ACCENT_NAMES[i]);
+            dots.add(colorDot(ACCENTS[i]));
+        }
+        names.add(T.t("Altro…"));
+        dots.add(ids.contains(cur) ? null : colorDot(cur));
+        int at = ids.indexOf(cur);
+        java.util.function.IntConsumer set = c -> {
+            if (c == 0) prefs.edit().remove("accentC").apply();
+            else prefs.edit().putInt("accentC", c).apply();
             recreate();
+        };
+        Sheet.list(this, th, T.t("Colori"), names.toArray(new String[0]), dots.toArray(new Bitmap[0]), at < 0 ? ids.size() : at, w -> {
+            if (w < ids.size()) set.accept(ids.get(w));
+            else colorPicker(Palette.dynamic(cur) ? th.accent : cur, c -> set.accept(0xFF000000 | c));
         }, null);
     }
 
@@ -12210,7 +12268,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                         Bitmap b = Bitmap.createBitmap(px(28), px(28), Bitmap.Config.ARGB_8888);
                         Paint pp = new Paint(Paint.ANTI_ALIAS_FLAG);
                         Canvas cv = new Canvas(b);
-                        pp.setColor(th.stroke != 0 ? th.stroke : 0x33888888); // bordo: il bianco e il nero restano visibili
+                        pp.setColor(0x33888888); // bordo: il bianco e il nero restano visibili
                         cv.drawCircle(px(14), px(14), px(13), pp);
                         pp.setColor(c);
                         cv.drawCircle(px(14), px(14), px(11), pp);

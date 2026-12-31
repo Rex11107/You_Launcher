@@ -32,40 +32,11 @@ class WidgetTile extends View {
     private final Rect tb = new Rect();
 
     // ---------- animazioni ----------
-    private static final long DIGIT_MS = 520, HAND_MS = 420;
-    private final String[] aCur = new String[3], aPrev = new String[3];
-    private final long[] aTime = new long[3];
+    private static final long HAND_MS = 420;
     private boolean animating;
     private int lastMin = -1;
     private float fromMin;
     private long handTime;
-
-    /** Progresso per carattere: le cifre appena cambiate si "accendono" punto per punto. */
-    private float[] prog(int slot, String text) {
-        String t = Text.normalize(text);
-        long now = SystemClock.uptimeMillis();
-        if (!t.equals(aCur[slot])) {
-            if (aCur[slot] != null && Draw.anim) {
-                aPrev[slot] = aCur[slot];
-                aTime[slot] = now;
-            }
-            aCur[slot] = t;
-        }
-        if (aPrev[slot] == null) return null;
-        float k = (now - aTime[slot]) / (float) DIGIT_MS;
-        if (k >= 1f) {
-            aPrev[slot] = null;
-            return null;
-        }
-        animating = true;
-        String pv = aPrev[slot];
-        float[] out = new float[t.length()];
-        for (int i = 0; i < t.length(); i++) {
-            boolean changed = pv.length() != t.length() || pv.charAt(i) != t.charAt(i);
-            out[i] = changed ? k : 1f;
-        }
-        return out;
-    }
 
     private boolean chargeAnim;
     private final Rect visRect = new Rect();
@@ -364,6 +335,16 @@ class WidgetTile extends View {
                 exact = 0;
             }
         }
+    }
+
+    /** I toni del colore scelto per i widget, per chi deve somigliare a loro (l'isola sulla home). */
+    static Palette palette(Context c, Theme th, String color) {
+        if (color.equals("a2") || color.equals("a3")) return Palette.from(th.palette.tone(color.equals("a2") ? Palette.A2 : Palette.A3, 40));
+        if (color.startsWith("#")) try {
+            return Palette.of(c, 0xFF000000 | Color.parseColor(color));
+        } catch (IllegalArgumentException ignored) {
+        }
+        return th.palette;
     }
 
     private int ct(int t) {
@@ -701,7 +682,6 @@ class WidgetTile extends View {
 
     private void drawShape(Canvas cv, float W, float H) {
         p.setStyle(Paint.Style.FILL);
-        float m = Math.min(W, H);
         if (clear()) return; // trasparente: nessuna scheda
         if (item.tone == 4) drawGlass(cv, W, H, th.glassBmp != null ? th.glassBmp : ownGlass);
         else if (th.glass && item.tone == 0) drawGlass(cv, W, H, th.glassBmp);
@@ -717,13 +697,6 @@ class WidgetTile extends View {
                     new float[]{0f, 0.55f, 1f}, android.graphics.Shader.TileMode.CLAMP));
             cv.drawPath(shapePath(W, H, lw / 2f), p);
             p.setShader(null);
-            p.setStyle(Paint.Style.FILL);
-        }
-        if (th.stroke != 0 && item.tone == 0) {
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(Math.max(1f, getResources().getDisplayMetrics().density));
-            p.setColor(th.stroke);
-            cv.drawPath(shapePath(W, H, 1), p);
             p.setStyle(Paint.Style.FILL);
         }
     }
@@ -761,7 +734,7 @@ class WidgetTile extends View {
         float h = Math.min(H - pad * 2, H * 0.62f);
         if (dh >= 2) h = H * 0.42f;
         Draw.big(cv, th, t, W / 2f, dh >= 2 ? H * 0.42f : H / 2f, h, W - pad * 2,
-                fg(), ":", acc(), 0, p, true, prog(0, t));
+                fg(), ":", acc(), 0, p);
         if (dh >= 2) {
             String d = new SimpleDateFormat("EEEE d MMMM", T.loc()).format(new Date());
             Draw.label(cv, th, d, W / 2f, H * 0.82f, H * 0.075f, sub(), 0, p, W - pad * 2);
@@ -1236,12 +1209,12 @@ class WidgetTile extends View {
             // giorno della settimana in una pastiglia, numero enorme, mese in basso
             float pad = Math.min(W, H) * 0.13f, ps = H * 0.085f;
             tag(cv, cap(wd), pad, pad + ps, ps, W - pad * 2);
-            Draw.big(cv, th, day, pad, H * 0.565f, H * 0.32f, W - pad * 2, fg(), "", acc(), -1, p, false);
+            Draw.big(cv, th, day, pad, H * 0.565f, H * 0.32f, W - pad * 2, fg(), "", acc(), -1, p);
             Draw.label(cv, th, cap(mo), pad, H - pad, H * 0.09f, sub(), -1, p, W - pad * 2);
             return;
         }
         Draw.label(cv, th, wd, W / 2f, H * 0.2f, H * 0.075f, fg(), 0, p, W * 0.8f);
-        Draw.big(cv, th, day, W / 2f, H * 0.52f, H * 0.36f, W * 0.8f, accT(), "", acc(), 0, p, false);
+        Draw.big(cv, th, day, W / 2f, H * 0.52f, H * 0.36f, W * 0.8f, accT(), "", acc(), 0, p);
         Draw.label(cv, th, mo, W / 2f, H * 0.88f, H * 0.075f, fg(), 0, p, W * 0.8f);
     }
 
@@ -1250,7 +1223,7 @@ class WidgetTile extends View {
         String wd = new SimpleDateFormat("EEE", T.loc()).format(d).replace(".", "");
         String day = new SimpleDateFormat("d", T.loc()).format(d);
         Draw.label(cv, th, wd, W / 2f, H * 0.32f, H * 0.11f, accT(), 0, p, W * 0.6f);
-        Draw.big(cv, th, day, W / 2f, H * 0.58f, H * 0.26f, W * 0.6f, fg(), "", acc(), 0, p, false);
+        Draw.big(cv, th, day, W / 2f, H * 0.58f, H * 0.26f, W * 0.6f, fg(), "", acc(), 0, p);
     }
 
     private void calendar(Canvas cv, float W, float H) {
@@ -1264,7 +1237,7 @@ class WidgetTile extends View {
         float pad = Math.min(W, H) * 0.1f;
         float headerH = H * 0.2f;
         String mo = cap(new SimpleDateFormat("MMMM", T.loc()).format(c.getTime()));
-        Draw.big(cv, th, mo, pad, pad + headerH * 0.35f, headerH * 0.42f, W * 0.6f, fg(), "", acc(), -1, p, true);
+        Draw.big(cv, th, mo, pad, pad + headerH * 0.35f, headerH * 0.42f, W * 0.6f, fg(), "", acc(), -1, p);
         float gx = pad, gw = W - pad * 2;
         float gy = pad + headerH * 0.8f, gh = H - gy - pad * 0.7f;
         float cw = gw / 7f, ch = gh / (weeks + 1);
@@ -1305,7 +1278,7 @@ class WidgetTile extends View {
         String temp = State.wTemp + "°";
         if (isCircle()) {
             Draw.icon(cv, Draw.weatherIcon(State.wCode), W / 2f, H * 0.34f, W * 0.26f, p, fg(), acc());
-            Draw.big(cv, th, temp, W / 2f, H * 0.66f, H * 0.17f, W * 0.6f, fg(), "°", acc(), 0, p, false);
+            Draw.big(cv, th, temp, W / 2f, H * 0.66f, H * 0.17f, W * 0.6f, fg(), "°", acc(), 0, p);
             return;
         }
         float pad = Math.min(W, H) * 0.14f;
@@ -1315,24 +1288,24 @@ class WidgetTile extends View {
             boolean b = badge(cv, bx, by, d);
             Draw.icon(cv, Draw.weatherIcon(State.wCode), bx, by, d * (b ? 0.56f : 0.8f), p, b ? on(acc()) : fg(), acc());
             if (row) {
-                Draw.big(cv, th, temp, W - H * 0.3f, H / 2f, H * 0.36f, W - d - H * 0.6f, fg(), "", acc(), 1, p, false);
+                Draw.big(cv, th, temp, W - H * 0.3f, H / 2f, H * 0.36f, W - d - H * 0.6f, fg(), "", acc(), 1, p);
                 return;
             }
             Draw.label(cv, th, "↑ " + State.wMax + "°", pad, pad + H * 0.07f, H * 0.075f, sub(), -1, p, W * 0.3f);
             Draw.label(cv, th, "↓ " + State.wMin + "°", pad, pad + H * 0.18f, H * 0.075f, sub(), -1, p, W * 0.3f);
-            Draw.big(cv, th, temp, pad, H * 0.655f, H * 0.21f, W - pad * 2, fg(), "", acc(), -1, p, false);
+            Draw.big(cv, th, temp, pad, H * 0.655f, H * 0.21f, W - pad * 2, fg(), "", acc(), -1, p);
             Draw.label(cv, th, State.describe(State.wCode), pad, H - pad, H * 0.08f, sub(), -1, p, W - pad * 2);
             return;
         }
         if (dh == 1) {
             Draw.icon(cv, Draw.weatherIcon(State.wCode), pad + H * 0.25f, H / 2f, H * 0.42f, p, fg(), acc());
-            Draw.big(cv, th, temp, W - pad, H / 2f, H * 0.36f, W * 0.45f, fg(), "°", acc(), 1, p, false);
+            Draw.big(cv, th, temp, W - pad, H / 2f, H * 0.36f, W * 0.45f, fg(), "°", acc(), 1, p);
             return;
         }
         Draw.icon(cv, Draw.weatherIcon(State.wCode), pad + W * 0.12f, pad + W * 0.12f, W * 0.24f, p, fg(), acc());
         Draw.label(cv, th, "↑" + State.wMax + "°  ↓" + State.wMin + "°", W - pad, pad + W * 0.1f, H * 0.07f, sub(), 1, p, W * 0.5f);
         Draw.label(cv, th, State.describe(State.wCode), pad, H * 0.6f, H * 0.075f, sub(), -1, p, W - pad * 2);
-        Draw.big(cv, th, temp, pad, H * 0.78f, H * 0.2f, W - pad * 2, fg(), "°", acc(), -1, p, false);
+        Draw.big(cv, th, temp, pad, H * 0.78f, H * 0.2f, W - pad * 2, fg(), "°", acc(), -1, p);
     }
 
     // ---------- riepilogo: data, meteo e prossimo evento ----------
@@ -1360,7 +1333,6 @@ class WidgetTile extends View {
     private String fit(String s, float size, float maxW) {
         p.setTypeface(lab());
         p.setTextSize(size);
-        p.setLetterSpacing(th.upperLabels ? 0.04f : 0f);
         String out = s;
         if (p.measureText(shown(s)) > maxW) {
             int n = s.length();
@@ -1373,7 +1345,7 @@ class WidgetTile extends View {
 
     /** Il testo come lo scrive Draw.label (maiuscolo nello stile Classico). */
     private String shown(String s) {
-        return th.upperLabels ? s.toUpperCase(T.loc()) : s;
+        return s;
     }
 
     /**
@@ -1390,7 +1362,7 @@ class WidgetTile extends View {
             // a sinistra il giorno, grande; a destra gli eventi
             float d = Math.min(u * (skin == DOTS ? 0.8f : 1.05f), H - pad * 2), cx = pad * 0.8f + d / 2f;
             boolean b = badge(cv, cx, pad * 0.8f + d / 2f, d);
-            Draw.big(cv, th, new SimpleDateFormat("d", T.loc()).format(now), cx, pad * 0.8f + d / 2f, d * (b ? 0.4f : 0.55f), d * (b ? 0.7f : 1f), b ? on(acc()) : acc(), "", acc(), 0, p, false);
+            Draw.big(cv, th, new SimpleDateFormat("d", T.loc()).format(now), cx, pad * 0.8f + d / 2f, d * (b ? 0.4f : 0.55f), d * (b ? 0.7f : 1f), b ? on(acc()) : acc(), "", acc(), 0, p);
             if (H > d + pad * 2.2f) {
                 Draw.label(cv, th, cap(new SimpleDateFormat("EEEE", T.loc()).format(now)), cx, pad * 0.8f + d + u * 0.26f, u * 0.15f, fg(), 0, p, d);
                 Draw.label(cv, th, cap(new SimpleDateFormat("MMMM", T.loc()).format(now)), cx, pad * 0.8f + d + u * 0.46f, u * 0.13f, sub(), 0, p, d);
@@ -1443,7 +1415,7 @@ class WidgetTile extends View {
             // quadrato: data in alto, meteo a destra, evento in basso
             Draw.label(cv, th, wd, pad, pad + H * 0.07f, H * 0.075f, sub(), -1, p, W * 0.55f);
             Draw.big(cv, th, new SimpleDateFormat("d", T.loc()).format(now), pad, pad + H * 0.22f, H * 0.15f, W * 0.4f,
-                    accT(), "", acc(), -1, p, false);
+                    accT(), "", acc(), -1, p);
             if (State.wOk) {
                 Draw.icon(cv, Draw.weatherIcon(State.wCode), W - pad - W * 0.1f, pad + H * 0.1f, W * 0.18f, p, fg(), acc());
                 Draw.label(cv, th, State.wTemp + "°", W - pad, pad + H * 0.32f, H * 0.075f, fg(), 1, p, W * 0.3f);
@@ -1457,7 +1429,7 @@ class WidgetTile extends View {
             // meteo a destra: icona e temperatura
             String temp = State.wTemp + "°";
             float th1 = dh == 1 ? H * 0.22f : H * 0.12f;
-            float tw = Draw.big(cv, th, temp, right, dh == 1 ? H / 2f : pad + H * 0.12f, th1, W * 0.22f, fg(), "°", acc(), 1, p, false);
+            float tw = Draw.big(cv, th, temp, right, dh == 1 ? H / 2f : pad + H * 0.12f, th1, W * 0.22f, fg(), "°", acc(), 1, p);
             float isz = dh == 1 ? H * 0.36f : H * 0.2f;
             Draw.icon(cv, Draw.weatherIcon(State.wCode), right - tw - isz * 0.75f, dh == 1 ? H / 2f : pad + H * 0.12f, isz, p, fg(), acc());
             weatherW = tw + isz * 1.4f;
@@ -1471,7 +1443,7 @@ class WidgetTile extends View {
                 // il giorno in una pastiglia a sinistra
                 float d = H * 0.7f;
                 boolean b = badge(cv, H * 0.15f + d / 2f, H / 2f, d);
-                Draw.big(cv, th, new SimpleDateFormat("d", T.loc()).format(now), H * 0.15f + d / 2f, H / 2f, H * (b ? 0.27f : 0.34f), d * (b ? 0.7f : 0.95f), b ? on(acc()) : acc(), "", acc(), 0, p, false);
+                Draw.big(cv, th, new SimpleDateFormat("d", T.loc()).format(now), H * 0.15f + d / 2f, H / 2f, H * (b ? 0.27f : 0.34f), d * (b ? 0.7f : 0.95f), b ? on(acc()) : acc(), "", acc(), 0, p);
                 lx = H * 0.15f + d + H * 0.16f;
                 textW -= lx - pad;
             }
@@ -1496,7 +1468,7 @@ class WidgetTile extends View {
         Draw.label(cv, th, wd, pad, pad + H * 0.06f, H * 0.075f, sub(), -1, p, textW);
         // il numero a puntini o sottile, il mese accanto (i caratteri a puntini sono pensati per le cifre)
         float dw = Draw.big(cv, th, new SimpleDateFormat("d", T.loc()).format(now), pad, pad + H * 0.22f, H * 0.12f,
-                textW * 0.4f, accT(), "", acc(), -1, p, false);
+                textW * 0.4f, accT(), "", acc(), -1, p);
         Draw.label(cv, th, new SimpleDateFormat("MMMM", T.loc()).format(now), pad + dw + H * 0.05f, pad + H * 0.27f,
                 H * 0.085f, fg(), -1, p, Math.max(1f, textW - dw - H * 0.05f));
         glanceEvent(cv, pad, H * 0.68f, H * 0.84f, H * 0.085f, W - pad * 2);
@@ -1619,7 +1591,7 @@ class WidgetTile extends View {
             return;
         }
         Draw.icon(cv, Draw.weatherIcon(State.wCode), pad + H * 0.12f, pad + H * 0.12f, H * 0.24f, p, fg(), acc());
-        Draw.big(cv, th, State.wTemp + "°", pad + H * 0.32f, pad + H * 0.12f, H * 0.2f, W * 0.3f, fg(), "°", acc(), -1, p, false);
+        Draw.big(cv, th, State.wTemp + "°", pad + H * 0.32f, pad + H * 0.12f, H * 0.2f, W * 0.3f, fg(), "°", acc(), -1, p);
         String right = State.wCity.isEmpty() ? State.describe(State.wCode) : State.wCity;
         Draw.label(cv, th, right, W - pad, pad + H * 0.08f, H * 0.065f, fg(), 1, p, W * 0.4f);
         Draw.label(cv, th, State.describe(State.wCode), W - pad, pad + H * 0.18f, H * 0.06f, sub(), 1, p, W * 0.4f);
@@ -1687,9 +1659,9 @@ class WidgetTile extends View {
         }
         if (State.charging) {
             Draw.icon(cv, Draw.BOLT, cx, cy - R * 0.25f, R * 0.45f, p, fg(), acc());
-            Draw.big(cv, th, pct() + "%", cx, cy + R * 0.32f, R * 0.28f, R * 1.3f, fg(), "", acc(), 0, p, false);
+            Draw.big(cv, th, pct() + "%", cx, cy + R * 0.32f, R * 0.28f, R * 1.3f, fg(), "", acc(), 0, p);
         } else {
-            Draw.big(cv, th, pct() + "%", cx, cy, R * 0.42f, R * 1.4f, fg(), "%", sub(), 0, p, false);
+            Draw.big(cv, th, pct() + "%", cx, cy, R * 0.42f, R * 1.4f, fg(), "%", sub(), 0, p);
         }
     }
 
@@ -1701,7 +1673,7 @@ class WidgetTile extends View {
         p.setStyle(Paint.Style.FILL);
         if (skin == DOTS) {
             // quattro file di punti che si riempiono da sinistra; la percentuale a destra
-            float tx = W - H * 0.32f, tw = Draw.big(cv, th, pc + "%", tx, H / 2f, H * 0.3f, W * 0.42f, fg(), "%", acc(), 1, p, false);
+            float tx = W - H * 0.32f, tw = Draw.big(cv, th, pc + "%", tx, H / 2f, H * 0.3f, W * 0.42f, fg(), "%", acc(), 1, p);
             float x0 = H * 0.36f, x1 = tx - tw - H * 0.2f, dd = H * 0.135f;
             int nc = Math.max(3, (int) ((x1 - x0) / dd)), fill = Math.round(nc * 4 * pc / 100f * grow());
             for (int q = 0; q < nc * 4; q++) {
@@ -1745,18 +1717,18 @@ class WidgetTile extends View {
         if (inside) {
             // testo dentro il riempimento, in bianco
             float maxW = fillW - r * (State.charging ? 2.6f : 1.4f);
-            Draw.big(cv, th, t, in + fillW - r * 0.7f, H / 2f, H * 0.3f, maxW, fillText, "", acc(), 1, p, false);
+            Draw.big(cv, th, t, in + fillW - r * 0.7f, H / 2f, H * 0.3f, maxW, fillText, "", acc(), 1, p);
         } else {
             // testo nello spazio libero a destra
             float maxW = free;
-            Draw.big(cv, th, t, W - in - r * 0.7f, H / 2f, H * 0.3f, maxW, fg(), "", acc(), 1, p, false);
+            Draw.big(cv, th, t, W - in - r * 0.7f, H / 2f, H * 0.3f, maxW, fg(), "", acc(), 1, p);
         }
         if (State.charging) Draw.icon(cv, Draw.BOLT, in + r, H / 2f, H * 0.4f, p, fillText, fillText);
     }
 
     private void batteryDots(Canvas cv, float W, float H) {
         float pad = Math.min(W, H) * 0.14f;
-        Draw.big(cv, th, pct() + "%", W - pad, pad + H * 0.05f, H * 0.08f, W * 0.5f, accT(), "", acc(), 1, p, true);
+        Draw.big(cv, th, pct() + "%", W - pad, pad + H * 0.05f, H * 0.08f, W * 0.5f, accT(), "", acc(), 1, p);
         int n = 5;
         float gTop = pad + H * 0.18f;
         float size = Math.min(W - pad * 2, H - gTop - pad);
@@ -1827,7 +1799,7 @@ class WidgetTile extends View {
         p.setColor(acc());
         float nq = R * 0.26f, nr = rr - R * 0.05f;
         if (skin == YOU && badge(cv, cx + nx * nr, cy + ny * nr, nq)) {
-            Draw.big(cv, th, "N", cx + nx * nr, cy + ny * nr, nq * 0.4f, nq, on(acc()), "", acc(), 0, p, true);
+            Draw.big(cv, th, "N", cx + nx * nr, cy + ny * nr, nq * 0.4f, nq, on(acc()), "", acc(), 0, p);
         } else cv.drawCircle(cx + nx * (rr - R * 0.04f), cy + ny * (rr - R * 0.04f), R * 0.065f, p);
         // indicatore fisso in alto: dove punta il telefono
         p.setColor(fg());
@@ -1840,7 +1812,7 @@ class WidgetTile extends View {
         int deg = Math.round(hd) % 360;
         String dir = DIRS[Math.round(deg / 45f) % 8];
         if (small) {
-            Draw.big(cv, th, deg + "°", cx, cy, R * 0.28f, R * 1.0f, fg(), "°", acc(), 0, p, true);
+            Draw.big(cv, th, deg + "°", cx, cy, R * 0.28f, R * 1.0f, fg(), "°", acc(), 0, p);
             return;
         }
         String[] card = {"N", "E", "S", T.en ? "W" : "O"};
@@ -1848,9 +1820,9 @@ class WidgetTile extends View {
             double a = Math.toRadians(k * 90 - hd);
             float lr = R * 0.56f;
             Draw.big(cv, th, card[k], cx + (float) Math.sin(a) * lr, cy - (float) Math.cos(a) * lr,
-                    R * 0.1f, R * 0.2f, sub(), "", acc(), 0, p, true);
+                    R * 0.1f, R * 0.2f, sub(), "", acc(), 0, p);
         }
-        Draw.big(cv, th, deg + "°", cx, cy - R * 0.04f, R * 0.24f, R * 0.8f, fg(), "°", acc(), 0, p, true);
+        Draw.big(cv, th, deg + "°", cx, cy - R * 0.04f, R * 0.24f, R * 0.8f, fg(), "°", acc(), 0, p);
         Draw.label(cv, th, dir, cx, cy + R * 0.28f, R * 0.12f, accT(), 0, p, R);
     }
 
@@ -1894,12 +1866,12 @@ class WidgetTile extends View {
         String unit = d == 0 ? title : T.n(Math.abs(d), "giorno", "giorni") + (d < 0 ? T.t(" fa") : "");
         int numColor = d == 0 ? accT() : fg();
         if (isCircle()) {
-            Draw.big(cv, th, num, W / 2f, H * 0.44f, H * 0.24f, W * 0.62f, numColor, "", acc(), 0, p, true);
+            Draw.big(cv, th, num, W / 2f, H * 0.44f, H * 0.24f, W * 0.62f, numColor, "", acc(), 0, p);
             Draw.label(cv, th, d == 0 ? "" : unit, W / 2f, H * 0.74f, H * 0.09f, sub(), 0, p, W * 0.6f);
             return;
         }
         if (dh == 1) {
-            float w = Draw.big(cv, th, num, pad, H / 2f, H * 0.38f, W * 0.5f, numColor, "", acc(), -1, p, true);
+            float w = Draw.big(cv, th, num, pad, H / 2f, H * 0.38f, W * 0.5f, numColor, "", acc(), -1, p);
             float x = pad + w + H * 0.18f, maxW = W - x - pad;
             Draw.label(cv, th, title, x, H * 0.46f, H * 0.16f, fg(), -1, p, maxW);
             if (d != 0) Draw.label(cv, th, unit, x, H * 0.7f, H * 0.13f, accT(), -1, p, maxW);
@@ -1908,12 +1880,12 @@ class WidgetTile extends View {
         String date0 = new SimpleDateFormat("d MMM yyyy", T.loc()).format(new Date(target));
         if (skin != PLAIN) {
             tag(cv, title, pad * 0.9f, pad + m * 0.06f, m * 0.08f, W - pad * 1.8f);
-            Draw.big(cv, th, num, pad, H * 0.53f, H * 0.3f, W - pad * 2, fg(), "", acc(), -1, p, true);
+            Draw.big(cv, th, num, pad, H * 0.53f, H * 0.3f, W - pad * 2, fg(), "", acc(), -1, p);
             Draw.label(cv, th, d == 0 ? date0 : cap(unit) + " · " + date0, pad, H - pad, m * 0.075f, sub(), -1, p, W - pad * 2);
             return;
         }
         Draw.label(cv, th, title, pad, pad + m * 0.08f, m * 0.085f, fg(), -1, p, W - pad * 2);
-        Draw.big(cv, th, num, W / 2f, H * 0.5f, H * 0.3f, W - pad * 2, numColor, "", acc(), 0, p, true);
+        Draw.big(cv, th, num, W / 2f, H * 0.5f, H * 0.3f, W - pad * 2, numColor, "", acc(), 0, p);
         if (d != 0) Draw.label(cv, th, unit, W / 2f, H * 0.76f, m * 0.08f, accT(), 0, p, W - pad * 2);
         Draw.label(cv, th, date0, W / 2f, H - pad * 0.8f, m * 0.065f, sub(), 0, p, W - pad * 2);
     }
@@ -1941,7 +1913,7 @@ class WidgetTile extends View {
         }
         if (isCircle()) {
             String[] c0 = z.get(0);
-            Draw.big(cv, th, zoneTime(c0[1]), W / 2f, H * 0.47f, H * 0.2f, W * 0.66f, fg(), ":", acc(), 0, p, true);
+            Draw.big(cv, th, zoneTime(c0[1]), W / 2f, H * 0.47f, H * 0.2f, W * 0.66f, fg(), ":", acc(), 0, p);
             Draw.label(cv, th, c0[0], W / 2f, H * 0.74f, H * 0.085f, sub(), 0, p, W * 0.6f);
             return;
         }
@@ -1955,7 +1927,7 @@ class WidgetTile extends View {
                 Draw.label(cv, th, c[0], pad, y - rowH * 0.02f, rowH * 0.22f, fg(), -1, p, W * 0.42f);
                 Draw.label(cv, th, WData.offsetLabel(c[1]), pad, y + rowH * 0.24f, rowH * 0.17f,
                         night(c[1]) ? accT() : sub(), -1, p, W * 0.42f);
-                Draw.big(cv, th, zoneTime(c[1]), W - pad, y, rowH * 0.36f, W * 0.48f, fg(), ":", acc(), 1, p, true);
+                Draw.big(cv, th, zoneTime(c[1]), W - pad, y, rowH * 0.36f, W * 0.48f, fg(), ":", acc(), 1, p);
             }
             return;
         }
@@ -1977,7 +1949,7 @@ class WidgetTile extends View {
             }
             Draw.label(cv, th, c[0], x, tall ? H * 0.3f : H * 0.33f, tall ? H * 0.075f : H * 0.13f, sub(), 0, p, cw * 0.92f);
             Draw.big(cv, th, zoneTime(c[1]), x, tall ? H * 0.52f : H * 0.62f, tall ? H * 0.17f : H * 0.26f,
-                    cw * (skin != PLAIN ? 0.72f : 0.86f), fg(), ":", acc(), 0, p, true);
+                    cw * (skin != PLAIN ? 0.72f : 0.86f), fg(), ":", acc(), 0, p);
             if (tall) Draw.label(cv, th, WData.offsetLabel(c[1]), x, H * 0.78f, H * 0.065f,
                     night(c[1]) ? accT() : sub(), 0, p, cw * 0.9f);
         }
@@ -1999,11 +1971,11 @@ class WidgetTile extends View {
             float R = m * (circ ? 0.38f : 0.36f);
             progressRing(cv, cx, cy, R, m * (circ ? 0.075f : 0.06f), frac);
             if (circ) {
-                Draw.big(cv, th, String.valueOf(s), cx, cy, R * 0.42f, R * 1.4f, fg(), "", acc(), 0, p, true);
+                Draw.big(cv, th, String.valueOf(s), cx, cy, R * 0.42f, R * 1.4f, fg(), "", acc(), 0, p);
                 return;
             }
             Draw.icon(cv, Draw.STEPS, cx, cy - R * 0.46f, R * 0.3f, p, accT(), acc());
-            Draw.big(cv, th, String.valueOf(s), cx, cy + R * 0.02f, R * 0.4f, R * 1.4f, fg(), "", acc(), 0, p, true);
+            Draw.big(cv, th, String.valueOf(s), cx, cy + R * 0.02f, R * 0.4f, R * 1.4f, fg(), "", acc(), 0, p);
             Draw.label(cv, th, T.t("di ") + goal + T.t(" passi"), cx, cy + R * 0.52f, R * 0.15f, sub(), 0, p, R * 1.5f);
             return;
         }
@@ -2011,13 +1983,13 @@ class WidgetTile extends View {
             // pastiglia a sinistra, passi e barra a destra
             float d = H * 0.7f, sx = H * 0.15f + d + H * 0.18f;
             emblem(cv, Draw.STEPS, H * 0.15f + d / 2f, H / 2f, d);
-            Draw.big(cv, th, String.valueOf(s), sx, H * 0.38f, H * 0.27f, W - sx - H * 0.3f, fg(), "", acc(), -1, p, true);
+            Draw.big(cv, th, String.valueOf(s), sx, H * 0.38f, H * 0.27f, W - sx - H * 0.3f, fg(), "", acc(), -1, p);
             progressBar(cv, sx, H * 0.73f, W - sx - H * 0.32f, H * 0.075f, frac, acc());
             return;
         }
         Draw.icon(cv, Draw.STEPS, pad + H * 0.18f, H * 0.4f, H * 0.32f, p, accT(), acc());
         float x = pad + H * 0.45f;
-        Draw.big(cv, th, String.valueOf(s), x, H * 0.4f, H * 0.3f, W - x - pad, fg(), "", acc(), -1, p, true);
+        Draw.big(cv, th, String.valueOf(s), x, H * 0.4f, H * 0.3f, W - x - pad, fg(), "", acc(), -1, p);
         progressBar(cv, pad, H * 0.78f, W - pad * 2, Math.max(4f, H * 0.07f), frac, acc());
     }
 
@@ -2236,8 +2208,8 @@ class WidgetTile extends View {
         float head = Math.min(H * 0.2f, m * 0.3f);
         int pct = Math.round(100f * (today - 1) / days);
         Draw.big(cv, th, String.valueOf(c.get(Calendar.YEAR)), pad, pad + head * 0.4f, head * 0.55f, W * 0.5f, fg(), "",
-                acc(), -1, p, true);
-        Draw.big(cv, th, pct + "%", W - pad, pad + head * 0.4f, head * 0.55f, W * 0.4f, accT(), "", acc(), 1, p, true);
+                acc(), -1, p);
+        Draw.big(cv, th, pct + "%", W - pad, pad + head * 0.4f, head * 0.55f, W * 0.4f, accT(), "", acc(), 1, p);
         // dodici mesi come barre verticali: piene quelle passate, a metà quella in corso
         int rows = dw <= 2 ? 2 : 1, cols = 12 / rows;
         int month = c.get(Calendar.MONTH);
@@ -2286,7 +2258,7 @@ class WidgetTile extends View {
         float frac = (hr * 60 + min) / 1440f;
         float pad = H * 0.27f;
         Draw.label(cv, th, T.t("Giornata"), pad, H * 0.36f, H * 0.14f, sub(), -1, p, W * 0.5f);
-        Draw.big(cv, th, Math.round(frac * 100) + "%", W - pad, H * 0.3f, H * 0.2f, W * 0.4f, accT(), "", acc(), 1, p, true);
+        Draw.big(cv, th, Math.round(frac * 100) + "%", W - pad, H * 0.3f, H * 0.2f, W * 0.4f, accT(), "", acc(), 1, p);
         // indicatore lineare di Material 3, spesso e arrotondato
         float bw = W - pad * 2, bh = Math.min(H * 0.16f, 16f * getResources().getDisplayMetrics().density), cy = H * 0.68f;
         progressBar(cv, pad, cy, bw, bh, frac, acc());
@@ -2303,7 +2275,7 @@ class WidgetTile extends View {
         float sw = R * 0.12f;
         if (skin != PLAIN) {
             progressRing(cv, cx, cy, R * 0.94f, R * 0.14f, min / 60f);
-            Draw.big(cv, th, hh, cx, cy, R * 0.62f, R * 1.2f, fg(), "", acc(), 0, p, true, prog(1, hh));
+            Draw.big(cv, th, hh, cx, cy, R * 0.62f, R * 1.2f, fg(), "", acc(), 0, p);
             return;
         }
         rf.set(cx - R, cy - R, cx + R, cy + R);
@@ -2315,7 +2287,7 @@ class WidgetTile extends View {
         p.setColor(acc());
         cv.drawArc(rf, -90, Math.max(1f, 360f * min / 60f), false, p);
         p.setStyle(Paint.Style.FILL);
-        Draw.big(cv, th, hh, cx, cy, R * 0.62f, R * 1.2f, fg(), "", acc(), 0, p, true, prog(1, hh));
+        Draw.big(cv, th, hh, cx, cy, R * 0.62f, R * 1.2f, fg(), "", acc(), 0, p);
     }
 
     // ---------- luna ----------
@@ -2551,8 +2523,8 @@ class WidgetTile extends View {
             }
         }
         float ty = tall ? baseY + ls * 1.9f : H / 2f, tx = tall ? pad : side;
-        Draw.big(cv, th, State.sunrise, tx, ty, ls, tall ? W * 0.4f : H * 0.62f, fg(), ":", acc(), -1, p, true);
-        Draw.big(cv, th, State.sunset, W - tx, ty, ls, tall ? W * 0.4f : H * 0.62f, fg(), ":", acc(), 1, p, true);
+        Draw.big(cv, th, State.sunrise, tx, ty, ls, tall ? W * 0.4f : H * 0.62f, fg(), ":", acc(), -1, p);
+        Draw.big(cv, th, State.sunset, W - tx, ty, ls, tall ? W * 0.4f : H * 0.62f, fg(), ":", acc(), 1, p);
         if (tall && State.uvMax >= 0) {
             Draw.label(cv, th, "UV max " + State.uvMax, W / 2f, H - pad * 0.8f, H * 0.06f, sub(), 0, p, W * 0.8f);
         }
@@ -2615,9 +2587,9 @@ class WidgetTile extends View {
                     i == 0 ? accT() : sub(), 0, p, cw * 0.9f);
             if (tall) {
                 Draw.icon(cv, Draw.weatherIcon(State.hCode[k]), x, H * 0.38f, Math.min(cw * 0.6f, H * 0.18f), p, fg(), acc());
-                Draw.big(cv, th, State.hTemp[k] + "°", x, H * 0.55f, H * 0.075f, cw * 0.9f, fg(), "°", acc(), 0, p, true);
+                Draw.big(cv, th, State.hTemp[k] + "°", x, H * 0.55f, H * 0.075f, cw * 0.9f, fg(), "°", acc(), 0, p);
             } else {
-                Draw.big(cv, th, State.hTemp[k] + "°", x, H * 0.64f, H * 0.2f, cw * 0.9f, fg(), "°", acc(), 0, p, true);
+                Draw.big(cv, th, State.hTemp[k] + "°", x, H * 0.64f, H * 0.2f, cw * 0.9f, fg(), "°", acc(), 0, p);
             }
         }
     }
@@ -2629,15 +2601,14 @@ class WidgetTile extends View {
         String title = WData.get(item, "t", "");
         String s = String.valueOf(n);
         if (isCircle()) {
-            Draw.big(cv, th, s, W / 2f, title.isEmpty() ? H / 2f : H * 0.45f, H * 0.26f, W * 0.62f, fg(), "", acc(), 0, p, true,
-                    prog(0, s));
+            Draw.big(cv, th, s, W / 2f, title.isEmpty() ? H / 2f : H * 0.45f, H * 0.26f, W * 0.62f, fg(), "", acc(), 0, p);
             if (!title.isEmpty()) Draw.label(cv, th, title, W / 2f, H * 0.76f, H * 0.08f, sub(), 0, p, W * 0.6f);
             return;
         }
         float pad = H * 0.2f;
         if (skin != PLAIN) {
             float d = H * 0.62f, cx = W - H * 0.19f - d / 2f;
-            Draw.big(cv, th, s, H * 0.3f, title.isEmpty() ? H / 2f : H * 0.42f, H * 0.36f, W - d - H * 0.7f, fg(), "", acc(), -1, p, true, prog(0, s));
+            Draw.big(cv, th, s, H * 0.3f, title.isEmpty() ? H / 2f : H * 0.42f, H * 0.36f, W - d - H * 0.7f, fg(), "", acc(), -1, p);
             if (!title.isEmpty()) Draw.label(cv, th, title, H * 0.3f, H * 0.82f, H * 0.13f, sub(), -1, p, W - d - H * 0.7f);
             p.setColor(acc());
             if (!badge(cv, cx, H / 2f, d)) cv.drawCircle(cx, H / 2f, d / 2f, p);
@@ -2648,7 +2619,7 @@ class WidgetTile extends View {
             cv.drawLine(cx, H / 2f - d * 0.18f, cx, H / 2f + d * 0.18f, p);
             return;
         }
-        Draw.big(cv, th, s, pad, H / 2f, H * 0.42f, W * 0.55f, fg(), "", acc(), -1, p, true, prog(0, s));
+        Draw.big(cv, th, s, pad, H / 2f, H * 0.42f, W * 0.55f, fg(), "", acc(), -1, p);
         Draw.label(cv, th, title.isEmpty() ? T.t("Contatore") : title, W - pad, H * 0.44f, H * 0.13f, sub(), 1, p, W * 0.4f);
         p.setColor(acc());
         cv.drawCircle(W - pad - H * 0.08f, H * 0.66f, H * 0.08f, p);
@@ -2693,7 +2664,7 @@ class WidgetTile extends View {
         else Draw.label(cv, th, T.t("Proverbio del giorno"), pad, pad + H * 0.06f, Math.min(W, H) * 0.07f, accT(), -1, p, W - pad * 2);
         android.text.TextPaint tp = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
         tp.setColor(fg());
-        tp.setTypeface(th.nuovo ? title() : Fonts.medium);
+        tp.setTypeface(title());
         float size = Math.min(W, H) * (dw >= 4 ? 0.13f : 0.11f);
         String text = proverb(item);
         android.text.StaticLayout sl;
@@ -2757,7 +2728,7 @@ class WidgetTile extends View {
             }
             String num = String.valueOf(d.get(Calendar.DAY_OF_MONTH));
             Draw.big(cv, th, num, x, H * 0.64f, H * 0.165f, cw * 0.6f,
-                    today ? (on(acc())) : (i < dow ? sub() : fg()), "", acc(), 0, p, true);
+                    today ? (on(acc())) : (i < dow ? sub() : fg()), "", acc(), 0, p);
             d.add(Calendar.DAY_OF_MONTH, 1);
         }
     }
@@ -2780,14 +2751,14 @@ class WidgetTile extends View {
         if (skin != PLAIN && !tall) {
             float d = H * 0.7f, sx = H * 0.15f + d + H * 0.18f;
             emblem(cv, SectionIcons.CHIP, H * 0.15f + d / 2f, H / 2f, d);
-            Draw.big(cv, th, gb + " GB", sx, H * 0.38f, H * 0.23f, W - sx - H * 0.3f, fg(), "", acc(), -1, p, true);
+            Draw.big(cv, th, gb + " GB", sx, H * 0.38f, H * 0.23f, W - sx - H * 0.3f, fg(), "", acc(), -1, p);
             progressBar(cv, sx, H * 0.73f, W - sx - H * 0.32f, H * 0.075f, used, col);
             return;
         }
         Draw.label(cv, th, T.t("Memoria libera"), pad, tall ? pad + H * 0.06f : H * 0.3f, tall ? H * 0.065f : H * 0.13f, sub(), -1,
                 p, W - pad * 2);
         Draw.big(cv, th, gb + " GB", pad, tall ? H * 0.42f : H * 0.52f, tall ? H * 0.16f : H * 0.22f, W - pad * 2, fg(), "",
-                acc(), -1, p, true);
+                acc(), -1, p);
         float bh = Math.max(5f, Math.min(W, H) * (tall ? 0.05f : 0.08f));
         progressBar(cv, pad, tall ? H * 0.66f : H * 0.76f, W - pad * 2, bh, used, col);
         if (tall) {
@@ -2946,8 +2917,8 @@ class WidgetTile extends View {
         RectF[] b = mediaButtons(W, H);
         float tx, tw, ty;
         if (tall) {
-            tx = tall && W >= H * 1.5f ? art.right + pad : pad;
-            ty = tall && W >= H * 1.5f ? pad + artS * 0.35f : art.bottom + m * 0.12f;
+            tx = W >= H * 1.5f ? art.right + pad : pad;
+            ty = W >= H * 1.5f ? pad + artS * 0.35f : art.bottom + m * 0.12f;
             tw = W - tx - pad;
         } else {
             tx = art.right + pad * 0.8f;
@@ -3024,7 +2995,7 @@ class WidgetTile extends View {
         float pad = dh >= 2 ? m * 0.12f : H * 0.2f;
         if (dh == 1) {
             Draw.label(cv, th, T.t("Oggi"), pad, H * 0.36f, H * 0.14f, sub(), -1, p, W * 0.4f);
-            Draw.big(cv, th, total, pad, H * 0.64f, H * 0.26f, W * 0.5f, fg(), "hmHM", acc(), -1, p, false);
+            Draw.big(cv, th, total, pad, H * 0.64f, H * 0.26f, W * 0.5f, fg(), "hmHM", acc(), -1, p);
             if (W > H * 3 && !top.isEmpty()) {
                 // app più usata a destra
                 String name = Usage.name(top.get(0).pkg);
@@ -3036,7 +3007,7 @@ class WidgetTile extends View {
         boolean wide = W >= H * 1.6f;
         float leftW = wide ? W * 0.42f : W - pad * 2;
         Draw.label(cv, th, T.t("Tempo di utilizzo"), pad, pad + m * 0.06f, m * 0.07f, sub(), -1, p, leftW);
-        Draw.big(cv, th, total, pad, pad + m * 0.27f, m * 0.17f, leftW, fg(), "hmHM", acc(), -1, p, false);
+        Draw.big(cv, th, total, pad, pad + m * 0.27f, m * 0.17f, leftW, fg(), "hmHM", acc(), -1, p);
         if (wide) {
             Draw.label(cv, th, Usage.unlocks + T.n(Usage.unlocks, " sblocco", " sblocchi"), pad, H - pad, m * 0.065f, sub(), -1, p, leftW);
         }
@@ -3101,14 +3072,14 @@ class WidgetTile extends View {
                 Draw.icon(cv, Draw.BELL, W / 2f, H / 2f, W * 0.36f, p, fg(), acc());
             } else {
                 Draw.icon(cv, Draw.BELL, W / 2f, H * 0.33f, W * 0.2f, p, fg(), acc());
-                Draw.big(cv, th, next, W / 2f, H * 0.64f, H * 0.12f, W * 0.66f, fg(), ":", acc(), 0, p, false);
+                Draw.big(cv, th, next, W / 2f, H * 0.64f, H * 0.12f, W * 0.66f, fg(), ":", acc(), 0, p);
             }
             return;
         }
         if (skin != PLAIN) emblem(cv, Draw.BELL, H / 2f, H / 2f, H * 0.68f);
         else Draw.icon(cv, Draw.BELL, H / 2f, H / 2f, H * 0.42f, p, fg(), acc());
         Draw.big(cv, th, next.isEmpty() ? "--:--" : next, W - H * 0.35f, H / 2f, H * 0.3f, W * 0.55f,
-                fg(), ":", acc(), 1, p, false);
+                fg(), ":", acc(), 1, p);
     }
 
     private void search(Canvas cv, float W, float H) {

@@ -19,7 +19,6 @@ final class Theme {
     static final int RED = 0xFFB3261E;
 
     final boolean light;
-    final boolean nuovo;         // sempre vero: un solo stile, Material You
     final boolean wall;
     /** Materiale "vetro tonale": superfici tonali semitrasparenti, con lo sfondo sfocato dietro quando c'è. */
     final boolean glassUi;
@@ -34,16 +33,14 @@ final class Theme {
     final boolean widgetLabels;
     final float widgetScale;
     final boolean darkIcons;     // icone scure nelle barre di sistema
-    final boolean dots;          // sempre falso: niente testo a puntini
-    final boolean upperLabels;   // sempre falso: etichette normali
-    final int bg, tile, tileAlt, onTile, onTileAlt, sub, accent, stroke, drawerBg, scrim;
-    final int iconBg, iconFg, iconBgAlt, iconFgAlt, iconStroke, sheetBg;
+    final int bg, tile, tileAlt, onTile, onTileAlt, sub, accent, drawerBg, scrim;
+    final int iconBg, iconFg, iconBgAlt, iconFgAlt, sheetBg;
     /** Colore del testo sopra il primario. */
     final int onAccent;
     /** Primario per il testo sulle schede (contrasto ≥ 4,5:1). */
     final int accentText;
     /** Ruoli in più di Material 3. */
-    final int surfaceHigh, secondaryContainer, onSecondaryContainer, tertiary, tertiaryContainer, outline;
+    final int surfaceHigh, secondaryContainer, onSecondaryContainer, tertiaryContainer, outline;
     final Palette palette;
     /** Un tono della palette fissato alla costruzione: quella del sistema cambia da sola, questo dice se è successo. */
     final int paletteKey;
@@ -59,9 +56,6 @@ final class Theme {
         boolean sysNight = (c.getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         light = "light".equals(mode) || ("auto".equals(mode) && !sysNight);
-        nuovo = true;
-        dots = false;
-        upperLabels = false;
         wall = p.getBoolean("wall", true);
         glassUi = wall && "glass".equals(p.getString("material", "tonal"));
         glassBmp = glassUi ? Glass.get(c) : null;
@@ -90,7 +84,6 @@ final class Theme {
             onTileAlt = pal.tone(A1, 10);
             secondaryContainer = pal.tone(A2, 90);
             onSecondaryContainer = pal.tone(A2, 10);
-            tertiary = pal.tone(A3, 40);
             tertiaryContainer = pal.tone(A3, 90);
             outline = pal.tone(N2, 50);
             drawerBg = Theme.alpha(pal.tone(N1, 98), glassUi ? 0.72f : 0.97f);
@@ -108,20 +101,16 @@ final class Theme {
             onTileAlt = pal.tone(A1, 90);
             secondaryContainer = pal.tone(A2, 30);
             onSecondaryContainer = pal.tone(A2, 90);
-            tertiary = pal.tone(A3, 80);
             tertiaryContainer = pal.tone(A3, 30);
             outline = pal.tone(N2, 60);
             drawerBg = Theme.alpha(pal.tone(N1, 6), glassUi ? 0.66f : 0.97f);
             scrim = 0x33000000;
         }
-        // nessun bordo: in Material 3 le schede si distinguono per il tono, non per il contorno
-        stroke = 0;
         // icone a tema con gli stessi colori delle icone a tema di Android 13 sulla home dei Pixel
         iconBg = light ? pal.tone(A1, 90) : pal.tone(N1, 20);
         iconFg = light ? pal.tone(N2, 30) : pal.tone(A1, 90);
         iconBgAlt = 0xFF000000 | tileAlt;
         iconFgAlt = onTileAlt;
-        iconStroke = 0;
         numFace = Fonts.custom != null ? Fonts.custom : Fonts.light;
         labelFace = Fonts.custom != null ? Fonts.custom : Fonts.medium;
         titleFace = Fonts.custom != null ? Fonts.custom : Fonts.regular;

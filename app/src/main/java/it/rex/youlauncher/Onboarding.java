@@ -274,11 +274,10 @@ class Onboarding extends FrameLayout {
 
     private void header(String s) {
         TextView t = new TextView(getContext());
-        t.setText(th.upperLabels ? s.toUpperCase(T.loc()) : s);
+        t.setText(s);
         t.setTypeface(th.labelFace);
         t.setTextColor(th.sub);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        t.setLetterSpacing(th.upperLabels ? 0.06f : 0f);
         t.setPadding(px(4), px(18), 0, px(8));
         body.addView(t);
     }

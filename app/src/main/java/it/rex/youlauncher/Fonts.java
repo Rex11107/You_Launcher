@@ -9,7 +9,7 @@ import android.os.Build;
  * o il sans-serif del produttore), in quattro pesi. Più un carattere scelto dall'utente, se c'è.
  */
 final class Fonts {
-    static Typeface thin, light, regular, medium, mono;
+    static Typeface light, regular, medium, mono;
     /** Carattere scelto dall'utente (file .ttf/.otf copiato nell'app), o null. */
     static Typeface custom;
     private static String customName = "";
@@ -95,7 +95,6 @@ final class Fonts {
         if (text == null) text = title;
         if (title == null) title = Typeface.SANS_SERIF;
         if (text == null) text = Typeface.SANS_SERIF;
-        thin = weight(title, 300);
         light = weight(title, 400);
         regular = weight(text, 400);
         medium = weight(title, 500);

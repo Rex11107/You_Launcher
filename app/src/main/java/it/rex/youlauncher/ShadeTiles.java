@@ -308,11 +308,14 @@ final class ShadeTiles {
     /** Dalla posizione del cursore (0..1) al valore di Android (1..255): l'occhio non vede in modo lineare. */
     static int toBright(float t) {
         t = Math.max(0f, Math.min(1f, t));
-        return Math.max(1, Math.round(1 + t * t * 254));
+        // curva HLG (ITU-R BT.2100), la stessa del cursore di Android: così le due posizioni coincidono
+        double x = t <= 0.5f ? t * t / 3.0 : (Math.exp((t - 0.55991073) / 0.17883277) + 0.28466892) / 12;
+        return Math.max(1, Math.min(255, (int) Math.round(1 + x * 254)));
     }
 
     static float fromBright(int v) {
-        return (float) Math.sqrt(Math.max(0, Math.min(254, v - 1)) / 254f);
+        double x = Math.max(0, Math.min(254, v - 1)) / 254.0;
+        return (float) Math.max(0, Math.min(1, x <= 1 / 12.0 ? Math.sqrt(3 * x) : 0.17883277 * Math.log(12 * x - 0.28466892) + 0.55991073));
     }
 
     private ShadeTiles() {}

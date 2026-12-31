@@ -18,6 +18,41 @@ final class Glass {
     private static Bitmap cached;
     private static int cachedId = Integer.MIN_VALUE;
 
+    private static int[] seeds = {};
+    private static int seedsId = Integer.MIN_VALUE;
+
+    /** Colori principali dello sfondo della home (vedi Palette.seeds), se l'ha messo il launcher; vuoto altrimenti. */
+    static int[] colors(Context c) {
+        SharedPreferences p = c.getSharedPreferences("dot", Context.MODE_PRIVATE);
+        int id = p.getInt("blurWallId", Integer.MIN_VALUE);
+        if (id == Integer.MIN_VALUE) return new int[0];
+        try {
+            if (WallpaperManager.getInstance(c).getWallpaperId(WallpaperManager.FLAG_SYSTEM) != id) return new int[0];
+        } catch (Exception e) {
+            return new int[0];
+        }
+        if (seedsId == id) return seeds;
+        String s = p.getString("wallSeeds", "");
+        int[] out = {};
+        if (s.startsWith(id + ":")) {
+            String[] k = s.substring(s.indexOf(':') + 1).split(",");
+            out = new int[k[0].isEmpty() ? 0 : k.length];
+            for (int i = 0; i < out.length; i++) out[i] = (int) Long.parseLong(k[i], 16);
+        } else { // sfondo messo da una versione precedente: basta la copia sfocata
+            Bitmap b = get(c);
+            if (b != null) out = Palette.seeds(pixels(b));
+        }
+        seeds = out;
+        seedsId = id;
+        return out;
+    }
+
+    private static int[] pixels(Bitmap b) {
+        int[] px = new int[b.getWidth() * b.getHeight()];
+        b.getPixels(px, 0, b.getWidth(), 0, 0, b.getWidth(), b.getHeight());
+        return px;
+    }
+
     static Bitmap get(Context c) {
         SharedPreferences p = c.getSharedPreferences("dot", Context.MODE_PRIVATE);
         int saved = p.getInt("blurWallId", Integer.MIN_VALUE);
@@ -46,7 +81,12 @@ final class Glass {
                 small.compress(Bitmap.CompressFormat.PNG, 100, out);
             }
             int id = WallpaperManager.getInstance(c).getWallpaperId(WallpaperManager.FLAG_SYSTEM);
-            c.getSharedPreferences("dot", Context.MODE_PRIVATE).edit().putInt("blurWallId", id).apply();
+            int[] k = Palette.seeds(pixels(Bitmap.createScaledBitmap(full, Math.max(8, Math.min(96, full.getWidth())), Math.max(8, Math.min(200, full.getHeight())), true)));
+            StringBuilder s = new StringBuilder(id + ":");
+            for (int i = 0; i < k.length; i++) s.append(i == 0 ? "" : ",").append(Integer.toHexString(k[i]));
+            c.getSharedPreferences("dot", Context.MODE_PRIVATE).edit().putInt("blurWallId", id).putString("wallSeeds", s.toString()).apply();
+            seeds = k;
+            seedsId = id;
             cached = small;
             cachedId = id;
         } catch (Exception ignored) {

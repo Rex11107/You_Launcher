@@ -3,6 +3,7 @@ package it.rex.youlauncher;
 import android.app.Notification;
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.service.notification.StatusBarNotification;
@@ -39,6 +40,9 @@ final class IsolaItem {
     boolean down;
     /** Avanzamento 0..1, o -1. */
     float part = -1;
+    /** Avanzamento a tratti: dove finisce ognuno (0..1), il suo colore (0 = del tema) e le tappe; null se è una barra sola. */
+    float[] steps, stops;
+    int[] inks;
     /** Colore proprio (es. rosso per la batteria scarica), 0 = quello del tema. */
     int tint;
     /** Appena successo: passa davanti a tutto fino a questo istante (uptime), poi torna al suo posto o sparisce. */
@@ -124,7 +128,7 @@ final class IsolaItem {
         else if (Notification.CATEGORY_PROGRESS.equals(cat) || max > 0 || busy || crit != null) kind = PROGRESS;
         else {
             String all = x.getCharSequence(Notification.EXTRA_TITLE, "") + " " + x.getCharSequence(Notification.EXTRA_TEXT, "");
-            if (eta(all).isEmpty()) return null; // corse e consegne che dicono i minuti solo a parole
+            if (eta(all).isEmpty() && (no.flags & PROMOTED) == 0) return null; // corse e consegne che dicono i minuti solo a parole
             kind = PROGRESS;
         }
         IsolaItem i = new IsolaItem(kind, n.getKey());
@@ -147,6 +151,7 @@ final class IsolaItem {
             i.part = i.note.part;
             i.trail = Math.round(i.part * 100) + "%";
         }
+        if (kind == PROGRESS && Build.VERSION.SDK_INT >= 36 && x.getString(Notification.EXTRA_TEMPLATE, "").endsWith("ProgressStyle")) i.trip(c, no);
         i.ringing = kind == CALL && x.getInt("android.callType", 0) == 1;
         if (kind == CALL) i.face = i.note.face();
         if (crit != null && crit.length() > 0) i.trail = crit.toString();
@@ -155,6 +160,53 @@ final class IsolaItem {
             if (i.trail.isEmpty()) i.trail = brief(i.text);
         } else if (i.trail.isEmpty() && kind == PROGRESS) i.trail = eta(i.title + " " + i.text);
         return i;
+    }
+
+    /** Attività che Android stesso mette in evidenza (da Android 16); 0 dove non esiste. */
+    private static final int PROMOTED = promoted();
+
+    private static int promoted() {
+        try {
+            return Notification.class.getField("FLAG_PROMOTED_ONGOING").getInt(null);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return 0;
+        }
+    }
+
+    /** Tratti e tappe di una corsa o di una consegna. Metodi pubblici di Android 16, chiamati per nome perché l'app si compila ancora con il 15. */
+    private void trip(Context c, Notification no) {
+        try {
+            Object st = Notification.Builder.recoverBuilder(c, no).getStyle();
+            if (st == null) return;
+            java.util.List<?> seg = (java.util.List<?>) call(st, "getProgressSegments"), pts = (java.util.List<?>) call(st, "getProgressPoints");
+            float all = 0;
+            for (Object o : seg) all += (Integer) call(o, "getLength");
+            if (all <= 0) all = (Integer) call(st, "getProgressMax");
+            if (all <= 0 || seg.size() < 2 && pts.isEmpty()) return;
+            int n = Math.max(1, seg.size());
+            float[] ends = new float[n], at = new float[pts.size()];
+            int[] cols = new int[n];
+            float sum = 0;
+            for (int i = 0; i < seg.size(); i++) {
+                ends[i] = (sum += (Integer) call(seg.get(i), "getLength")) / all;
+                cols[i] = (Integer) call(seg.get(i), "getColor");
+            }
+            if (seg.isEmpty()) ends[0] = 1;
+            for (int i = 0; i < at.length; i++) at[i] = Math.max(0, Math.min(1, (Integer) call(pts.get(i), "getPosition") / all));
+            if (!(Boolean) call(st, "isProgressIndeterminate")) {
+                part = Math.max(0, Math.min(1, (Integer) call(st, "getProgress") / all));
+                if (trail.isEmpty()) trail = Math.round(part * 100) + "%";
+            }
+            if (part < 0) return;
+            steps = ends;
+            inks = cols;
+            stops = at;
+        } catch (ReflectiveOperationException | RuntimeException ignored) { // resta la barra semplice
+        }
+    }
+
+    private static Object call(Object o, String name) throws ReflectiveOperationException {
+        return o.getClass().getMethod(name).invoke(o);
     }
 
     private static final Pattern CLOCKS = Pattern.compile("clock|timer|alarm|stopwatch|orologio", Pattern.CASE_INSENSITIVE);

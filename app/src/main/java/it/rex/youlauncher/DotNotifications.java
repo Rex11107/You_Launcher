@@ -99,16 +99,17 @@ public class DotNotifications extends NotificationListenerService {
     /** Attività in corso per l'isola: chiamate, navigazione, timer, avanzamenti. */
     static List<IsolaItem> live(Context c) {
         List<IsolaItem> out = new ArrayList<>();
-        Map<StatusBarNotification, IsolaItem> now = new java.util.IdentityHashMap<>();
+        Map<String, IsolaItem> now = new HashMap<>();
         for (StatusBarNotification n : raw) {
             if (n.getPackageName().equals(c.getPackageName())) continue;
             IsolaItem i = null;
-            if (read.containsKey(n)) i = read.get(n);
+            String id = n.getKey() + "|" + n.getPostTime(); // l'elenco si rilegge a ogni avviso e gli oggetti sono sempre nuovi
+            if (read.containsKey(id)) i = read.get(id);
             else try {
                 i = IsolaItem.live(c, n);
             } catch (Exception ignored) {
             }
-            now.put(n, i);
+            now.put(id, i);
             if (i != null) out.add(i);
         }
         read = now;
@@ -116,7 +117,7 @@ public class DotNotifications extends NotificationListenerService {
     }
 
     /** Notifiche già lette: rileggerle ogni pochi secondi vorrebbe dire ricaricarne le icone ogni volta. */
-    private static Map<StatusBarNotification, IsolaItem> read = new java.util.IdentityHashMap<>();
+    private static Map<String, IsolaItem> read = new HashMap<>();
 
     /** C'è una notifica fissa di un'app Orologio messa dopo questo istante? Dice se il timer chiesto è partito davvero. */
     static boolean clockSince(String pkg, long wall) {
@@ -363,6 +364,7 @@ public class DotNotifications extends NotificationListenerService {
         instance = null;
         byPkg = new HashMap<>();
         raw = new StatusBarNotification[0];
+        readOngoing(null); // senza accesso non si saprebbe quando finiscono
         try {
             if (msm != null) msm.removeOnActiveSessionsChangedListener(sessions);
         } catch (Exception ignored) {
@@ -377,8 +379,22 @@ public class DotNotifications extends NotificationListenerService {
 
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
-        rebuild();
+        // un download avvisa più volte al secondo: gli avanzamenti di chi c'è già si leggono insieme, tutto il resto subito
+        boolean step = false;
+        if (sbn != null && sbn.isOngoing() && sbn.getNotification().extras != null && sbn.getNotification().extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0)
+            for (StatusBarNotification n : raw) if (n.getKey().equals(sbn.getKey())) step = true;
+        if (!step) rebuild();
+        else if (!waiting) {
+            waiting = true;
+            UI.postDelayed(later, 400);
+        }
     }
+
+    private boolean waiting;
+    private final Runnable later = () -> {
+        waiting = false;
+        if (instance == this) rebuild();
+    };
 
     @Override
     public void onNotificationRemoved(StatusBarNotification sbn) {
@@ -522,6 +538,7 @@ public class DotNotifications extends NotificationListenerService {
 
         @Override
         public void onMetadataChanged(MediaMetadata metadata) {
+            artOf = null;
             choose();
         }
 
@@ -607,6 +624,9 @@ public class DotNotifications extends NotificationListenerService {
         return null;
     }
 
+    /** Il lettore di cui mArt è la copertina; null se il brano è cambiato. */
+    private static MediaController artOf;
+
     private static void readMedia() {
         MediaController c = controller;
         if (c == null) {
@@ -616,6 +636,7 @@ public class DotNotifications extends NotificationListenerService {
             mLong = 0;
             mTitle = mArtist = mPkg = "";
             mArt = null;
+            artOf = null;
         } else {
             MediaMetadata md = c.getMetadata();
             PlaybackState st = c.getPlaybackState();
@@ -626,9 +647,12 @@ public class DotNotifications extends NotificationListenerService {
             mPlaying = playing(st);
             mTitle = md == null ? "" : title(md);
             mArtist = md == null ? "" : artist(md);
-            Bitmap art = md == null ? null : art(md);
-            // copertina di ripiego del lettore (nota su fondo bianco): meglio la nostra, in tinta col widget
-            mArt = art == null || placeholderArt(art) ? null : art;
+            if (artOf != c || mArt == null) { // a ogni pausa o salto la copertina è la stessa: si rilegge solo se cambia il brano
+                Bitmap art = md == null ? null : art(md);
+                // copertina di ripiego del lettore (nota su fondo bianco): meglio la nostra, in tinta col widget
+                mArt = art == null || placeholderArt(art) ? null : art;
+                artOf = c;
+            }
         }
         UI.post(() -> {
             if (listener != null) listener.onMediaChanged();

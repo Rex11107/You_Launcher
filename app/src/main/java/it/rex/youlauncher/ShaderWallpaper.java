@@ -46,7 +46,7 @@ public class ShaderWallpaper extends WallpaperService {
     /** Colore principale di una scena (vedi tinted). */
     static int seed(SharedPreferences p, int scene) {
         int own = p.getInt("accentC", 0);
-        return tinted(scene) && own != 0 ? 0xFF000000 | own : COLORS[scene][0];
+        return tinted(scene) && !Palette.dynamic(own) ? 0xFF000000 | own : COLORS[scene][0];
     }
 
     /** Colore della scena attiva, se lo sfondo della home è uno di questi; 0 altrimenti. */

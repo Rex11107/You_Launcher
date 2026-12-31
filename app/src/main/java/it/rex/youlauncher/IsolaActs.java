@@ -44,7 +44,7 @@ final class IsolaActs {
             case "clock": return T.t("Orologio");
             case "tasks": return T.t("Attività");
             case "apps": return T.t("Le tue app");
-            case "volumes": return "Volume";
+            case "volumes": return T.t("Volume e luminosità");
             case "today": return T.t("Oggi");
             case "inbox": return T.t("Notifiche");
             case "weather": return T.t("Meteo");

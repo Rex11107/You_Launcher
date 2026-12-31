@@ -20,6 +20,13 @@ final class Looks {
             "dockBg", "dockAlpha", "dockRadius", "widgetShape", "widgetCatShapes", "widgetFont", "widgetColor", "widgetScale", "widgetLabels",
             "drawerStyle", "drawerBgL", "drawerIcon", "drawerNames", "drawerShape", "drawerGlance", "drawerCards", "drawerSecOpen", "drawerTint", "drawerEnter", "drawerTop", "drawerBar", "drawerBox", "drawerGap", "drawerTopR", "drawerBotR", "drawerFolders", "folderLook", "widgetHue", "widgetSkin", "widgetPress", "panelBgL", "panelCard", "panelRadius", "panelText",
             "badgeStyle", "badgeSize", "badgePos", "badgeColor"};
+    /** Aspetto dell'isola: sta a parte, così i temi salvati prima (che non lo dicono) la lasciano com'è. */
+    private static List<String> isola() {
+        List<String> l = new java.util.ArrayList<>(java.util.Arrays.asList(IsolaView.Look.KEYS));
+        l.addAll(java.util.Arrays.asList(IsolaBar.KEYS));
+        return l;
+    }
+
     /** I temi pronti non toccano queste: pacchetto di icone e cassetto sono scelte a parte. */
     static boolean kept(String k) {
         return "iconPack".equals(k) || k.startsWith("drawer");
@@ -60,6 +67,11 @@ final class Looks {
                 put(data, k, v);
             }
             out.put("prefs", data);
+            if (places) {
+                JSONObject is = new JSONObject();
+                for (String k : isola()) if (all.get(k) != null) put(is, k, all.get(k));
+                out.put("isola", is); // anche vuoto: vuol dire "tutto di partenza"
+            }
             out.put("dock", new JSONObject().put("style", p.getInt("dockMax", 5) == 0 ? "none" : p.getString("dockStyle", "bar"))
                     .put("radius", p.getInt("arcRadius", 215)).put("icon", (double) p.getFloat("arcIcon", 1f)));
             JSONArray w = new JSONArray();
@@ -96,21 +108,11 @@ final class Looks {
         SharedPreferences.Editor e = p.edit();
         boolean preset = !look.has("widgets") && look.has("all");
         for (String k : KEYS) if (!preset || !kept(k)) e.remove(k);
-        JSONObject data = look.optJSONObject("prefs");
-        if (data != null) {
-            for (String k : KEYS) {
-                JSONObject o = data.optJSONObject(k);
-                if (o == null || preset && kept(k)) continue;
-                String t = o.optString("t");
-                if (!Backup.typeOk(k, t)) continue;
-                switch (t) {
-                    case "s": e.putString(k, o.optString("v")); break;
-                    case "b": e.putBoolean(k, o.optBoolean("v")); break;
-                    case "i": e.putInt(k, o.optInt("v")); break;
-                    case "f": e.putFloat(k, (float) o.optDouble("v", 1)); break;
-                    default: break;
-                }
-            }
+        JSONObject data = look.optJSONObject("prefs"), is = look.optJSONObject("isola");
+        if (data != null) for (String k : KEYS) if (!preset || !kept(k)) set(e, k, data.optJSONObject(k));
+        if (is != null) for (String k : isola()) {
+            e.remove(k);
+            set(e, k, is.optJSONObject(k));
         }
         String ds = dock(look);
         if (!ds.isEmpty()) {
@@ -152,6 +154,18 @@ final class Looks {
                 if (!"smartspace".equals(it.type)) it.tone = look.optInt("all");
                 for (String k : ITEM) if (!"style".equals(k)) set(it, k, "");
             }
+        }
+    }
+
+    private static void set(SharedPreferences.Editor e, String k, JSONObject o) {
+        String t = o == null ? "" : o.optString("t");
+        if (o == null || !Backup.typeOk(k, t)) return;
+        switch (t) {
+            case "s": e.putString(k, o.optString("v")); break;
+            case "b": e.putBoolean(k, o.optBoolean("v")); break;
+            case "i": e.putInt(k, o.optInt("v")); break;
+            case "f": e.putFloat(k, (float) o.optDouble("v", 1)); break;
+            default: break;
         }
     }
 

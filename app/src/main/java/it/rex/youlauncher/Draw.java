@@ -60,10 +60,6 @@ final class Draw {
         return 1f + c3 * u * u * u + c1 * u * u;
     }
 
-    /**
-     * Numeri e titoli grandi nel carattere dei numeri (forceDots e progress restano per compatibilità e non cambiano nulla).
-     * align: -1 sinistra, 0 centro, 1 destra. (ax, cy) = ancoraggio orizzontale e centro verticale.
-     */
     /** Carattere del widget che si sta disegnando (null = quello del tema). Solo dal thread dell'interfaccia. */
     static android.graphics.Typeface face;
     /** Carattere delle cifre grandi scelto dal look del widget (null = quello del tema). */
@@ -71,14 +67,12 @@ final class Draw {
     /** Look "Puntini": cifre e simboli disegnati a cerchi. */
     static boolean dots;
 
+    /**
+     * Numeri e titoli grandi nel carattere dei numeri.
+     * align: -1 sinistra, 0 centro, 1 destra. (ax, cy) = ancoraggio orizzontale e centro verticale.
+     */
     static float big(Canvas cv, Theme th, String text, float ax, float cy, float h, float maxW,
-                     int color, String accentChars, int accent, int align, Paint p, boolean forceDots) {
-        return big(cv, th, text, ax, cy, h, maxW, color, accentChars, accent, align, p, forceDots, null);
-    }
-
-    static float big(Canvas cv, Theme th, String text, float ax, float cy, float h, float maxW,
-                     int color, String accentChars, int accent, int align, Paint p, boolean forceDots,
-                     float[] progress) {
+                     int color, String accentChars, int accent, int align, Paint p) {
         if (dots && DotFont.can(text)) return DotFont.draw(cv, text, ax, cy, h, maxW, color, accentChars, accent, align, p);
         p.setStyle(Paint.Style.FILL);
         p.setTypeface(face != null ? face : numFace != null ? numFace : th.numFace);
@@ -107,8 +101,6 @@ final class Draw {
         p.setTextSize(size);
         p.setColor(color);
         s = T.t(s);
-        if (th.upperLabels) s = s.toUpperCase(T.loc());
-        p.setLetterSpacing(th.upperLabels ? 0.04f : 0f);
         float w = p.measureText(s);
         if (maxW > 0 && w > maxW) {
             p.setTextSize(size * maxW / w);
@@ -116,7 +108,6 @@ final class Draw {
         }
         float x = align < 0 ? ax : align == 0 ? ax - w / 2f : ax - w;
         cv.drawText(s, x, baseline, p);
-        p.setLetterSpacing(0f);
         return w;
     }
 

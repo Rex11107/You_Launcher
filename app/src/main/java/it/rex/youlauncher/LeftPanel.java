@@ -192,7 +192,7 @@ class LeftPanel extends FrameLayout {
         }
         String d = new SimpleDateFormat("EEE d MMM", T.loc()).format(new Date()).replace(".", "");
         d = d.substring(0, 1).toUpperCase(T.loc()) + d.substring(1);
-        dateView.setText(th.upperLabels ? d.toUpperCase(T.loc()) : d);
+        dateView.setText(d);
     }
 
     private List<String> order() {
@@ -363,11 +363,10 @@ class LeftPanel extends FrameLayout {
         h.setOrientation(LinearLayout.HORIZONTAL);
         h.setGravity(Gravity.CENTER_VERTICAL);
         TextView t = new TextView(act);
-        t.setText(th.upperLabels ? title.toUpperCase(T.loc()) : title);
+        t.setText(title);
         t.setTypeface(th.labelFace);
         t.setTextColor(th.sub);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, fs * (13));
-        t.setLetterSpacing(th.upperLabels ? 0.06f : 0f);
         h.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         for (View a : actions) h.addView(a);
         c.addView(h, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(40)));
@@ -505,7 +504,7 @@ class LeftPanel extends FrameLayout {
         if (aiChip == null) return;
         String p = provider();
         String l = AiClient.label(p) + (apiMode(p) ? " · API" : "");
-        aiChip.setText(th.upperLabels ? l.toUpperCase(T.loc()) : l);
+        aiChip.setText(l);
         if (aiInput != null) {
             aiInput.setHint(apiMode(p) ? T.t("Chiedi a ") + AiClient.label(p) + "…"
                     : T.t("Chiedi a ") + AiClient.label(p) + T.t(" (si apre l'app)…"));
@@ -1036,7 +1035,7 @@ class LeftPanel extends FrameLayout {
             bt.setEllipsize(TextUtils.TruncateAt.END);
             texts.addView(bt);
         }
-        TextView m = text(th.upperLabels ? meta.toUpperCase(T.loc()) : meta, 11, th.sub);
+        TextView m = text(meta, 11, th.sub);
         m.setTypeface(th.labelFace);
         texts.addView(m);
         row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -1110,7 +1109,7 @@ class LeftPanel extends FrameLayout {
             LinearLayout texts = new LinearLayout(act);
             texts.setOrientation(LinearLayout.VERTICAL);
             texts.setPadding(px(12), 0, 0, 0);
-            TextView w = text(th.upperLabels ? when.toUpperCase(T.loc()) : when, 11, diff <= 0 ? th.accentText : th.sub);
+            TextView w = text(when, 11, diff <= 0 ? th.accentText : th.sub);
             w.setTypeface(th.labelFace);
             texts.addView(w);
             TextView t = text(e[1] == null ? T.t("(senza titolo)") : (String) e[1], 15, th.onTile);

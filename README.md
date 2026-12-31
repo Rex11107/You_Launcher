@@ -35,6 +35,8 @@ Ogni permesso serve a una funzione precisa e quasi tutti si chiedono solo quando
 - **Accesso ai dati di utilizzo** e **accesso alle notifiche** (da concedere a mano): benessere digitale, pallini e anteprima delle notifiche.
 - **Foto, video e audio** (solo se attivi "File nella ricerca"): trovare i file per nome nella ricerca.
 - **Stato della rete**: gli avvisi dell'isola quando Wi-Fi e VPN cambiano.
+- **Modifica delle impostazioni di sistema** (da concedere a mano, facoltativo): solo la luminosità, dal pannello dell'isola.
+- **Notifiche sensibili**: da Android 15 serve per riconoscere i codici di verifica e proporre "Copia codice". Lo dà Android al launcher predefinito; i codici restano sul telefono.
 - **Impronta o PIN**: app nascoste e app bloccate.
 - **Installazione e rimozione di app**: aggiornamenti dell'app e voce Disinstalla.
 - **Servizio di accessibilità** (facoltativo): gesti per bloccare lo schermo, screenshot, app recenti, l'isola attorno alla fotocamera e il blocco rigido del benessere digitale. Non legge il contenuto dello schermo.

@@ -39,7 +39,7 @@ final class IsolaBar {
     /** Simboli al posto delle icone che non si leggono: i primi tre solo nell'anteprima. */
     static final int[] STAND = {0xe0c9, 0xe405, 0xebcc, 0xe7f5};
     /** Ciò che cambia con uno stile pronto della barra. */
-    static final String[] KEYS = {"isolaBarShape", "isolaBarFill", "isolaBarEdge", "isolaBarTall", "isolaBarCurve", "isolaBarText", "isolaBarGap", "isolaBarClock", "isolaBarSky", "isolaBarNotes", "isolaBarIcons", "isolaBarBatt", "isolaBarTint", "isolaBarOpen"};
+    static final String[] KEYS = {"isolaBarShape", "isolaBarFill", "isolaBarEdge", "isolaBarTall", "isolaBarCurve", "isolaBarText", "isolaBarGap", "isolaBarClock", "isolaBarSky", "isolaBarNotes", "isolaBarIcons", "isolaBarBatt", "isolaBarTint", "isolaBarOpen", "isolaBarOwn"};
 
     /** Il gesto che vale per un elemento. */
     static String key(String part) {

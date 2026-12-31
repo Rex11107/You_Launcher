@@ -33,6 +33,14 @@
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
+    <!-- luminosità nell'isola: si concede a mano, chiesto solo toccando il cursore -->
+    <uses-permission
+        android:name="android.permission.WRITE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+    <!-- da Android 15 i codici di verifica si leggono solo con questo, che Android dà al launcher predefinito -->
+    <uses-permission
+        android:name="android.permission.RECEIVE_SENSITIVE_NOTIFICATIONS"
+        tools:ignore="ProtectedPermissions" />
     <!-- normale (concessa da sola): serve ad aprire le sveglie sull'orologio di Pixel/AOSP -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
 

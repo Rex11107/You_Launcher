@@ -58,6 +58,7 @@ class TileGrid extends ViewGroup {
 
     TileGrid(Context c, int page, Host host) {
         super(c);
+        setDefaultFocusHighlightEnabled(false); // con una tastiera fisica Android velerebbe di grigio tutta la pagina
         this.page = page;
         this.host = host;
         dp = c.getResources().getDisplayMetrics().density;

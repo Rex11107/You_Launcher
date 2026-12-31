@@ -71,11 +71,17 @@ final class AiClient {
     static String defaultModel(String p) {
         switch (p) {
             case "claude": return "claude-haiku-5-5";
-            case "chatgpt": return "gpt-4o-mini";
-            case "gemini": return "gemini-2.5-flash";
+            case "chatgpt": return "gpt-6-luna";
+            case "gemini": return "gemini-3.5-flash-lite";
             case "openrouter": return "openrouter/auto";
             default: return "";
         }
+    }
+
+    /** Il modello da usare: quello scelto o quello di serie; i vecchi modelli di serie, ormai ritirati, valgono come nessuna scelta. */
+    private static String model(String p, String chosen) {
+        String m = chosen == null ? "" : chosen.trim();
+        return m.isEmpty() || "chatgpt".equals(p) && m.equals("gpt-4o-mini") || "gemini".equals(p) && m.equals("gemini-2.5-flash") ? defaultModel(p) : m;
     }
 
     static String defaultBase(String p) {
@@ -93,9 +99,8 @@ final class AiClient {
 
     /** Indirizzo a cui va la richiesta con la chiave API. */
     static String endpoint(String p, String model, String base) {
-        if (model == null || model.trim().isEmpty()) model = defaultModel(p);
         if ("claude".equals(p)) return "https://api.anthropic.com/v1/messages";
-        if ("gemini".equals(p)) return "https://generativelanguage.googleapis.com/v1beta/models/" + model.trim() + ":generateContent";
+        if ("gemini".equals(p)) return "https://generativelanguage.googleapis.com/v1beta/models/" + model(p, model) + ":generateContent";
         String b = base == null || base.trim().isEmpty() ? defaultBase(p) : base.trim();
         if (b.isEmpty()) return "";
         if (b.endsWith("/")) b = b.substring(0, b.length() - 1);
@@ -104,8 +109,7 @@ final class AiClient {
 
     /** history: coppie {ruolo, testo} con ruolo "user" o "assistant"; l'ultima è la domanda. */
     static String ask(String p, String key, String model, String base, List<String[]> history) throws Exception {
-        if (model == null || model.trim().isEmpty()) model = defaultModel(p);
-        model = model.trim();
+        model = model(p, model);
         int chars = SYSTEM.length();
         for (String[] m : history) chars += m[1].length();
         lastAt = System.currentTimeMillis();

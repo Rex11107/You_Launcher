@@ -293,11 +293,11 @@ class FolderTile extends View {
             else cv.drawRoundRect(rf, rad, rad, p);
         }
         boolean line = lk.tint == FolderLook.OUTLINE;
-        if (line || th.stroke != 0 && item.tone == 0 && !own) {
-            float sw = Math.max(1f, line ? dp * 1.5f : dp);
+        if (line) {
+            float sw = Math.max(1f, dp * 1.5f);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(sw);
-            p.setColor(line ? Theme.alpha(th.onTile, 0.45f) : th.stroke);
+            p.setColor(Theme.alpha(th.onTile, 0.45f));
             if (face != null) cv.drawPath(Shapes.path(lk.shape, W, H, sw / 2f), p);
             else {
                 rf.set(sw / 2f, sw / 2f, W - sw / 2f, H - sw / 2f);
@@ -326,7 +326,7 @@ class FolderTile extends View {
             p.setColor(strong ? th.onAccent : th.accent);
             cv.drawCircle(ccx, ccy, cs, p);
             Draw.big(cv, th, String.valueOf(a.size()), ccx, ccy, cs * 0.9f, cs * 1.6f,
-                    strong ? th.accent : th.onAccent, "", fg, 0, p, true);
+                    strong ? th.accent : th.onAccent, "", fg, 0, p);
             p.setColor(0xFFFFFFFF);
         } else if (lk.view == FolderLook.SYMBOL && (circle || item.w == item.h)) {
             Draw.icon(cv, SectionIcons.get(lk.icon), W / 2f, H / 2f, m * room * (circle ? 0.86f : 0.6f), p, ink(), ink(), false);
@@ -362,7 +362,7 @@ class FolderTile extends View {
                 if (more && i == cap - 1 && a.size() > cap) {
                     int fg = ink();
                     Draw.big(cv, th, "+" + (a.size() - cap + 1), cx, cy, icon * 0.32f, icon, fg, "+",
-                            item.tone == 2 ? th.onAccent : th.accent, 0, p, true);
+                            item.tone == 2 ? th.onAccent : th.accent, 0, p);
                     continue;
                 }
                 Bitmap b = src.iconFor(a.get(i), Math.round(icon));

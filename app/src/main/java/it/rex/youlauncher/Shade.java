@@ -35,7 +35,7 @@ import java.util.Set;
 final class Shade {
     /**
      * Messa da parte: il codice resta, ma non parte e non compare nelle impostazioni. Per riprenderla servono anche i permessi
-     * ACCESS_NETWORK_STATE e WRITE_SETTINGS nel manifesto; da correggere volume (non segue i tasti) e scala della luminosità.
+     * ACCESS_NETWORK_STATE e WRITE_SETTINGS nel manifesto; da correggere il volume (non segue i tasti).
      */
     static final boolean AVAILABLE = Boolean.parseBoolean("false");
     static final String PREF = "shadeOn", SKIP = "shadeSkip";

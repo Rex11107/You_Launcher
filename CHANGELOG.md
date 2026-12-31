@@ -2,6 +2,38 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.68
+
+**Colori**
+- Il tema segue il colore che si nota nello sfondo, non quello che copre più superficie: uno sfondo verde con il fondo beige non dà più un tema marrone. Vale per gli sfondi messi dal launcher.
+- In "Colori" ci sono anche le altre tinte dello sfondo, "Quelli scelti da Android" e "Altro…" per un colore a piacere.
+- "Scegli un colore" mostra le scelte pronte, come nelle impostazioni dei widget: colori dello sfondo, fissi e gli ultimi usati.
+
+**Isola: insieme ai widget**
+- Sulla home prende il colore e il carattere scelti per i widget (si può tornare a quelli del launcher).
+- "Torna a com'era prima" dopo aver provato uno stile, e lo stile in uso è segnato.
+- I temi salvati da ora ricordano anche l'isola; quelli di prima la lasciano com'è.
+- Nomi più chiari nelle impostazioni, e le misure della barra raccolte in "Misure precise".
+
+**Isola: funzioni**
+- Luminosità nella pagina "Volume e luminosità" (il permesso si dà la prima volta che tocchi il cursore).
+- Corse e consegne con tratti colorati e tappe, e attività in diretta che prima venivano ignorate (Android 16 e successivi).
+- Permesso per leggere i codici di verifica da Android 15, dato da Android al launcher predefinito. "Diagnosi dell'isola" dice se c'è.
+- Scrivendo, un tocco appena sopra la tastiera chiude la riga.
+- Voice Access e Switch Access trovano l'isola e i suoi tasti.
+
+**Consumi**
+- Meno lavoro durante download, musica e film; batteria e sveglia lette una volta al secondo invece che a ogni fotogramma.
+- Gli orologi non si ridisegnano più per mezzo secondo a ogni minuto.
+- Il contapassi non riscrive tutte le impostazioni a ogni passo.
+- La copia giornaliera della home si prepara una volta sola, non a ogni ritorno.
+
+**Corretto e ripulito**
+- Assistente IA: modelli predefiniti aggiornati, perché quelli di prima sono stati ritirati o stanno per esserlo.
+- Il velo grigio con una tastiera fisica, che la 1.0.67 non aveva tolto davvero.
+- Niente disco nero finto sui telefoni senza fotocamera nello schermo.
+- Tolti i resti del vecchio stile a puntini, testi non più usati e parti ripetute.
+
 ## 1.0.67
 
 **Isola: difetti trovati dalla revisione completa**

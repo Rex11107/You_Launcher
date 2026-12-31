@@ -336,11 +336,10 @@ class UniversalSearch extends ScrollView {
 
     private void header(String t) {
         TextView v = new TextView(act);
-        v.setText(th.upperLabels ? t.toUpperCase(T.loc()) : t);
+        v.setText(t);
         v.setTypeface(th.labelFace);
         v.setTextColor(th.sub);
         v.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        v.setLetterSpacing(th.upperLabels ? 0.06f : 0f);
         v.setPadding(px(6), px(16), px(6), px(6));
         col.addView(v);
     }

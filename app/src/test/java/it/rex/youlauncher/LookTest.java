@@ -78,4 +78,20 @@ public class LookTest {
         assertEquals("valore in un'altra unità", 0, BatteryProbe.capacity(4029, 79), 0);
         assertEquals("troppo scarica per un conto preciso", 0, BatteryProbe.capacity(100000, 2), 0);
     }
+
+    @Test
+    public void ilFondoBeigeNonDecideIlColore() {
+        int[] px = new int[1000];
+        java.util.Arrays.fill(px, 0xFFEFE8D8);                       // molto fondo
+        java.util.Arrays.fill(px, 0, 90, 0xFFA08D6E);               // foglie marroni
+        java.util.Arrays.fill(px, 90, 190, 0xFF3F5E4B);             // foglie verdi
+        int[] k = Palette.seeds(px);
+        float hue = Palette.hsl(k[0])[0];
+        org.junit.Assert.assertTrue("tinta " + hue, hue > 90 && hue < 170);
+        org.junit.Assert.assertEquals(2, k.length);                  // il marrone resta tra le scelte
+        java.util.Arrays.fill(px, 0xFF808080);
+        org.junit.Assert.assertEquals(0, Palette.seeds(px).length);  // grigio: nessun colore inventato
+        java.util.Arrays.fill(px, 0xFF9A7B4F);
+        org.junit.Assert.assertEquals(1, Palette.seeds(px).length);  // tutto marrone: marrone va bene
+    }
 }

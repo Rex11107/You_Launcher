@@ -49,6 +49,8 @@ final class HomeCopies {
         try {
             if (!prefs.contains("dockInit")) return;              // primissimo avvio: la home non è ancora pronta
             String today = String.format(Locale.US, "%tF", System.currentTimeMillis());
+            // si passa di qui a ogni ritorno sulla home: se la copia di oggi c'è già non si prepara niente
+            if (new File(dir(c), today + ".json").exists()) return;
             save(dir(c), today, prefs.getString("layout", null), Backup.homeCopy(prefs).toString());
         } catch (Exception ignored) {
         }

@@ -397,17 +397,22 @@ class AppSections extends LinearLayout {
         });
     }
 
-    /** Stile "Libreria": ogni sezione è un riquadro; cosa mostra da chiuso e come si apre si sceglie nell'editor del cassetto. */
-    private void addLibraryPage(Set<String> hidden) {
-        ScrollView sv = new ScrollView(getContext());
+    /** Prepara una pagina che scorre, con la ricerca a pillola in cima; restituisce la colonna da riempire. */
+    private LinearLayout searchPage(ScrollView sv) {
         sv.setFillViewport(true);
         sv.setVerticalScrollBarEnabled(false);
         LinearLayout col = new LinearLayout(getContext());
         col.setOrientation(VERTICAL);
         col.setPadding(px(4), px(4), px(4), px(24));
-        sv.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT));
+        sv.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         col.addView(searchPill());
+        return col;
+    }
+
+    /** Stile "Libreria": ogni sezione è un riquadro; cosa mostra da chiuso e come si apre si sceglie nell'editor del cassetto. */
+    private void addLibraryPage(Set<String> hidden) {
+        ScrollView sv = new ScrollView(getContext());
+        LinearLayout col = searchPage(sv);
         final int mode = look().boxes();
         LinearLayout row = null, to = mode == DrawerLook.SINGLE ? container(col, 0) : col;
         int n = 0, per = look().cards;
@@ -662,15 +667,7 @@ class AppSections extends LinearLayout {
     /** L'elenco di tutte le app in ordine alfabetico, con la ricerca a pillola e le app suggerite in alto. */
     private void addPixelPage(Set<String> hidden) {
         ScrollView sv = new ScrollView(getContext());
-        sv.setFillViewport(true);
-        sv.setVerticalScrollBarEnabled(false);
-        LinearLayout col = new LinearLayout(getContext());
-        col.setOrientation(VERTICAL);
-        col.setPadding(px(4), px(4), px(4), px(24));
-        sv.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        col.addView(searchPill());
+        LinearLayout col = searchPage(sv);
 
         List<HomeActivity.AppEntry> apps = sortedApps(hidden);
         final int mode = look().boxes(), few = mode == DrawerLook.PER_LETTER ? DrawerLook.PER_ROW : mode;

@@ -101,8 +101,7 @@ final class IconFactory {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         p.setColor(bg);
         c.drawPath(shapePath(size, 0), p);
-        int ring = clear ? Theme.alpha(th.light ? 0xFF000000 : 0xFFFFFFFF, 0.28f)
-                : TINTED.equals(style) ? 0 : th.iconStroke;
+        int ring = clear ? Theme.alpha(th.light ? 0xFF000000 : 0xFFFFFFFF, 0.28f) : 0;
         if (ring != 0 && !red && !INVERSE.equals(style)) {
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(Math.max(1f, size / 60f));
@@ -211,13 +210,6 @@ final class IconFactory {
             // logo senza fondo: va sulla piastrella del tema, come i simboli
             p.setColor(th.iconBg);
             c.drawPath(shapePath, p);
-            if (th.iconStroke != 0) {
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(Math.max(1f, size / 60f));
-                p.setColor(th.iconStroke);
-                c.drawPath(shapePath(size, p.getStrokeWidth() / 2f), p);
-                p.setStyle(Paint.Style.FILL);
-            }
             p.setColor(0xFFFFFFFF);
             float sc = size * 0.66f / Math.max(bw, bh);
             float dw = bw * sc, dh = bh * sc;

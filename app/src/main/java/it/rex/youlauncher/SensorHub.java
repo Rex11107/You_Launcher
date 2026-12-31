@@ -73,12 +73,14 @@ final class SensorHub implements SensorEventListener {
         State.stepPerm = stepPermission(c);
         if (steps && State.stepPerm) {
             Sensor s = sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
+            readSteps();
             if (s != null) stepsOn = sm.registerListener(this, s, SensorManager.SENSOR_DELAY_NORMAL);
         }
     }
 
     void stop() {
         if (sm != null && (compassOn || stepsOn)) sm.unregisterListener(this);
+        if (stepsOn) saveSteps();
         compassOn = stepsOn = false;
         hasGrav = hasGeo = false;
     }
@@ -146,6 +148,26 @@ final class SensorHub implements SensorEventListener {
         return new SimpleDateFormat("yyyyMMdd", Locale.ROOT).format(new Date());
     }
 
+    // il sensore parla a ogni passo: i conti restano qui e si salvano ogni tanto, perché ogni salvataggio riscrive tutte le impostazioni
+    private float base, last;
+    private int acc;
+    private String day;
+    private long savedAt;
+
+    private void readSteps() {
+        base = prefs.getFloat("stepBase", -1f);
+        last = prefs.getFloat("stepLast", -1f);
+        acc = prefs.getInt("stepAcc", 0);
+        day = prefs.getString("stepDay", "");
+    }
+
+    private void saveSteps() {
+        if (savedAt == 0) return;
+        savedAt = 0;
+        prefs.edit().putString("stepDay", day).putFloat("stepBase", base).putFloat("stepLast", last).putInt("stepAcc", acc)
+                .putInt("stepToday", State.steps).apply();
+    }
+
     private int todaySaved() {
         if (!today().equals(prefs.getString("stepDay", ""))) return 0;
         return prefs.getInt("stepToday", 0);
@@ -156,16 +178,12 @@ final class SensorHub implements SensorEventListener {
      * Dopo un riavvio il valore riparte da zero e si somma a quanto già contato.
      */
     private void steps(float raw) {
-        float base = prefs.getFloat("stepBase", -1f);
-        float last = prefs.getFloat("stepLast", -1f);
-        int acc = prefs.getInt("stepAcc", 0);
-        String day = today();
-        SharedPreferences.Editor ed = prefs.edit();
-        if (!day.equals(prefs.getString("stepDay", ""))) {
+        String now = today();
+        if (!now.equals(day)) {
             // nuovo giorno: i passi fatti da quando la home li ha letti l'ultima volta vanno al giorno nuovo
             base = last >= 0 && last <= raw ? last : raw;
             acc = 0;
-            ed.putString("stepDay", day);
+            day = now;
         } else if (base < 0) {
             base = raw;
         } else if (raw < last) {
@@ -174,10 +192,12 @@ final class SensorHub implements SensorEventListener {
             base = 0;
         }
         int today = acc + Math.max(0, Math.round(raw - base));
-        ed.putFloat("stepBase", base).putFloat("stepLast", raw).putInt("stepAcc", acc).putInt("stepToday", today).apply();
-        if (today != State.steps) {
-            State.steps = today;
-            listener.onSensorUpdate("steps");
-        }
+        last = raw;
+        boolean moved = today != State.steps;
+        State.steps = today;
+        long at = SystemClock.uptimeMillis();
+        if (savedAt == 0) savedAt = at;
+        else if (at - savedAt > 20000) saveSteps();
+        if (moved) listener.onSensorUpdate("steps");
     }
 }

@@ -16,6 +16,13 @@ import android.os.Build;
 final class Palette {
     /** Colore di partenza di Material 3 quando non c'è niente da cui prendere i colori. */
     static final int BASELINE = 0xFF6750A4;
+    /** Al posto di un colore scelto: i colori del sistema così come sono. */
+    static final int ANDROID = 1;
+
+    /** Il tema segue lo sfondo (o Android), non un colore scelto. */
+    static boolean dynamic(int seed) {
+        return seed == 0 || seed == ANDROID;
+    }
 
     /** Famiglie di toni: tre d'accento e due neutre, come nel sistema. */
     static final int A1 = 0, A2 = 1, A3 = 2, N1 = 3, N2 = 4;
@@ -35,16 +42,22 @@ final class Palette {
 
     /**
      * seed = 0: colori dinamici dallo sfondo (sistema su Android 12+, calcolati prima).
-     * seed ≠ 0: colore scelto dall'utente, su ogni versione.
+     * seed = ANDROID: sempre e solo i colori del sistema. Altri: colore scelto dall'utente, su ogni versione.
      */
     static Palette of(Context c, int seed) {
-        if (seed != 0) return new Palette(c, false, seed);
+        if (seed == ANDROID && Build.VERSION.SDK_INT >= 31) return new Palette(c, true, BASELINE);
+        if (seed != 0 && seed != ANDROID) return new Palette(c, false, seed);
         int live = ShaderWallpaper.activeSeed(c);
+        if (live == 0) {
+            int[] own = Glass.colors(c);
+            if (own.length > 0) live = own[0];
+        }
         if (Build.VERSION.SDK_INT >= 31) {
             Palette sys = new Palette(c, true, BASELINE);
-            // con uno sfondo animato del launcher alcuni telefoni tengono i colori dello sfondo di prima:
-            // se la tinta del sistema è lontana da quella della scena, la palette si calcola qui
-            if (live == 0 || hueGap(sys.tone(A1, 40), live) < 40f) return sys;
+            // Android guarda quanto un colore è esteso (un fondo beige dà un tema marrone), segue l'ultimo sfondo cambiato
+            // anche se è quello della schermata di blocco, e con uno sfondo animato a volte tiene i colori di prima:
+            // se la sua tinta è lontana da quella che si vede sulla home, la palette si calcola qui
+            if (live == 0 || hueGap(sys.tone(A1, 40), live) < 30f) return sys;
         }
         if (live != 0) return new Palette(c, false, live);
         return new Palette(c, false, wallpaperSeed(c));
@@ -162,7 +175,7 @@ final class Palette {
         return new Palette(null, false, seed);
     }
 
-    private static float[] hsl(int col) {
+    static float[] hsl(int col) {
         float r = (col >> 16 & 255) / 255f, g = (col >> 8 & 255) / 255f, b = (col & 255) / 255f;
         float max = Math.max(r, Math.max(g, b)), min = Math.min(r, Math.min(g, b));
         float l = (max + min) / 2f, h = 0, s = 0;
@@ -175,6 +188,62 @@ final class Palette {
             h *= 60f;
         }
         return new float[]{h, s, l};
+    }
+
+    /**
+     * Colori che si notano in un'immagine, dal più importante; vuoto se è quasi grigia. Un fondo beige o grigiastro
+     * copre molta superficie ma non è "il colore" dello sfondo: conta quanto un colore è vivo, non solo quanto è esteso.
+     */
+    static int[] seeds(int[] px) {
+        final int bins = 36;
+        double[] sum = new double[bins], r = new double[bins], g = new double[bins], b = new double[bins];
+        double all = 0;
+        for (int col : px) {
+            float[] k = hsl(col);
+            int cr = col >> 16 & 255, cg = col >> 8 & 255, cb = col & 255, max = Math.max(cr, Math.max(cg, cb)), min = Math.min(cr, Math.min(cg, cb));
+            float live = (max - min) / (float) Math.max(60, max); // intensità; sul quasi nero le differenze non si vedono
+            boolean sand = k[0] > 12f && k[0] < 55f && live < 0.45f; // beige, sabbia e legno: accanto a un colore vero contano meno
+            float from = sand ? 0.11f : 0.06f;
+            if (live < from) continue;
+            double w = Math.min(0.5f, live - from + 0.02f) * (k[2] > 0.72f ? 0.35 : 1) * (sand ? 0.35 : 1); // i toni pallidi sono quasi sempre il fondo
+            int i = Math.min(bins - 1, (int) (k[0] / 360f * bins));
+            sum[i] += w;
+            r[i] += w * cr;
+            g[i] += w * cg;
+            b[i] += w * cb;
+            all += w;
+        }
+        java.util.List<Integer> out = new java.util.ArrayList<>();
+        if (all < px.length * 0.004) return new int[0];
+        boolean[] used = new boolean[bins];
+        while (out.size() < 4) {
+            int best = -1;
+            double top = 0;
+            for (int i = 0; i < bins; i++) {
+                if (used[i]) continue;
+                double s = 0;
+                for (int d = -2; d <= 2; d++) if (!used[(i + d + bins) % bins]) s += sum[(i + d + bins) % bins] * (d == 0 ? 1.01 : 1);
+                if (s > top) {
+                    top = s;
+                    best = i;
+                }
+            }
+            if (best < 0 || top < all * 0.06) break;
+            double w = 0, cr = 0, cg = 0, cb = 0;
+            for (int d = -2; d <= 2; d++) {
+                int i = (best + d + bins) % bins;
+                if (used[i]) continue;
+                w += sum[i];
+                cr += r[i];
+                cg += g[i];
+                cb += b[i];
+            }
+            for (int d = -3; d <= 3; d++) used[(best + d + bins) % bins] = true;
+            out.add(0xFF000000 | (int) (cr / w) << 16 | (int) (cg / w) << 8 | (int) (cb / w));
+        }
+        int[] o = new int[out.size()];
+        for (int i = 0; i < o.length; i++) o[i] = out.get(i);
+        return o;
     }
 
     /** Colore principale dello sfondo (Android 8.1+), o quello di base se lo sfondo è quasi grigio. */

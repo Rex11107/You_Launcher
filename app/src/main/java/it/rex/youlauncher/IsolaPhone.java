@@ -55,9 +55,16 @@ final class IsolaPhone {
         return a > 20000 ? a / 1000000f : a / 1000f;
     }
 
+    private static int level;
+    private static long levelAt;
+
+    /** Il disegno la chiede a ogni fotogramma: al telefono una volta al secondo basta. */
     static int level(Context c) {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (levelAt != 0 && now - levelAt < 1000) return level;
         BatteryManager b = (BatteryManager) c.getSystemService(Context.BATTERY_SERVICE);
-        return b == null ? 0 : Math.max(0, Math.min(100, b.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)));
+        levelAt = now;
+        return level = b == null ? 0 : Math.max(0, Math.min(100, b.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)));
     }
 
     static boolean charging(Context c) {
@@ -109,6 +116,26 @@ final class IsolaPhone {
             a.setStreamVolume(stream, lo + Math.round(v * (a.getStreamMaxVolume(stream) - lo)), 0);
         } catch (Exception ignored) { // con Non disturbare attivo Android può rifiutare la suoneria
         }
+    }
+
+    // ---------- luminosità ----------
+
+    static float light(Context c) {
+        return ShadeTiles.fromBright(android.provider.Settings.System.getInt(c.getContentResolver(), android.provider.Settings.System.SCREEN_BRIGHTNESS, 128));
+    }
+
+    /** Falso se manca il permesso, che si dà a mano: allora si apre la pagina di Android. */
+    static boolean light(Context c, float v) {
+        try {
+            if (android.provider.Settings.System.canWrite(c)) {
+                android.provider.Settings.System.putInt(c.getContentResolver(), android.provider.Settings.System.SCREEN_BRIGHTNESS, ShadeTiles.toBright(v));
+                return true;
+            }
+        } catch (RuntimeException ignored) {
+        }
+        android.widget.Toast.makeText(c, T.t("Consenti a You Launcher di modificare le impostazioni di sistema"), android.widget.Toast.LENGTH_LONG).show();
+        ShadeTiles.start(c, new Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:" + c.getPackageName())));
+        return false;
     }
 
     // ---------- torcia ----------
@@ -163,7 +190,19 @@ final class IsolaPhone {
     // ---------- sveglia e timer ----------
 
     /** Ora della prossima sveglia e quanto manca; null se non ce n'è. */
+    private static String[] wake;
+    private static long wakeAt;
+
     static String[] alarm(Context c) {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (wakeAt == 0 || now - wakeAt >= 1000) {
+            wake = nextAlarm(c);
+            wakeAt = now;
+        }
+        return wake;
+    }
+
+    private static String[] nextAlarm(Context c) {
         try {
             AlarmManager.AlarmClockInfo a = ((AlarmManager) c.getSystemService(Context.ALARM_SERVICE)).getNextAlarmClock();
             if (a == null) return null;
