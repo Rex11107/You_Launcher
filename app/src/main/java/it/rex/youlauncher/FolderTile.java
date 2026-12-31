@@ -204,18 +204,18 @@ class FolderTile extends View {
     private final int[] loc = new int[2];
 
     /** Vetro smerigliato dello stile Moderno, come nei widget. */
-    private void drawGlass(Canvas cv, float W, float H, float rad) {
+    private void drawGlass(Canvas cv, float x, float y, float W, float H, float rad) {
         Bitmap g = th.glassBmp;
         View root = getRootView();
         if (g == null || root == null || root.getWidth() == 0 || !isAttachedToWindow()) return;
         getLocationOnScreen(loc);
         float sx = g.getWidth() / (float) root.getWidth(), sy = g.getHeight() / (float) root.getHeight();
-        srcR.set(Math.round(loc[0] * sx), Math.round(loc[1] * sy), Math.round((loc[0] + W) * sx), Math.round((loc[1] + H) * sy));
+        srcR.set(Math.round((loc[0] + x) * sx), Math.round((loc[1] + y) * sy), Math.round((loc[0] + x + W) * sx), Math.round((loc[1] + y + H) * sy));
         clip.reset();
-        clip.addRoundRect(0, 0, W, H, rad, rad, android.graphics.Path.Direction.CW);
+        clip.addRoundRect(x, y, x + W, y + H, rad, rad, android.graphics.Path.Direction.CW);
         cv.save();
         cv.clipPath(clip);
-        rf.set(0, 0, W, H);
+        rf.set(x, y, x + W, y + H);
         cv.drawBitmap(g, srcR, rf, p);
         cv.restore();
     }
@@ -279,13 +279,14 @@ class FolderTile extends View {
         p.setStyle(Paint.Style.FILL);
         boolean circle = item.w == 1 && item.h == 1;
         float rad = circle ? m / 2f : Theme.radius(m, getResources().getDisplayMetrics().density);
+        float ox = circle ? (W - m) / 2f : 0, oy = circle ? (H - m) / 2f : 0; // la cella non è quadrata: il cerchio sta al centro
         FolderLook lk = look();
         float dp = getResources().getDisplayMetrics().density;
         boolean own = own();
         android.graphics.Path face = null;
-        if (lk.shape >= 0) face = Shapes.path(lk.shape, W, H, 0);
-        if (th.glass && item.tone == 0 && !own && face == null) drawGlass(cv, W, H, rad);
-        rf.set(0, 0, W, H);
+        if (lk.shape >= 0) (face = Shapes.path(lk.shape, W - 2 * ox, H - 2 * oy, 0)).offset(ox, oy);
+        if (th.glass && item.tone == 0 && !own && face == null) drawGlass(cv, ox, oy, W - 2 * ox, H - 2 * oy, rad);
+        rf.set(ox, oy, W - ox, H - oy);
         int bg = bg();
         p.setColor(bg);
         if (bg != 0) {
@@ -298,9 +299,13 @@ class FolderTile extends View {
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(sw);
             p.setColor(Theme.alpha(th.onTile, 0.45f));
-            if (face != null) cv.drawPath(Shapes.path(lk.shape, W, H, sw / 2f), p);
+            if (face != null) {
+                android.graphics.Path edge = Shapes.path(lk.shape, W - 2 * ox, H - 2 * oy, sw / 2f);
+                edge.offset(ox, oy);
+                cv.drawPath(edge, p);
+            }
             else {
-                rf.set(sw / 2f, sw / 2f, W - sw / 2f, H - sw / 2f);
+                rf.set(ox + sw / 2f, oy + sw / 2f, W - ox - sw / 2f, H - oy - sw / 2f);
                 cv.drawRoundRect(rf, rad, rad, p);
             }
             p.setStyle(Paint.Style.FILL);

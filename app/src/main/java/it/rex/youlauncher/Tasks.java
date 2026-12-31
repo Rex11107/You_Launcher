@@ -29,6 +29,7 @@ final class Tasks {
 
     private static void save(SharedPreferences p, JSONArray a) {
         p.edit().putString(KEY, a.toString()).apply();
+        Reminders.update();
     }
 
     static String text(JSONArray a, int i) {
@@ -41,19 +42,61 @@ final class Tasks {
         return o != null && o.optBoolean("d");
     }
 
+    /** La scadenza, 0 se non c'è. */
+    static long when(JSONArray a, int i) {
+        JSONObject o = a.optJSONObject(i);
+        return o == null ? 0 : o.optLong("w");
+    }
+
+    /** Vero se l'avviso di questa scadenza c'è già stato. */
+    static boolean told(JSONArray a, int i) {
+        JSONObject o = a.optJSONObject(i);
+        return o != null && o.optBoolean("n");
+    }
+
+    static void tell(SharedPreferences p, int i, String text) {
+        JSONArray a = all(p);
+        int k = find(a, i, text);
+        if (k < 0) return;
+        put(a.optJSONObject(k), "n", true);
+        save(p, a);
+    }
+
+    /** Mette o cambia la scadenza; 0 la toglie. */
+    static void due(SharedPreferences p, int i, String text, long when) {
+        JSONArray a = all(p);
+        int k = find(a, i, text);
+        if (k < 0) return;
+        date(a.optJSONObject(k), when);
+        Reminders.hide(text);
+        save(p, a);
+    }
+
+    private static void date(JSONObject o, long when) {
+        o.remove("n");
+        if (when == 0) o.remove("w");
+        else put(o, "w", when);
+    }
+
     static int count(JSONArray a, boolean done) {
         int n = 0;
         for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i) != null && done(a, i) == done) n++;
         return n;
     }
 
-    /** L'ordine in cui si vedono: prima quelle da fare, in fondo quelle fatte. */
+    /** L'ordine in cui si vedono: prima quelle da fare, con le scadenze davanti dalla più vicina, in fondo quelle fatte. */
     static int[] order(JSONArray a) {
-        int[] o = new int[count(a, false) + count(a, true)];
-        int n = 0;
-        for (int pass = 0; pass < 2; pass++)
-            for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i) != null && done(a, i) == (pass == 1)) o[n++] = i;
+        List<Integer> l = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i) != null) l.add(i);
+        l.sort((x, y) -> done(a, x) != done(a, y) ? (done(a, x) ? 1 : -1) : done(a, x) ? 0 : Long.compare(rank(a, x), rank(a, y)));
+        int[] o = new int[l.size()];
+        for (int i = 0; i < o.length; i++) o[i] = l.get(i);
         return o;
+    }
+
+    private static long rank(JSONArray a, int i) {
+        long w = when(a, i);
+        return w == 0 ? Long.MAX_VALUE : w;
     }
 
     /** Dov'è adesso la voce vista in quella posizione; -1 se non c'è più. */
@@ -65,7 +108,10 @@ final class Tasks {
 
     static void add(SharedPreferences p, String text) {
         JSONArray a = all(p);
-        a.put(entry(text));
+        TaskDate d = TaskDate.read(text, System.currentTimeMillis());
+        JSONObject o = entry(d.text);
+        date(o, d.when);
+        a.put(o);
         save(p, a);
     }
 
@@ -88,6 +134,7 @@ final class Tasks {
         int k = find(a, i, text);
         if (k < 0) return;
         put(a.optJSONObject(k), "d", !done(a, k));
+        Reminders.hide(text);
         save(p, a);
     }
 
@@ -95,7 +142,10 @@ final class Tasks {
         JSONArray a = all(p);
         int k = find(a, i, text);
         if (k < 0) return;
-        put(a.optJSONObject(k), "t", now);
+        TaskDate d = TaskDate.read(now, System.currentTimeMillis());
+        put(a.optJSONObject(k), "t", d.text);
+        if (d.when > 0) date(a.optJSONObject(k), d.when);
+        Reminders.hide(text);
         save(p, a);
     }
 
@@ -106,6 +156,7 @@ final class Tasks {
         GONE.clear();
         GONE.add(new Object[]{k, a.optJSONObject(k)});
         a.remove(k);
+        Reminders.hide(text);
         save(p, a);
     }
 

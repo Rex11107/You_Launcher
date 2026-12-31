@@ -38,8 +38,6 @@ Launcher Android in stile Material You, scritto in Java senza librerie esterne. 
 | 2026-12-20 | Sveglie e timer all'app Orologio | Dot Sveglia tolta |
 
 ## Problemi aperti (revisione del 31 dicembre 2026)
-- Spazio privato di Android 15 e successivi: le app che contiene non compaiono nel cassetto.
-- Attività senza scadenza né promemoria.
 - `HomeActivity` è molto grande: ogni nuova funzione dovrebbe nascere in una classe sua.
 - Da provare sempre su telefoni veri diversi dal Pixel.
 

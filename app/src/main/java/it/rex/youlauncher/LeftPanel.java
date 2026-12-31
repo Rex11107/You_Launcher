@@ -1167,8 +1167,13 @@ class LeftPanel extends FrameLayout {
                 row.addView(ck, new LinearLayout.LayoutParams(px(22), px(22)));
                 TextView t = text(what, 15, done ? th.sub : th.onTile);
                 if (done) t.setPaintFlags(t.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
-                t.setPadding(px(12), 0, 0, 0);
-                row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                LinearLayout words = new LinearLayout(act);
+                words.setOrientation(LinearLayout.VERTICAL);
+                words.setPadding(px(12), 0, 0, 0);
+                words.addView(t);
+                final long when = done ? 0 : Tasks.when(a, idx);
+                if (when > 0) words.addView(text(Reminders.label(act, when), 13, when <= System.currentTimeMillis() ? (th.light ? 0xFFB3261E : 0xFFF2B8B5) : th.accentText));
+                row.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
                 // TalkBack: la riga è una casella che si spunta, con il suo stato
                 row.setAccessibilityDelegate(new View.AccessibilityDelegate() {
                     @Override
@@ -1192,6 +1197,7 @@ class LeftPanel extends FrameLayout {
                     });
                     return true;
                 });
+                if (!done) row.addView(iconButton(SettingsScreen.CLOCK, v -> chooseWhen(idx, what, when), T.t("Scadenza") + ": " + what));
                 row.addView(iconButton(SectionIcons.CLOSE, v -> {
                     Tasks.remove(prefs, idx, what);
                     gone(T.t("Attività eliminata"));
@@ -1204,13 +1210,14 @@ class LeftPanel extends FrameLayout {
         LinearLayout row = new LinearLayout(act);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        EditText in = field(T.t("Nuova attività"));
+        EditText in = field(T.t("Es. pane domani alle 18"));
         in.setSingleLine(true);
         in.setImeOptions(EditorInfo.IME_ACTION_DONE);
         Runnable add = () -> {
             String s = in.getText().toString().trim();
             if (s.isEmpty()) return;
             Tasks.add(prefs, s);
+            Reminders.ask(act, prefs);
             in.setText("");
             render[0].run();
         };
@@ -1229,6 +1236,58 @@ class LeftPanel extends FrameLayout {
     }
 
     private Runnable tasksRender;
+
+    /** Scelte rapide per la scadenza, oppure giorno e ora precisi. */
+    private void chooseWhen(int i, String what, long now) {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.set(java.util.Calendar.SECOND, 0);
+        c.set(java.util.Calendar.MILLISECOND, 0);
+        final long hour = System.currentTimeMillis() + 3600000L;
+        List<String> names = new ArrayList<>();
+        List<Runnable> acts = new ArrayList<>();
+        names.add(T.t("Tra un'ora"));
+        acts.add(() -> setWhen(i, what, hour));
+        if (c.get(java.util.Calendar.HOUR_OF_DAY) < 19) {
+            c.set(java.util.Calendar.HOUR_OF_DAY, 20);
+            c.set(java.util.Calendar.MINUTE, 0);
+            final long eve = c.getTimeInMillis();
+            names.add(T.t("Stasera") + " · " + IsolaPhone.hour(act, eve));
+            acts.add(() -> setWhen(i, what, eve));
+        }
+        c.add(java.util.Calendar.DATE, 1);
+        c.set(java.util.Calendar.HOUR_OF_DAY, 9);
+        c.set(java.util.Calendar.MINUTE, 0);
+        final long morning = c.getTimeInMillis();
+        names.add(T.t("Domani") + " · " + IsolaPhone.hour(act, morning));
+        acts.add(() -> setWhen(i, what, morning));
+        names.add(T.t("Scegli giorno e ora…"));
+        acts.add(() -> pickWhen(i, what, now > 0 ? now : morning));
+        if (now > 0) {
+            names.add(T.t("Togli la scadenza"));
+            acts.add(() -> setWhen(i, what, 0));
+        }
+        Sheet.list(act, th, what, names.toArray(new String[0]), -1, w -> acts.get(w).run());
+    }
+
+    private void pickWhen(int i, String what, long at) {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.setTimeInMillis(at);
+        int skin = th.light ? android.R.style.Theme_DeviceDefault_Light_Dialog_Alert : android.R.style.Theme_DeviceDefault_Dialog_Alert;
+        android.app.DatePickerDialog day = new android.app.DatePickerDialog(act, skin, (v, y, m, d) -> new android.app.TimePickerDialog(act, skin, (t, h, min) -> {
+            c.set(y, m, d, h, min, 0);
+            c.set(java.util.Calendar.MILLISECOND, 0);
+            if (c.getTimeInMillis() <= System.currentTimeMillis()) host.toast(T.t("Scegli un momento che deve ancora venire"));
+            else setWhen(i, what, c.getTimeInMillis());
+        }, c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE), h24).show(), c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DATE));
+        day.getDatePicker().setMinDate(System.currentTimeMillis() - 1000);
+        day.show();
+    }
+
+    private void setWhen(int i, String what, long when) {
+        Tasks.due(prefs, i, what, when);
+        if (tasksRender != null) tasksRender.run();
+        if (when > 0) Reminders.ask(act, prefs);
+    }
 
     private void clearDone() {
         Tasks.clearDone(prefs);

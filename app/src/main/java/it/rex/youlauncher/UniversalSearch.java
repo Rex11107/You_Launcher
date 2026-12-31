@@ -120,7 +120,7 @@ class UniversalSearch extends ScrollView {
                     LauncherApps.ShortcutQuery q = new LauncherApps.ShortcutQuery();
                     q.setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC
                             | LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST);
-                    for (UserHandle u : la.getProfiles()) {
+                    for (UserHandle u : Private.profiles(la)) {
                         List<ShortcutInfo> r = la.getShortcuts(q, u);
                         if (r != null) list.addAll(r);
                     }

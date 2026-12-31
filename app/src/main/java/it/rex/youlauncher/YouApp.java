@@ -9,6 +9,7 @@ public class YouApp extends Application {
         super.onCreate();
         CrashLog.install(this);
         T.init(this);
+        Reminders.init(this);
     }
 
     /** L'app non è più visibile o la memoria è poca: si svuotano le cache che si possono rifare. */

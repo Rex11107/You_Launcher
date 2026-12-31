@@ -14,7 +14,7 @@ You Launcher nasce da [Dot Launcher](https://github.com/Rex11107/dot-launcher): 
 - **Widget di sistema** delle app installate, ridimensionabili.
 - **Cassetto a sezioni**: le app sono divise per tipo. Le sezioni si possono rinominare e ci sono contenitori e cartelle sulla home. L'ordine può essere libero, alfabetico o per app più usate. Ci sono anche l'uso a una mano e la sezione Lavoro per il profilo di lavoro.
 - **Ricerca universale**: app, anche quelle nascoste se lo scegli, e scorciatoie. Poi impostazioni del telefono, contatti ed eventi. Calcolatrice e convertitore di unità. Sveglie e timer nell'app Orologio ("sveglia 7:30", "timer 10 min"). Motori web rispettosi della privacy (DuckDuckGo predefinito).
-- **Pagina a sinistra**: chat con un'IA (Claude, ChatGPT, Gemini, OpenRouter o un servizio compatibile), notizie da feed RSS, calendario, attività e note.
+- **Pagina a sinistra**: chat con un'IA (Claude, ChatGPT, Gemini, OpenRouter o un servizio compatibile), notizie da feed RSS, calendario, attività con scadenza e promemoria ("pane domani alle 18") e note.
 - **Impostazioni** come quelle di Android: categorie con ricerca, interruttori e pulsanti di Material 3, trascinamento laterale per tornare indietro.
 - **Sfondi**: tinte unite, sfondi generati, due finestre con un gatto che seguono l'ora vera (campagna e città), quattro paesaggi che si muovono e cambiano luce con l'ora (Mare, Foglie, Nastri, Radura), undici sfondi animati disegnati dalla scheda grafica (buco nero, aurora, nebulosa, gradiente, vette, città, curve di livello, mare, pianeta, seta, neve) e le tue foto, da sistemare sullo schermo.
 - **Gesti configurabili**, pallini di notifica personalizzabili e anteprima delle notifiche.
@@ -37,6 +37,8 @@ Ogni permesso serve a una funzione precisa e quasi tutti si chiedono solo quando
 - **Stato della rete**: gli avvisi dell'isola quando Wi-Fi e VPN cambiano.
 - **Modifica delle impostazioni di sistema** (da concedere a mano, facoltativo): solo la luminosità, dal pannello dell'isola.
 - **Notifiche sensibili**: da Android 15 serve per riconoscere i codici di verifica e proporre "Copia codice". Lo dà Android al launcher predefinito; i codici restano sul telefono.
+- **Notifiche e sveglie precise**: solo per i promemoria delle attività, anche dopo un riavvio.
+- **Profili nascosti**: lo Spazio privato di Android 15, che si apre dal lucchetto nel cassetto. Le sue app non entrano in ricerca, sezioni o copie.
 - **Impronta o PIN**: app nascoste e app bloccate.
 - **Installazione e rimozione di app**: aggiornamenti dell'app e voce Disinstalla.
 - **Servizio di accessibilità** (facoltativo): gesti per bloccare lo schermo, screenshot, app recenti, l'isola attorno alla fotocamera e il blocco rigido del benessere digitale. Non legge il contenuto dello schermo.

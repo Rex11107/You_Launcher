@@ -221,7 +221,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private final LauncherApps.Callback appsCallback = new LauncherApps.Callback() {
         // più eventi ravvicinati (es. aggiornamenti in blocco) producono un solo ricaricamento
         @Override public void onPackageRemoved(String p, UserHandle u) { reloadAppsSoon(); }
-        @Override public void onPackageAdded(String p, UserHandle u) { markNewApp(p); reloadAppsSoon(); }
+        @Override public void onPackageAdded(String p, UserHandle u) { if (!Private.is(launcherApps, u)) markNewApp(p); reloadAppsSoon(); }
         @Override public void onPackageChanged(String p, UserHandle u) { reloadAppsSoon(); }
         @Override public void onPackagesAvailable(String[] p, UserHandle u, boolean r) { reloadAppsSoon(); }
         @Override public void onPackagesUnavailable(String[] p, UserHandle u, boolean r) { reloadAppsSoon(); }
@@ -443,6 +443,10 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             pf.addAction(Intent.ACTION_MANAGED_PROFILE_AVAILABLE);
             pf.addAction(Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE);
             pf.addAction(Intent.ACTION_MANAGED_PROFILE_UNLOCKED);
+            if (Build.VERSION.SDK_INT >= 34) {
+                pf.addAction(Intent.ACTION_PROFILE_AVAILABLE);
+                pf.addAction(Intent.ACTION_PROFILE_UNAVAILABLE);
+            }
             registerReceiver(profileReceiver, pf);
             receiversOn = true;
         }
@@ -531,6 +535,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         updateLiveCover();
         root.post(this::islandLook);
         consumePendingShortcuts();
+        if (onboarding == null) Reminders.ask(this, prefs);
         if (onboarding != null) onboarding.refresh();
     }
 
@@ -6016,7 +6021,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             try {
                 final UserHandle me = android.os.Process.myUserHandle();
                 final android.os.UserManager um = (android.os.UserManager) getSystemService(USER_SERVICE);
-                for (UserHandle u : launcherApps.getProfiles()) {
+                for (UserHandle u : Private.profiles(launcherApps)) {
                     for (LauncherActivityInfo i : launcherApps.getActivityList(null, u)) {
                         ComponentName cn = i.getComponentName();
                         if (cn.getPackageName().equals(getPackageName())) continue;
@@ -8015,7 +8020,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     private boolean hasWorkProfile() {
         try {
-            return launcherApps.getProfiles().size() > 1;
+            return Private.profiles(launcherApps).size() > 1;
         } catch (Exception e) {
             return false;
         }
@@ -8031,7 +8036,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         try {
             android.os.UserManager um = userManager();
             android.os.UserHandle me = android.os.Process.myUserHandle();
-            for (android.os.UserHandle u : launcherApps.getProfiles()) {
+            for (android.os.UserHandle u : Private.profiles(launcherApps)) {
                 if (!u.equals(me) && um.isQuietModeEnabled(u)) now.add(u);
             }
         } catch (Exception ignored) {
@@ -8049,7 +8054,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         }
         android.os.UserHandle me = android.os.Process.myUserHandle();
         try {
-            for (android.os.UserHandle u : launcherApps.getProfiles()) {
+            for (android.os.UserHandle u : Private.profiles(launcherApps)) {
                 if (!u.equals(me)) userManager().requestQuietModeEnabled(pause, u);
             }
         } catch (SecurityException e) {
@@ -8070,9 +8075,97 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private final BroadcastReceiver profileReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context c, Intent i) {
+            onPrivateChanged();
             onWorkProfileChanged();
         }
     };
+
+    // ---------- Spazio privato ----------
+
+    /** Chiesto lo sblocco: appena Android conferma, le app si mostrano. */
+    private long privateAsked;
+    private Dialog privateSheet;
+
+    @Override
+    public boolean hasPrivate() {
+        return Private.user(launcherApps) != null;
+    }
+
+    @Override
+    public void openPrivate() {
+        UserHandle u = Private.user(launcherApps);
+        if (u == null) {
+            toast(T.t("Prima crealo nelle impostazioni di Android, in Sicurezza e privacy"));
+            return;
+        }
+        if (!Private.locked(this, u)) {
+            showPrivate(u);
+            return;
+        }
+        privateAsked = android.os.SystemClock.elapsedRealtime();
+        lockPrivate(u, false);
+    }
+
+    private void lockPrivate(UserHandle u, boolean lock) {
+        if (Build.VERSION.SDK_INT < 28) return;
+        try {
+            userManager().requestQuietModeEnabled(lock, u); // per aprirlo è Android a chiedere impronta, volto o PIN
+        } catch (RuntimeException e) {
+            toast(T.t("Serve che You Launcher sia il launcher predefinito"));
+        }
+    }
+
+    private void onPrivateChanged() {
+        UserHandle u = Private.user(launcherApps);
+        if (u == null || Private.locked(this, u)) {
+            if (privateSheet != null && privateSheet.isShowing()) privateSheet.dismiss();
+            privateSheet = null;
+        } else if (privateAsked > 0 && android.os.SystemClock.elapsedRealtime() - privateAsked < 120000) {
+            privateAsked = 0;
+            showPrivate(u);
+        }
+    }
+
+    private void showPrivate(UserHandle u) {
+        bg(appExec, () -> {
+            final List<AppEntry> l = new ArrayList<>();
+            final List<Bitmap> icons = new ArrayList<>();
+            String style = prefs.getString("icons", IconFactory.AUTO);
+            try {
+                for (LauncherActivityInfo i : launcherApps.getActivityList(null, u)) {
+                    AppEntry a = new AppEntry();
+                    a.label = String.valueOf(i.getLabel());
+                    a.component = i.getComponentName();
+                    a.user = u;
+                    a.key = "";
+                    a.icon = i.getIcon(0);
+                    l.add(a);
+                }
+            } catch (RuntimeException ignored) { // richiuso nel frattempo
+            }
+            final Collator col = Collator.getInstance(T.loc());
+            Collections.sort(l, (x, y) -> col.compare(x.label, y.label));
+            for (AppEntry a : l) icons.add(makeIcon(a, px(54), style, false, IconFactory.MODE_AUTO, null));
+            ui.post(() -> {
+                if (destroyed || Private.locked(this, u)) return;
+                final Bitmap lock = SectionIcons.bitmap(SectionIcons.LOCK, px(54), th.onSecondaryContainer, th.accent, th.secondaryContainer);
+                privateSheet = Sheet.grid(this, th, T.t("Spazio privato"), l.size() + 1, i -> i < l.size() ? icons.get(i) : lock, i -> i < l.size() ? l.get(i).label : T.t("Blocca"), i -> {
+                    if (i == l.size()) lockPrivate(u, true);
+                    else openPrivateApp(l.get(i));
+                }, i -> {
+                    if (i < l.size()) appInfo(l.get(i));
+                }, T.t("Tocca per aprire · tieni premuta per le informazioni"));
+            });
+        });
+    }
+
+    private void openPrivateApp(AppEntry a) {
+        try {
+            launcherApps.startMainActivity(a.component, a.user, null, null);
+        } catch (RuntimeException e) {
+            toast(T.t("Impossibile aprire l'app"));
+        }
+    }
 
     private void pickFocusApps(Runnable after) {
         pickApps(T.t("App che distraggono"), Usage.focusApps(prefs), sel -> {
@@ -11056,6 +11149,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         final int nHidden = hidden().size();
         st.row(SectionIcons.EYE_OFF, T.t("App nascoste"), nHidden == 0 ? T.t("Nessuna") : nHidden + T.n(nHidden, " app nascosta", " app nascoste"),
                 () -> withAuth(this::manageHidden));
+        if (Build.VERSION.SDK_INT >= 35) st.row(SectionIcons.LOCK, T.t("Spazio privato"), hasPrivate() ? T.t("Le app che Android tiene separate: si aprono da qui o dal lucchetto nel cassetto") : T.t("Non creato: si attiva nelle impostazioni di Android, in Sicurezza e privacy"),
+                this::openPrivate);
         st.toggle(SectionIcons.SHIELD, T.t("Proteggi le app nascoste"), T.t("Chiedi impronta, volto o PIN per vederle"),
                 prefs.getBoolean("hiddenLock", false), on -> {
                     if (!on) {

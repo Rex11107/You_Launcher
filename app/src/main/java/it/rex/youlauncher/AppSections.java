@@ -50,6 +50,9 @@ class AppSections extends LinearLayout {
         void openSectionApps(String title, List<String> keys, View from);
         /** App installata da poco e mai aperta: ha un punto accanto al nome, come sui Pixel. */
         default boolean isNewApp(String key) { return false; }
+        /** Lo Spazio privato di Android esiste: nel cassetto c'è il lucchetto che lo apre. */
+        default boolean hasPrivate() { return false; }
+        default void openPrivate() {}
     }
 
     /** Cella sotto il dito durante un trascinamento. */
@@ -311,6 +314,15 @@ class AppSections extends LinearLayout {
         hint.setEllipsize(TextUtils.TruncateAt.END);
         hint.setPadding(px(14), 0, 0, 0);
         pill.addView(hint, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        if (host.hasPrivate()) {
+            ImageView lock = new ImageView(getContext());
+            lock.setImageBitmap(SectionIcons.bitmap(SectionIcons.LOCK, px(24), th.onTile, th.accent, 0));
+            lock.setPadding(px(12), px(12), px(12), px(12));
+            lock.setContentDescription(T.t("Spazio privato"));
+            lock.setOnClickListener(v -> host.openPrivate());
+            pill.addView(lock, new LayoutParams(px(48), px(48)));
+            pill.setPadding(px(18), 0, px(4), 0);
+        }
         pill.setOnClickListener(v -> host.search());
         pill.setOnLongClickListener(v -> {
             host.allMenu();
@@ -908,6 +920,11 @@ class AppSections extends LinearLayout {
             LayoutParams lp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(40));
             lp.leftMargin = px(8);
             r.addView(chip(ic, fd ? "F-Droid" : "Play Store", false, () -> host.openStore(fd)), lp);
+        }
+        if (host.hasPrivate()) {
+            LayoutParams lp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(40));
+            lp.leftMargin = px(8);
+            r.addView(chip(SectionIcons.bitmap(SectionIcons.LOCK, s, th.onSecondaryContainer, th.accent, 0), T.t("Spazio privato"), false, host::openPrivate), lp);
         }
         hs.addView(r);
         return hs;

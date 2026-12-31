@@ -2019,7 +2019,7 @@ final class IsolaView extends FrameLayout {
         }
         final int next = from + SHOWN < order.length ? from + SHOWN : 0;
         if (order.length > SHOWN) add(REST, next == 0 ? T.t("Torna alle prime") : T.t("Mostra le altre") + " (" + (order.length - next) + ")", 0xe5cf, 4, 1, () -> from = next);
-        add(4, T.t("Aggiungi"), 0xe145, 1, 1, () -> type(T.t("Nuova attività"), EditorInfo.IME_ACTION_DONE, x -> {
+        add(4, T.t("Aggiungi"), 0xe145, 1, 1, () -> type(T.t("Es. pane domani alle 18"), EditorInfo.IME_ACTION_DONE, x -> {
             Tasks.add(prefs, x);
             return true;
         }));
@@ -2392,8 +2392,13 @@ final class IsolaView extends FrameLayout {
                 Symbols.draw(c, done ? 0xe9de : 0xe835, l + 11 * dp, y + mid, 22 * dp, pt, Theme.alpha(done ? accent(a, q) : dimFg(q), al), done);
                 font(th.bodyFace, 15);
                 tp.setStrikeThruText(done);
-                line(c, k.label, l + 34 * dp, y + mid + 5 * dp, x - l - 38 * dp, done ? dimFg(q) : fg(q), al);
+                long when = done ? 0 : Tasks.when(tasks, k.icon);
+                line(c, k.label, l + 34 * dp, y + mid + (when > 0 ? -2 : 5) * dp, x - l - 38 * dp, done ? dimFg(q) : fg(q), al);
                 tp.setStrikeThruText(false);
+                if (when > 0) {
+                    font(th.bodyFace, 12);
+                    line(c, Reminders.label(getContext(), when), l + 34 * dp, y + mid + 14 * dp, x - l - 38 * dp, accent(a, q), al);
+                }
             }
             y += ROW * dp;
         }

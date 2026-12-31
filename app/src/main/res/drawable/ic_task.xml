@@ -1,0 +1,5 @@
+<!-- Spunta in un quadrato: icona di stato dei promemoria, disegnata per questo progetto. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M7,4h10a3,3 0 0,1 3,3v10a3,3 0 0,1 -3,3h-10a3,3 0 0,1 -3,-3v-10a3,3 0 0,1 3,-3z" android:strokeColor="#FFFFFFFF" android:strokeWidth="2" />
+    <path android:pathData="M8,12.5l3,3l5.5,-6.5" android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>

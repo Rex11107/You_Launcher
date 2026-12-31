@@ -531,7 +531,7 @@ final class Isola {
             Long old = seen == null ? null : seen.get(n.getKey());
             if (seen == null || mode == 2 || old != null && (old == n.getPostTime() || (n.getNotification().flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0)) continue;
             if (System.currentTimeMillis() - n.getPostTime() > 60000) continue; // rimaste in attesa (Non disturbare): non sono appena arrivate
-            if (mode == 0 && (int) o[1] >= 4 || n.getPackageName().equals(inFront()) || n.getPackageName().equals(s.getPackageName())) continue;
+            if (mode == 0 && (int) o[1] >= 4 || !Reminders.QUIET.equals(n.getNotification().getChannelId()) && (n.getPackageName().equals(inFront()) || n.getPackageName().equals(s.getPackageName()))) continue;
             if (prefs.getStringSet(MUTE, new HashSet<>()).contains(n.getPackageName())) continue;
             IsolaItem i = new IsolaItem(IsolaItem.NOTE, n.getKey());
             i.note = ShadeNote.of(s, n, false);
@@ -570,6 +570,10 @@ final class Isola {
     /** Icona vera e colore dell'app; molte notifiche dichiarano nero o grigio, che non dice niente. */
     private void dress(IsolaItem i) {
         if (i.pkg.isEmpty()) return;
+        if (i.pkg.equals(s.getPackageName())) { // un nostro promemoria
+            i.icon = 0xe9de;
+            return;
+        }
         if (i.kind != IsolaItem.NAV && i.kind != IsolaItem.TIMER) i.app = IsolaPhone.icon(s, i.pkg);
         i.color = IsolaItem.vivid(new int[]{0xFF000000 | i.color});
         if (i.color == 0) i.color = IsolaPhone.color(s, i.pkg);
@@ -664,7 +668,17 @@ final class Isola {
     /** Fin dove scende la barra sulla home (in pixel), 0 se non c'è: chi apre una pagina a schermo intero comincia sotto. */
     static int barBottom() {
         Isola i = now;
-        return i == null || i.view == null || !bar() || i.view.stage() == IsolaView.OPEN ? 0 : Math.round(i.view.touch().bottom);
+        if (i == null || !bar()) return 0;
+        if (i.view != null && i.view.stage() == IsolaView.COMPACT) i.deep = Math.round(i.view.touch().bottom);
+        return i.deep; // nascosta per un attimo o aperta: vale l'ultima misura da ferma
+    }
+
+    private int deep;
+
+    /** L'isola è accesa e mostra le notifiche: un nostro avviso compare lì, senza anche il riquadro di Android. */
+    static boolean tells() {
+        Isola i = now;
+        return i != null && i.listening && i.prefs.getInt("isolaNotes", 0) != 2 && i.wanted(IsolaItem.NOTE);
     }
 
     /** Sulla home l'isola fa da barra di stato; se per qualche motivo non può comparire, quella di Android deve restare. */

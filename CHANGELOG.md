@@ -2,6 +2,14 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.72
+
+- **Attività con scadenza**: scrivi "pane domani alle 18", "bollette entro venerdì" o "pizza tra 20 minuti" e la data si capisce da sola. Nella pagina a sinistra c'è anche un orologio su ogni riga per sceglierla.
+- **Promemoria**: all'ora giusta arriva l'avviso, nell'isola se è accesa. Due pulsanti: "Fatta" e "Tra 10 minuti". Funziona anche dopo un riavvio.
+- Le attività con scadenza stanno in cima, dalla più vicina.
+- **Spazio privato di Android**: se lo hai creato, nel cassetto compare un lucchetto. Lo sblocco lo chiede Android, e quelle app non si mescolano mai alle altre.
+- Corretto: il fondo delle cartelle piccole sporgeva sopra e sotto al cerchio.
+
 ## 1.0.71
 
 - **Le attività si eliminano**: una croce su ogni riga, nell'isola e nella pagina a sinistra, e "Togli fatte" per tutte quelle completate. "Annulla" le rimette dov'erano.
