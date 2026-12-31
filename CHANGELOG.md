@@ -2,6 +2,18 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.67
+
+**Isola: difetti trovati dalla revisione completa**
+- Una chiamata in arrivo passa davanti a tutto, anche se stai leggendo o scrivendo: l'isola torna piccola e il testo resta da parte.
+- Il testo che stai scrivendo non si perde più se lo schermo si blocca, gira o cambia tema. Cambiando app la scrittura si chiude da sola.
+- Tra più avvisi si annuncia sempre l'ultimo; quelli arrivati insieme restano nelle bolle.
+- Una notifica aperta dall'isola sparisce anche dalla tendina, quando l'app lo prevede.
+- Batteria e avvisi verdi e rossi leggibili anche col tema chiaro e in tutti gli stili della barra.
+- Il codice di verifica copiato resta coperto nell'anteprima degli appunti.
+- Accendendo TalkBack la barra di stato di Android torna subito.
+- Con una tastiera fisica, finito di scrivere, restava un velo grigio sullo schermo.
+
 ## 1.0.66
 
 **Isola sulla home: "Come i widget"**

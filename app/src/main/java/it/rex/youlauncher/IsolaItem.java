@@ -43,6 +43,8 @@ final class IsolaItem {
     int tint;
     /** Appena successo: passa davanti a tutto fino a questo istante (uptime), poi torna al suo posto o sparisce. */
     long until;
+    /** Quando è successo (ora del telefono): tra due avvisi ancora freschi viene prima l'ultimo. */
+    long born;
 
     IsolaItem(int kind, String key) {
         this.kind = kind;
@@ -83,7 +85,11 @@ final class IsolaItem {
     static List<IsolaItem> sort(List<IsolaItem> all, long now) {
         List<IsolaItem> out = new ArrayList<>();
         for (IsolaItem i : all) if (!i.momentary() || i.until > now) out.add(i);
-        java.util.Collections.sort(out, (a, b) -> Integer.compare(a.order(now), b.order(now)));
+        java.util.Collections.sort(out, (a, b) -> {
+            if (a.ringing != b.ringing) return a.ringing ? -1 : 1; // chi chiama non aspetta dietro a un messaggio
+            if (a.until > now && b.until > now && a.born != b.born) return Long.compare(b.born, a.born);
+            return Integer.compare(a.order(now), b.order(now));
+        });
         return out;
     }
 

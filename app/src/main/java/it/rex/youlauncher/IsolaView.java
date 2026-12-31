@@ -158,6 +158,7 @@ final class IsolaView extends FrameLayout {
 
     IsolaView(Context c, Theme th, SharedPreferences prefs, Look look, Host host, float cx, float cy, float cr) {
         super(c);
+        setDefaultFocusHighlightEnabled(false); // finito di scrivere, Android velerebbe di grigio tutta la finestra
         this.host = host;
         this.th = th;
         this.prefs = prefs;
@@ -647,9 +648,14 @@ final class IsolaView extends FrameLayout {
         return q < 0.5f ? pal(i).tone(Palette.A1, pale() ? 40 : 80) : 0xFF000000 | th.accent;
     }
 
+    /** Quello che c'è sotto i testi è scuro: dipende da dove l'isola prende il fondo in questo momento. */
+    private boolean dark(float q) {
+        return bare ? (th.onWall & 255) > 128 : like() || q >= 0.5f ? !th.light : !pale();
+    }
+
     /** Verde e rosso degli avvisi, chiari sul nero e sui temi scuri, scuri su quelli chiari. */
     private int small(IsolaItem i, float q) {
-        boolean dark = q < 0.5f ? !pale() : !th.light;
+        boolean dark = dark(q);
         return i.tint == GREEN ? (dark ? 0xFF7DDB83 : GREEN) : i.tint == Theme.RED ? (dark ? 0xFFFFB4AB : RED) : accent(i, q);
     }
 
@@ -1224,8 +1230,7 @@ final class IsolaView extends FrameLayout {
 
     /** Rosso che si legge su qualunque fondo. */
     private int low(float q) {
-        boolean dark = bare ? (th.onWall & 255) > 128 : q < 0.5f ? !pale() : !th.light;
-        return dark ? 0xFFFFB4AB : RED;
+        return dark(q) ? 0xFFFFB4AB : RED;
     }
 
     /** Wi-Fi: un punto e tre archi, pieni quanto il segnale. */
@@ -1257,9 +1262,10 @@ final class IsolaView extends FrameLayout {
         }
     }
 
-    /** Batteria piena del colore d'accento: il numero è scuro sulla parte carica e chiaro sul resto. */
-    private void full(Canvas c, float x, float ww, float q, boolean low, float al) {
-        int col = low ? low(q) : accent(null, q), in = bare ? (th.onWall & 255) > 128 ? 0xFF1B1B1F : 0xFFFFFFFF : surface(q);
+    /** Batteria: una pastiglia che si riempie, con il numero dentro, del colore del fondo sulla parte carica e chiaro sul resto. */
+    private void level(Canvas c, float x, float ww, float q, float al) {
+        boolean low = !bar.charging && bar.battery <= 15;
+        int col = low ? low(q) : bar.charging || bar.tint || like() ? accent(null, q) : fg(q), in = bare ? (th.onWall & 255) > 128 ? 0xFF1B1B1F : 0xFFFFFFFF : surface(q);
         float hh = 9 * u(), cut = x + ww * clamp(bar.battery / 100f);
         t.set(x, cy - hh, x + ww, cy + hh);
         pt.setStyle(Paint.Style.FILL);
@@ -1268,7 +1274,7 @@ final class IsolaView extends FrameLayout {
             c.clipRect(i == 0 ? x : cut, cy - hh, i == 0 ? cut : x + ww, cy + hh);
             pt.setColor(Theme.alpha(col, (i == 0 ? 1f : 0.3f) * al));
             c.drawRoundRect(t, 7 * u(), 7 * u(), pt);
-            int n = i == 0 ? in : col;
+            int n = i == 0 ? in : low ? fg(q) : col; // rosso sul rosso chiaro non si leggerebbe
             float at = x + 7 * u();
             if (bar.charging) {
                 Symbols.draw(c, 0xea0b, x + 9 * u(), cy, 13 * u(), pt, Theme.alpha(n, al), true);
@@ -1278,33 +1284,6 @@ final class IsolaView extends FrameLayout {
             line(c, String.valueOf(bar.battery), at, cy + 4.6f * u(), 60 * u(), n, al);
             c.restoreToCount(save);
         }
-    }
-
-    /** Batteria: una pastiglia che si riempie, con il numero dentro. */
-    private void level(Canvas c, float x, float ww, float q, float al) {
-        boolean low = !bar.charging && bar.battery <= 15;
-        if (bar.tint || like()) {
-            full(c, x, ww, q, low, al);
-            return;
-        }
-        int col = bar.charging ? accent(null, q) : low ? low(q) : bar.tint ? accent(null, q) : fg(q);
-        float hh = 9 * u();
-        t.set(x, cy - hh, x + ww, cy + hh);
-        pt.setStyle(Paint.Style.FILL);
-        pt.setColor(Theme.alpha(col, 0.26f * al));
-        c.drawRoundRect(t, 6 * u(), 6 * u(), pt);
-        pt.setColor(Theme.alpha(col, 0.42f * al));
-        int save = c.save();
-        c.clipRect(x, cy - hh, x + ww * clamp(bar.battery / 100f), cy + hh);
-        c.drawRoundRect(t, 6 * u(), 6 * u(), pt);
-        c.restoreToCount(save);
-        float at = x + 7 * u();
-        if (bar.charging) {
-            Symbols.draw(c, 0xea0b, x + 9 * u(), cy, 13 * u(), pt, Theme.alpha(fg(q), al), true);
-            at += 10 * u();
-        }
-        small(th.labelFace, 13);
-        line(c, String.valueOf(bar.battery), at, cy + 4.6f * u(), 60 * u(), low ? col : fg(q), al);
     }
 
     /** Azione dell'elemento toccato; "" = la barra dove non c'è niente. */
@@ -1629,7 +1608,12 @@ final class IsolaView extends FrameLayout {
         if (!i.code.isEmpty()) {
             add(0, T.t("Copia codice"), 0, 1, 1.4f, () -> {
                 android.content.ClipboardManager m = (android.content.ClipboardManager) c.getSystemService(Context.CLIPBOARD_SERVICE);
-                if (m != null) m.setPrimaryClip(android.content.ClipData.newPlainText("codice", i.code));
+                if (m == null) return;
+                android.content.ClipData d = android.content.ClipData.newPlainText("codice", i.code);
+                android.os.PersistableBundle secret = new android.os.PersistableBundle();
+                secret.putBoolean("android.content.extra.IS_SENSITIVE", true); // l'anteprima degli appunti lo copre
+                d.getDescription().setExtras(secret);
+                m.setPrimaryClip(d);
                 host.buzz(true);
                 host.dismiss(i);
             });
@@ -2647,8 +2631,9 @@ final class IsolaView extends FrameLayout {
         });
     }
 
-    void endTyping() {
-        if (typing == null) return;
+    /** Vero se c'era del testo, tenuto da parte. */
+    boolean endTyping() {
+        if (typing == null) return false;
         InputMethodManager im = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
         if (im != null) im.hideSoftInputFromWindow(getWindowToken(), 0);
         String x = typing.getText().toString();
@@ -2662,6 +2647,7 @@ final class IsolaView extends FrameLayout {
         host.typing(false);
         if (stage == OPEN && buttons()) go(OPEN);
         invalidate();
+        return !x.trim().isEmpty();
     }
 
     // ---------- dito ----------

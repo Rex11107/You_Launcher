@@ -23,6 +23,24 @@ public class IsolaTest {
     }
 
     @Test
+    public void chiChiamaPassaDavantiAgliAvvisi() {
+        IsolaItem call = item(IsolaItem.CALL, 0);
+        call.ringing = true;
+        assertEquals(call, IsolaItem.sort(Arrays.asList(item(IsolaItem.NOTE, 200), call), 100).get(0));
+        call.ringing = false; // già in corso: un messaggio appena arrivato si vede
+        assertEquals(IsolaItem.NOTE, IsolaItem.sort(Arrays.asList(call, item(IsolaItem.NOTE, 200)), 100).get(0).kind);
+    }
+
+    @Test
+    public void traDueAvvisiVienePrimaLUltimo() {
+        IsolaItem old = item(IsolaItem.NOTE, 900), last = item(IsolaItem.NOTE, 200), plug = item(IsolaItem.CHARGE, 200);
+        old.born = 1;
+        last.born = 2;
+        plug.born = 3;
+        assertEquals(Arrays.asList(plug, last, old), IsolaItem.sort(Arrays.asList(old, plug, last), 100));
+    }
+
+    @Test
     public void momentaryThingsExpire() {
         assertEquals(1, IsolaItem.sort(Arrays.asList(item(IsolaItem.NOTE, 50), item(IsolaItem.TIMER, 50)), 100).size());
     }

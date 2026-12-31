@@ -144,6 +144,12 @@ final class Isola {
         return (ConnectivityManager) s.getSystemService(Context.CONNECTIVITY_SERVICE);
     }
 
+    /** TalkBack acceso o spento: l'isola lascia il posto alla barra di Android, o se lo riprende, senza aspettare di tornare sulla home. */
+    private final android.view.accessibility.AccessibilityManager.TouchExplorationStateChangeListener talk = on -> {
+        refresh(false);
+        HomeActivity.statusBar();
+    };
+
     private void listen(boolean on) {
         if (!on) {
             ui.removeCallbacksAndMessages(null);
@@ -151,6 +157,9 @@ final class Isola {
         }
         if (on == listening) return;
         listening = on;
+        android.view.accessibility.AccessibilityManager am = (android.view.accessibility.AccessibilityManager) s.getSystemService(Context.ACCESSIBILITY_SERVICE);
+        if (am != null && on) am.addTouchExplorationStateChangeListener(talk);
+        else if (am != null) am.removeTouchExplorationStateChangeListener(talk);
         CameraManager cm = (CameraManager) s.getSystemService(Context.CAMERA_SERVICE);
         if (on) {
             IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
@@ -484,6 +493,7 @@ final class Isola {
     private void event(IsolaItem i, long ms) {
         if (!wanted(i.kind)) return;
         i.until = SystemClock.uptimeMillis() + ms + 900;
+        if (i.born == 0) i.born = System.currentTimeMillis();
         own.put(i.key, i);
         away.remove(i.key);
         first = "";
@@ -523,12 +533,20 @@ final class Isola {
             i.title = i.note.title.isEmpty() ? i.note.app : i.note.title;
             i.text = i.note.text;
             i.icon = 0xe7f5;
+            i.born = n.getPostTime();
             dress(i);
             news.add(i);
         }
         seen = all;
         for (String k : new ArrayList<>(own.keySet())) if (own.get(k).kind == IsolaItem.NOTE && !all.containsKey(k) && !"prova".equals(k)) own.remove(k);
         if (news.isEmpty()) return;
+        news.sort((a, b) -> Long.compare(b.born, a.born)); // si annuncia l'ultima; le altre arrivate insieme aspettano in una bolla
+        for (IsolaItem o : news) {
+            if (!wanted(o.kind)) continue;
+            o.until = SystemClock.uptimeMillis() + seconds(prefs) * 1000L + 6900;
+            own.put(o.key, o);
+            away.remove(o.key);
+        }
         IsolaItem i = news.get(0);
         event(i, seconds(prefs) * 1000L);
         i.until += i.code.isEmpty() ? 6000 : 20000; // dopo l'avviso resta un po' da piccola, per riaprirla
@@ -573,7 +591,10 @@ final class Isola {
         boolean known = !i.front.isEmpty();
         i.front = pkg;
         i.log("davanti " + pkg);
-        if (known && i.view != null && i.view.stage() == IsolaView.OPEN && !i.view.typing()) i.view.go(IsolaView.COMPACT);
+        if (known && i.view != null && i.view.stage() == IsolaView.OPEN && !(i.view.typing() && pkg.equals(i.s.getPackageName()))) { // scrivendo, la finestra attiva è la nostra
+            i.keep(i.view);
+            i.view.go(IsolaView.COMPACT);
+        }
         i.look();
     }
 
@@ -892,6 +913,16 @@ final class Isola {
         });
     }
 
+    /** Si smette di scrivere per forza: il testo resta da parte, e l'avviso ancora un minuto per poterlo riaprire. */
+    private void keep(IsolaView v) {
+        if (!v.typing()) return;
+        IsolaItem m = v.main() == null ? null : own.get(v.main().key);
+        if (v.endTyping() && m != null && m.until > 0) m.until = Math.max(m.until, SystemClock.uptimeMillis() + 60000);
+    }
+
+    /** La chiamata già portata davanti: succede una volta sola, poi decide chi guarda. */
+    private String rung = "";
+
     private int tries;
     private long emptyAt;
     private String told = "";
@@ -907,6 +938,20 @@ final class Isola {
             if (m != null && m.until > 0) m.until = Math.max(m.until, t + 2500);
         }
         List<IsolaItem> l = listening ? items(t) : new ArrayList<>();
+        IsolaItem call = null;
+        for (IsolaItem i : l) if (i.ringing) call = i;
+        if (call == null) rung = "";
+        else if (!call.key.equals(rung)) {
+            rung = call.key;
+            first = "";
+            l.remove(call);
+            l.add(0, call);
+            if (open && !view.main().key.equals(call.key)) { // si legge o si scrive altro: torna piccola, senza tasti nuovi sotto il dito
+                keep(view);
+                view.go(IsolaView.COMPACT);
+                open = false;
+            }
+        }
         String why = stopped();
         boolean ok = why == null, bar = ok && asBar();
         if (bar && l.isEmpty()) l.add(home);
@@ -915,7 +960,7 @@ final class Isola {
         if (!told.contentEquals(now)) log(told = now.toString());
         if (l.isEmpty() || !ok) {
             if (view != null) {
-                if (view.typing()) view.endTyping();
+                keep(view);
                 if (emptyAt == 0) emptyAt = t;
                 if (l.isEmpty() && t - emptyAt < 1500) {
                     view.set(null, null, null, false);
@@ -943,6 +988,7 @@ final class Isola {
             break;
         }
         int bubbles = prefs.getInt("isolaBubbles", 2);
+        if (call != null && l.get(0) == call) news = false; // l'avviso arrivato intanto aspetta in una bolla
         IsolaItem a = l.get(0), b = bubbles > 0 && l.size() > 1 ? l.get(1) : null, d = bubbles > 1 && l.size() > 2 ? l.get(2) : null;
         if (view == null) add();
         if (view == null) {
@@ -1150,6 +1196,11 @@ final class Isola {
         spot(false);
         own.remove("panel");
         IsolaView v = view;
+        if (v != null) try {
+            keep(v);
+        } catch (RuntimeException e) {
+            log("bozza persa " + e);
+        }
         view = null;
         if (v != null) {
             log("isola tolta");
@@ -1244,7 +1295,9 @@ final class Isola {
         public void open(IsolaItem i) {
             if (view != null) view.go(IsolaView.COMPACT);
             if (i.note != null && ShadeNote.fire(s, i.note.open)) {
-                if (i.kind == IsolaItem.NOTE) dismiss(i);
+                if (i.kind != IsolaItem.NOTE) return;
+                if (i.note.autoCancel && i.note.clearable) DotNotifications.cancel(Arrays.asList(i.note)); // come aprirla dalla tendina
+                dismiss(i);
                 return;
             }
             Intent n = i.pkg.isEmpty() ? null : s.getPackageManager().getLaunchIntentForPackage(i.pkg);
