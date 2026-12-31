@@ -566,7 +566,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     /** La sfumatura in alto serve a leggere la barra di Android: con l'isola al suo posto sporcherebbe solo lo sfondo. */
     private boolean coversTop() {
-        return Isola.bar() && prefs.getInt("isolaBarFill", 0) != 3;
+        return Isola.bar() && prefs.getInt("isolaBarFill", IsolaBar.FILL) != 3;
     }
 
     private void applyStatus() {
@@ -11511,7 +11511,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             if (v) isolaNeeds();
         });
         if (!on) return;
-        final int form = prefs.getInt("isolaBarShape", 0), fill = prefs.getInt("isolaBarFill", 0);
+        final int form = prefs.getInt("isolaBarShape", 0), fill = prefs.getInt("isolaBarFill", IsolaBar.FILL);
         final List<String> in = new ArrayList<>(Arrays.asList(IsolaActs.list(prefs, IsolaBar.LEFT, IsolaBar.ON_LEFT)));
         in.addAll(Arrays.asList(IsolaActs.list(prefs, IsolaBar.RIGHT, IsolaBar.ON_RIGHT)));
         st.row(SectionIcons.PALETTE, T.t("Stili della barra"), T.t("Sette aspetti da provare: gli elementi scelti restano"), this::isolaBarStyles);
@@ -11526,7 +11526,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         if (in.contains("weather")) isolaPick(st, SectionIcons.DROP, T.t("Meteo"), "isolaBarSky", 0, new String[]{T.t("Simbolo e gradi"), T.t("Solo i gradi"), T.t("Solo il simbolo")});
         if (in.contains("notes")) {
             isolaPick(st, Draw.BELL, T.t("Notifiche"), "isolaBarNotes", 0, new String[]{T.t("Icone delle app"), T.t("Quante sono"), T.t("Un punto")});
-            if (prefs.getInt("isolaBarNotes", 0) == 0) isolaSlide(st, Draw.BELL, T.t("Quante icone al massimo"), "isolaBarIcons", 1, 5, 3, "", IsolaPreview.HOME);
+            if (prefs.getInt("isolaBarNotes", 0) == 0) isolaSlide(st, Draw.BELL, T.t("Quante icone al massimo"), "isolaBarIcons", 1, 5, IsolaBar.ICONI, "", IsolaPreview.HOME);
         }
         if (in.contains("batt")) isolaPick(st, SectionIcons.BATTERY, T.t("Batteria"), "isolaBarBatt", 0, new String[]{T.t("Pastiglia con il numero"), T.t("Solo la percentuale"), T.t("Solo il disegno"), T.t("Anello")});
         st.toggle(SectionIcons.PALETTE, T.t("Elementi nel colore degli accenti"), T.t("Tutti dello stesso colore, invece che chiari o scuri"), prefs.getBoolean("isolaBarTint", false), v -> {
@@ -11539,7 +11539,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         st.section(T.t("Forma e fondo"));
         isolaPick(st, SectionIcons.RESIZE, T.t("Forma"), "isolaBarShape", 0, new String[]{T.t("Fascia attaccata al bordo"), T.t("Pillola, larga quanto serve"), T.t("Pillola, larga quanto lo schermo")});
         final int[] fills = form == 0 ? new int[]{0, 1, 2, 3} : new int[]{0, 1, 3};
-        final String[] names = {T.t("Come l'isola"), T.t("Del tema"), T.t("Sfumato verso lo sfondo"), T.t("Nessuno, solo gli elementi")};
+        final String[] names = {T.t("Come l'isola"), T.t("Come i widget"), T.t("Sfumato verso lo sfondo"), T.t("Nessuno, solo gli elementi")};
         String[] some = new String[fills.length];
         int at = 0;
         for (int i = 0; i < fills.length; i++) {
@@ -11549,9 +11549,9 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         final int pick = at;
         st.row(SectionIcons.DROP, T.t("Fondo"), some[at], () -> Sheet.list(this, th, T.t("Fondo"), some, pick, w -> isolaPut("isolaBarFill", fills[w])));
         if (form == 0) {
-            isolaSlide(st, SectionIcons.RESIZE, T.t("Spazio sotto"), "isolaBarTall", -4, 24, 5, " dp", IsolaPreview.HOME);
-            if (fill < 2) isolaSlide(st, SectionIcons.RESIZE, T.t("Curva degli angoli"), "isolaBarCurve", 0, 160, 100, "%", IsolaPreview.HOME);
-            isolaSlide(st, SectionIcons.RESIZE, T.t("Distanza dai lati"), "isolaBarEdge", 2, 40, 12, " dp", IsolaPreview.HOME);
+            isolaSlide(st, SectionIcons.RESIZE, T.t("Spazio sotto"), "isolaBarTall", -4, 24, IsolaBar.TALL, " dp", IsolaPreview.HOME);
+            if (fill < 2) isolaSlide(st, SectionIcons.RESIZE, T.t("Curva degli angoli"), "isolaBarCurve", 0, 160, IsolaBar.CURVE, "%", IsolaPreview.HOME);
+            isolaSlide(st, SectionIcons.RESIZE, T.t("Distanza dai lati"), "isolaBarEdge", 0, 40, IsolaBar.EDGE, " dp", IsolaPreview.HOME);
             if (prefs.getInt("isolaHead", 0) == 0) isolaPick(st, SectionIcons.PANEL, T.t("Quando si apre"), "isolaBarOpen", 0, new String[]{T.t("Si allunga verso il basso"), T.t("Si stacca e diventa un riquadro")});
         }
 
@@ -11566,9 +11566,9 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     }
 
     private void isolaBarStyles() {
-        final String[] names = {T.t("Fascia"), T.t("Fascia del tema"), T.t("Sfumata"), T.t("Solo gli elementi"), T.t("Fascia alta"), T.t("Minima"), T.t("Pillola")};
-        final Object[][] sets = {{}, {"isolaBarFill", 1, "isolaBarBatt", 3}, {"isolaBarFill", 2, "isolaBarEdge", 8}, {"isolaBarFill", 3, "isolaBarEdge", 6, "isolaBarBatt", 1},
-                {"isolaBarTall", 14, "isolaBarText", 112, "isolaBarClock", 1, "isolaBarCurve", 130}, {"isolaBarTall", -2, "isolaBarText", 92, "isolaBarNotes", 2, "isolaBarBatt", 3, "isolaBarSky", 1, "isolaBarCurve", 60},
+        final String[] names = {T.t("Come i widget"), T.t("Come l'isola"), T.t("Sfumata"), T.t("Solo gli elementi"), T.t("Fascia alta"), T.t("Minima"), T.t("Pillola")};
+        final Object[][] sets = {{}, {"isolaBarFill", 0, "isolaBarTall", 5, "isolaBarCurve", 100, "isolaBarEdge", 12, "isolaBarIcons", 3}, {"isolaBarFill", 2, "isolaBarTall", 5}, {"isolaBarFill", 3, "isolaBarBatt", 1},
+                {"isolaBarTall", 20, "isolaBarText", 112, "isolaBarClock", 1}, {"isolaBarTall", 0, "isolaBarText", 92, "isolaBarNotes", 2, "isolaBarBatt", 3, "isolaBarSky", 1, "isolaBarCurve", 60},
                 {"isolaBarShape", 1}};
         Sheet.list(this, th, T.t("Stili della barra"), names, -1, w -> {
             SharedPreferences.Editor e = prefs.edit();

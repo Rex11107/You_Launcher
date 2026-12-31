@@ -24,6 +24,8 @@ import java.util.Set;
 final class IsolaBar {
     static final String PREF = "isolaBar", LEFT = "isolaBarL", RIGHT = "isolaBarR", ON_LEFT = "time,weather", ON_RIGHT = "notes,net,batt";
     static final String[] ALL = {"time", "date", "weather", "event", "alarm", "notes", "ring", "net", "batt"};
+    /** Aspetto di partenza, "Come i widget": stesso margine, stesso raggio e stesso stacco delle schede della home. */
+    static final int FILL = 1, EDGE = 2, TALL = 12, CURVE = 81, ICONI = 2;
     static final int NONE = 0, WIFI = 1, MOBILE = 2, PLANE = 3;
 
     String time = "", date = "", temp = "", event = "", alarm = "";
@@ -102,16 +104,16 @@ final class IsolaBar {
         int form = p.getInt("isolaBarShape", 0);
         band = form == 0;
         wide = form == 2;
-        fill = p.getInt("isolaBarFill", 0);
-        edge = p.getInt("isolaBarEdge", 12);
-        tall = p.getInt("isolaBarTall", 5);
-        curve = p.getInt("isolaBarCurve", 100);
+        fill = p.getInt("isolaBarFill", FILL);
+        edge = p.getInt("isolaBarEdge", EDGE);
+        tall = p.getInt("isolaBarTall", TALL);
+        curve = p.getInt("isolaBarCurve", CURVE);
         size = p.getInt("isolaBarText", 100);
         gap = p.getInt("isolaBarGap", 9);
         clock = p.getInt("isolaBarClock", 0);
         weather = p.getInt("isolaBarSky", 0);
         notes = p.getInt("isolaBarNotes", 0);
-        most = p.getInt("isolaBarIcons", 3);
+        most = p.getInt("isolaBarIcons", ICONI);
         batt = p.getInt("isolaBarBatt", 0);
         tint = p.getBoolean("isolaBarTint", false);
         stay = p.getInt("isolaBarOpen", 0) == 0;
@@ -149,7 +151,7 @@ final class IsolaBar {
         return rssi >= -55 ? 4 : rssi >= -66 ? 3 : rssi >= -77 ? 2 : rssi >= -88 ? 1 : 0;
     }
 
-    private int most = 3;
+    private int most = ICONI;
     private static final Map<String, Drawable> ICONS = new HashMap<>();
 
     /** Un'icona per app, le più recenti per prime. */
@@ -166,11 +168,40 @@ final class IsolaBar {
             if (d == null && i != null) try {
                 if (ICONS.size() > 40) ICONS.clear();
                 d = i.loadDrawable(c);
-                if (d != null) ICONS.put(key, d = d.mutate());
+                if (d != null) ICONS.put(key, d = trim(c, d.mutate()));
             } catch (RuntimeException ignored) {
             }
             icons.add(d); // null: ci pensa un simbolo, altrimenti resterebbe un "+1" senza spiegazione
         }
+    }
+
+    /** Alcune app lasciano molto vuoto attorno al simbolo: si toglie, così le icone hanno tutte la stessa grandezza. */
+    private static Drawable trim(Context c, Drawable d) {
+        int z = 96;
+        android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(z, z, android.graphics.Bitmap.Config.ARGB_8888);
+        d.setBounds(0, 0, z, z);
+        d.draw(new android.graphics.Canvas(b));
+        int[] px = new int[z * z];
+        b.getPixels(px, 0, z, 0, 0, z, z);
+        int[] r = bounds(px, z);
+        if (r == null) return d;
+        int side = Math.max(r[2] - r[0], r[3] - r[1]) + 1;
+        if (side >= z * 0.86f || side < z * 0.2f) return d;
+        int x = Math.max(0, Math.min(z - side, (r[0] + r[2] + 1 - side) / 2)), y = Math.max(0, Math.min(z - side, (r[1] + r[3] + 1 - side) / 2));
+        return new android.graphics.drawable.BitmapDrawable(c.getResources(), android.graphics.Bitmap.createBitmap(b, x, y, side, side)).mutate();
+    }
+
+    /** Primo e ultimo pixel visibile: sinistra, alto, destra, basso. */
+    static int[] bounds(int[] px, int w) {
+        int l = w, t = w, r = -1, b = -1;
+        for (int i = 0; i < px.length; i++) {
+            if (px[i] >>> 24 < 40) continue;
+            l = Math.min(l, i % w);
+            r = Math.max(r, i % w);
+            t = Math.min(t, i / w);
+            b = Math.max(b, i / w);
+        }
+        return r < 0 ? null : new int[]{l, t, r, b};
     }
 
     /** Notifiche che si possono leggere e togliere, dalla più recente. */

@@ -2,6 +2,19 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.66
+
+**Isola sulla home: "Come i widget"**
+- Nuovo aspetto di partenza: fondo e testi nei colori del tema, contenuti allineati ai bordi dei widget, stessa curva e stesso stacco delle schede. Si accende da solo una volta; gli altri stili restano in "Stili della barra".
+- Batteria piena del colore d'accento, con il numero leggibile.
+- Icone delle notifiche tutte della stessa grandezza, anche quando l'app lascia molto vuoto attorno. Di partenza due, poi "+n".
+
+**Corretto**
+- Scrivendo una nuova attività o una risposta l'isola si chiudeva al primo tasto: la tastiera veniva presa per un tocco esterno.
+- La tastiera si apre anche quando la finestra impiega un attimo ad attivarsi.
+- Se qualcosa interrompe mentre scrivi, riaprendo ritrovi il testo.
+- Dopo la conferma l'isola resta aperta, pronta per un'altra attività.
+
 ## 1.0.65
 
 **Isola sulla home: aspetto**

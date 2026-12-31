@@ -118,6 +118,7 @@ final class Isola {
         homes.clear(); // il launcher predefinito può essere cambiato
         remove();
         pages();
+        likeWidgets();
         listen(prefs.getBoolean(PREF, false));
         HomeActivity.statusBar();
         if (listening) {
@@ -645,6 +646,14 @@ final class Isola {
         prefs.edit().putString("isolaPages", IsolaActs.merge(had)).putBoolean("isolaPagesNew", true).apply();
     }
 
+    /** La barra prende l'aspetto dei widget: una volta sola, poi vale ciò che si sceglie. */
+    private void likeWidgets() {
+        if (prefs.getBoolean("isolaBarLike", false)) return;
+        android.content.SharedPreferences.Editor e = prefs.edit().putBoolean("isolaBarLike", true);
+        for (String k : IsolaBar.KEYS) e.remove(k);
+        e.apply();
+    }
+
     private long shadeAt;
 
     /** Una finestra di Android (tendina, menu di spegnimento) è comparsa. */
@@ -657,7 +666,7 @@ final class Isola {
 
     /** Con la tendina aperta l'isola larga coprirebbe la sua prima riga: la home è ancora lì, ma non ha più il fuoco. */
     private boolean asBar() {
-        return HomeActivity.shown && bar() && (HomeActivity.focused || shadeAt < HomeActivity.unfocusedAt - 1200);
+        return HomeActivity.shown && bar() && (view != null && view.typing() || HomeActivity.focused || shadeAt < HomeActivity.unfocusedAt - 1200);
     }
 
     private final IsolaItem home = new IsolaItem(IsolaItem.HOME, "home");
@@ -1122,7 +1131,8 @@ final class Isola {
         pad.setOnTouchListener((x, e) -> {
             if (view == null) return true;
             if (e.getActionMasked() == MotionEvent.ACTION_OUTSIDE) {
-                if (view.stage() > IsolaView.COMPACT) view.go(IsolaView.COMPACT);
+                // anche i tasti della tastiera sono "fuori": mentre si scrive chiude solo un tocco sul resto dello schermo, che arriva alla vista
+                if (view.stage() > IsolaView.COMPACT && !view.typing()) view.go(IsolaView.COMPACT);
                 return true;
             }
             return view.touch(e, e.getRawX(), e.getRawY());

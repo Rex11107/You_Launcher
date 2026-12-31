@@ -144,4 +144,13 @@ public class IsolaTest {
         assertEquals("inbox", IsolaBar.def(IsolaBar.key("notes")));
         assertEquals("today", IsolaBar.def(IsolaBar.key("time")));
     }
+
+    @Test
+    public void ritaglioDelleIconeConTroppoVuoto() {
+        int[] px = new int[16];
+        org.junit.Assert.assertNull(IsolaBar.bounds(px, 4));
+        px[5] = px[10] = 0xFF000000;
+        px[0] = 0x10FFFFFF; // quasi invisibile: non conta
+        org.junit.Assert.assertArrayEquals(new int[]{1, 1, 2, 2}, IsolaBar.bounds(px, 4));
+    }
 }

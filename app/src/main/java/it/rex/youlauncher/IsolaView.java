@@ -371,7 +371,7 @@ final class IsolaView extends FrameLayout {
             return;
         }
         float o = clamp(open.value), up = r * (1 - k), low = Math.min(s.height(), cy + base / 2f + tallDp * dp);
-        float sx = mix(r, mix(52 * curve / 100f * dp, look.round * dp, o) + grow, k), sy = mix(r, mix(low * 0.8f * Math.min(1.2f, curve / 100f), look.round * dp, o) + grow, k);
+        float sx = mix(r, mix(52 * curve / 100f * dp, look.round * dp, o) + grow, k), sy = mix(r, mix(Math.min(52 * curve / 100f * dp, low * 0.8f * Math.min(1.2f, Math.max(1f, curve / 100f))), look.round * dp, o) + grow, k);
         p.addRoundRect(t, new float[]{up, up, up, up, sx, sy, sx, sy}, Path.Direction.CW);
     }
 
@@ -580,7 +580,16 @@ final class IsolaView extends FrameLayout {
     /** Quanto la superficie è colorata: 0 nera come la fotocamera, 1 del tema. */
     private float hue() {
         float own = look.style == 0 || look.style == 3 ? 0f : look.style == 2 ? 1f : clamp(open.value * 1.4f);
-        return fill == 1 ? mix(own, 1f, closed()) : own;
+        return own * (1 - dress());
+    }
+
+    /** Quanto è vestita come i widget della home: anche aperta, finché resta attaccata al bordo. */
+    private float dress() {
+        return fill != 1 || bar == null && dock.value < 0.01f ? 0 : band() || bar == null ? clamp(dock.value) : closed();
+    }
+
+    private boolean like() {
+        return dress() > 0.5f;
     }
 
     /** Quanto è barra e basta: niente avvisi, niente di aperto. È lì che vale il fondo scelto per la barra. */
@@ -595,16 +604,20 @@ final class IsolaView extends FrameLayout {
     private final int card;
 
     private int surface(float q) {
-        return Theme.blend(look.back == 0 ? 0xFF000000 : 0xFF000000 | look.back, card, q);
+        int own = Theme.blend(look.back == 0 ? 0xFF000000 : 0xFF000000 | look.back, card, q);
+        float k = dress();
+        return k < 0.01f ? own : Theme.blend(own, th.palette.tone(Palette.A2, th.light ? 90 : 24), k);
     }
 
     private int fg(float q) {
         if (bare) return 0xFF000000 | th.onWall;
+        if (like()) return th.palette.tone(Palette.N1, th.light ? 10 : 95);
         return q < 0.5f ? (pale() ? 0xFF1B1B1F : 0xFFFFFFFF) : 0xFF000000 | th.onTile;
     }
 
     private int dimFg(float q) {
         if (bare) return Theme.alpha(th.onWall, 0.75f);
+        if (like()) return th.palette.tone(Palette.N2, th.light ? 30 : 80);
         return q < 0.5f ? (pale() ? 0xFF46464F : 0xFFC4C7C5) : 0xFF000000 | th.sub;
     }
 
@@ -630,6 +643,7 @@ final class IsolaView extends FrameLayout {
 
     private int accent(IsolaItem i, float q) {
         if (bare) return 0xFF000000 | th.onWall;
+        if (like()) return pal(i).tone(Palette.A1, th.light ? 35 : 88);
         return q < 0.5f ? pal(i).tone(Palette.A1, pale() ? 40 : 80) : 0xFF000000 | th.accent;
     }
 
@@ -640,14 +654,17 @@ final class IsolaView extends FrameLayout {
     }
 
     private int onAccent(IsolaItem i, float q) {
+        if (like()) return pal(i).tone(Palette.A1, th.light ? 100 : 15);
         return q < 0.5f ? pal(i).tone(Palette.A1, pale() ? 100 : 20) : 0xFF000000 | th.onAccent;
     }
 
     private int tonal(IsolaItem i, float q) {
+        if (like()) return pal(i).tone(Palette.A2, th.light ? 80 : 38);
         return q < 0.5f ? pale() ? pal(i).tone(Palette.A1, 90) : Theme.blend(pal(i).tone(Palette.A1, 30), 0xFFFFFFFF, 0.09f) : 0xFF000000 | th.secondaryContainer;
     }
 
     private int onTonal(IsolaItem i, float q) {
+        if (like()) return pal(i).tone(Palette.A1, th.light ? 10 : 92);
         return q < 0.5f ? pal(i).tone(Palette.A1, pale() ? 10 : 90) : 0xFF000000 | th.onSecondaryContainer;
     }
 
@@ -686,11 +703,12 @@ final class IsolaView extends FrameLayout {
         if (split2.value > 0.01f && d != null) bubble(-1, split2.value);
         shape(path, r, 0);
         if (halo.value > 0.01f) halo(c, q, r);
-        if ((look.style == 2 || q > 0.01f) && none < 0.01f) shadow(c, q, r);
+        float worn = dress();
+        if ((look.style == 2 || q > 0.01f) && none < 0.01f && worn < 0.01f) shadow(c, q, r);
         pt.setStyle(Paint.Style.FILL);
         pt.setShader(null);
         // aperta c'è da leggere: sotto al 94% ciò che sta dietro si mescolerebbe ai testi
-        pt.setColor(Theme.alpha(surface(q), mix(look.alpha / 100f, Math.max(0.94f, look.alpha / 100f), o) * (1 - none)));
+        pt.setColor(Theme.alpha(surface(q), mix(mix(look.alpha / 100f, Math.max(0.94f, look.alpha / 100f), o), mix(0.9f, 1f, o), worn) * (1 - none)));
         c.drawPath(path, pt);
         if (fill == 2 && none > 0.01f) fade(c, q, none);
         if (look.edge > 0 && none < 0.5f) {
@@ -704,8 +722,8 @@ final class IsolaView extends FrameLayout {
             c.restore();
             pt.setStyle(Paint.Style.FILL);
         }
-        if (look.style == 3 && o > 0.02f) light(c, o, r);
-        if (!bare && (q > 0.01f || look.back != 0 || look.alpha < 100)) { // la fotocamera è nera: un disco un po' più grande la fa sembrare voluta
+        if (look.style == 3 && o > 0.02f && worn < 0.5f) light(c, o, r);
+        if (!bare && (worn > 0.01f || q > 0.01f || look.back != 0 || look.alpha < 100)) { // la fotocamera è nera: un disco un po' più grande la fa sembrare voluta
             pt.setColor(0xFF000000);
             c.drawCircle(cx, cy, cr + 1.5f * dp, pt);
         }
@@ -1066,7 +1084,7 @@ final class IsolaView extends FrameLayout {
             case "weather": return bar.temp.isEmpty() ? 0 : bar.weather == 2 ? 17 * u() : (bar.weather == 1 ? 0 : 20 * u()) + tp.measureText(bar.temp);
             case "event": return bar.event.isEmpty() ? 0 : Math.min(96 * u(), tp.measureText(bar.event));
             case "alarm": return bar.alarm.isEmpty() ? 0 : 18 * u() + tp.measureText(bar.alarm);
-            case "notes": return bar.count == 0 ? 0 : bar.notes == 2 ? 7 * u() : bar.notes == 1 ? Math.max(18 * u(), tp.measureText(String.valueOf(bar.count)) + 11 * u()) : bar.icons.isEmpty() ? 16 * u() : (bar.icons.size() * 18 - 3) * u() + (bar.count > bar.icons.size() ? 2 * u() + tp.measureText("+" + (bar.count - bar.icons.size())) : 0);
+            case "notes": return bar.count == 0 ? 0 : bar.notes == 2 ? 7 * u() : bar.notes == 1 ? Math.max(18 * u(), tp.measureText(String.valueOf(bar.count)) + 11 * u()) : bar.icons.isEmpty() ? 16 * u() : (bar.icons.size() * 20 - 4) * u() + (bar.count > bar.icons.size() ? 2 * u() + tp.measureText("+" + (bar.count - bar.icons.size())) : 0);
             case "ring": return bar.ring == 0 ? 0 : 15 * u();
             case "net": return bar.net == IsolaBar.NONE ? 0 : 16 * u();
             case "batt": return bar.batt == 1 ? tp.measureText(bar.battery + "%") + (bar.charging ? 13 * u() : 0) : bar.batt == 2 ? 25 * u() : bar.batt == 3 ? 18 * u() : tp.measureText(String.valueOf(bar.battery)) + (bar.charging ? 24 : 14) * u();
@@ -1120,7 +1138,8 @@ final class IsolaView extends FrameLayout {
 
     private void draw(Canvas c, String id, float x, float q, float al) {
         float y = cy + 5 * u();
-        int f = bar.tint ? accent(null, q) : fg(q);
+        boolean ink = bar.tint || like();
+        int f = ink ? accent(null, q) : fg(q);
         small(th.labelFace, 14);
         switch (id) {
             case "time":
@@ -1162,11 +1181,11 @@ final class IsolaView extends FrameLayout {
                 }
                 for (int i = 0; i < bar.icons.size(); i++) {
                     Drawable d = bar.icons.get(i);
-                    if (d == null) Symbols.draw(c, IsolaBar.STAND[bar.fake ? i % 3 : 3], x + 7.5f * u(), cy, 15 * u(), pt, Theme.alpha(f, al), true); // l'app non ha dato un'icona leggibile
-                    else drawable(c, d, x + 7.5f * u(), cy, 15 * u(), f, al);
-                    x += 18 * u();
+                    if (d == null) Symbols.draw(c, IsolaBar.STAND[bar.fake ? i % 3 : 3], x + 8 * u(), cy, 16 * u(), pt, Theme.alpha(f, al), true); // l'app non ha dato un'icona leggibile
+                    else drawable(c, d, x + 8 * u(), cy, 16 * u(), f, al);
+                    x += 20 * u();
                 }
-                if (bar.count > bar.icons.size()) line(c, "+" + (bar.count - bar.icons.size()), x - u(), y, 40 * u(), dimFg(q), al);
+                if (bar.count > bar.icons.size()) line(c, "+" + (bar.count - bar.icons.size()), x - u(), y, 40 * u(), ink ? f : dimFg(q), al * (ink ? 0.85f : 1f));
                 break;
             case "net":
                 if (bar.net == IsolaBar.PLANE) Symbols.draw(c, 0xe539, x + 8 * u(), cy, 16 * u(), pt, Theme.alpha(f, al), true);
@@ -1238,9 +1257,36 @@ final class IsolaView extends FrameLayout {
         }
     }
 
+    /** Batteria piena del colore d'accento: il numero è scuro sulla parte carica e chiaro sul resto. */
+    private void full(Canvas c, float x, float ww, float q, boolean low, float al) {
+        int col = low ? low(q) : accent(null, q), in = bare ? (th.onWall & 255) > 128 ? 0xFF1B1B1F : 0xFFFFFFFF : surface(q);
+        float hh = 9 * u(), cut = x + ww * clamp(bar.battery / 100f);
+        t.set(x, cy - hh, x + ww, cy + hh);
+        pt.setStyle(Paint.Style.FILL);
+        for (int i = 0; i < 2; i++) {
+            int save = c.save();
+            c.clipRect(i == 0 ? x : cut, cy - hh, i == 0 ? cut : x + ww, cy + hh);
+            pt.setColor(Theme.alpha(col, (i == 0 ? 1f : 0.3f) * al));
+            c.drawRoundRect(t, 7 * u(), 7 * u(), pt);
+            int n = i == 0 ? in : col;
+            float at = x + 7 * u();
+            if (bar.charging) {
+                Symbols.draw(c, 0xea0b, x + 9 * u(), cy, 13 * u(), pt, Theme.alpha(n, al), true);
+                at += 10 * u();
+            }
+            small(th.labelFace, 13);
+            line(c, String.valueOf(bar.battery), at, cy + 4.6f * u(), 60 * u(), n, al);
+            c.restoreToCount(save);
+        }
+    }
+
     /** Batteria: una pastiglia che si riempie, con il numero dentro. */
     private void level(Canvas c, float x, float ww, float q, float al) {
         boolean low = !bar.charging && bar.battery <= 15;
+        if (bar.tint || like()) {
+            full(c, x, ww, q, low, al);
+            return;
+        }
         int col = bar.charging ? accent(null, q) : low ? low(q) : bar.tint ? accent(null, q) : fg(q);
         float hh = 9 * u();
         t.set(x, cy - hh, x + ww, cy + hh);
@@ -2504,6 +2550,17 @@ final class IsolaView extends FrameLayout {
     // ---------- risposta ----------
 
     private EditText typing;
+    /** Ciò che si stava scrivendo quando una chiamata, un tocco fuori o altro ha chiuso l'isola: si ritrova riaprendo. */
+    private static final java.util.Map<String, String> DRAFTS = new java.util.HashMap<>();
+    private String draftKey = "";
+
+    /** Indietro mentre si scrive: la finestra ha il fuoco, quindi tocca a lei rispondere. */
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent e) {
+        if (typing == null || e.getKeyCode() != android.view.KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(e);
+        if (e.getAction() == android.view.KeyEvent.ACTION_UP) endTyping();
+        return true;
+    }
 
     boolean typing() {
         return typing != null;
@@ -2537,9 +2594,16 @@ final class IsolaView extends FrameLayout {
             if (x.isEmpty()) return true;
             boolean ok = to.take(x);
             host.buzz(ok);
+            if (ok && typing != null) typing.setText(""); // inviato: non è più una bozza
             endTyping();
             return true;
         });
+        draftKey = a.key + hint;
+        String had = DRAFTS.remove(draftKey);
+        if (had != null) {
+            typing.setText(had);
+            typing.setSelection(had.length());
+        }
         LayoutParams lp = new LayoutParams(Math.round(openW() - 32 * dp), Math.round(46 * dp));
         lp.leftMargin = Math.round(left(openW()) + 16 * dp);
         lp.topMargin = Math.round(rowY);
@@ -2547,10 +2611,22 @@ final class IsolaView extends FrameLayout {
         host.typing(true);
         invalidate();
         typing.requestFocus();
-        typing.postDelayed(() -> {
-            InputMethodManager im = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
-            if (im != null && typing != null) im.showSoftInput(typing, 0);
-        }, 120);
+        typing.postDelayed(this::keyboard, 120);
+    }
+
+    private void keyboard() {
+        InputMethodManager im = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (im != null && typing != null) im.showSoftInput(typing, 0);
+    }
+
+    /** La tastiera si apre solo per la finestra attiva: se lo diventa tardi, la prima richiesta è andata persa. */
+    @Override
+    public void onWindowFocusChanged(boolean has) {
+        super.onWindowFocusChanged(has);
+        if (has && typing != null) {
+            typing.requestFocus();
+            typing.post(this::keyboard);
+        }
     }
 
     /** Se mentre si scrive il testo sopra cambia altezza, la riga lo segue. */
@@ -2575,8 +2651,14 @@ final class IsolaView extends FrameLayout {
         if (typing == null) return;
         InputMethodManager im = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
         if (im != null) im.hideSoftInputFromWindow(getWindowToken(), 0);
+        String x = typing.getText().toString();
+        if (!x.trim().isEmpty()) {
+            if (DRAFTS.size() > 8) DRAFTS.clear();
+            DRAFTS.put(draftKey, x);
+        }
         removeView(typing);
         typing = null;
+        touched = android.os.SystemClock.uptimeMillis(); // scrivere non è stare fermi: il tempo per richiudersi riparte da qui
         host.typing(false);
         if (stage == OPEN && buttons()) go(OPEN);
         invalidate();
@@ -2889,6 +2971,10 @@ final class IsolaView extends FrameLayout {
     @Override
     @SuppressLint("ClickableViewAccessibility") // riceve il dito solo mentre si scrive una risposta
     public boolean onTouchEvent(MotionEvent e) {
+        if (typing != null && !touch().contains(e.getX(), e.getY())) { // il resto dello schermo: si smette di scrivere, e un secondo tocco chiude
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) endTyping();
+            return true;
+        }
         return touch(e, e.getX(), e.getY());
     }
 

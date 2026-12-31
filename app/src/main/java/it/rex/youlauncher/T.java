@@ -96,8 +96,6 @@ final class T {
             "Dove non c'è niente", "Where there is nothing",
             "Tirando in giù", "Pulling down",
             "Valgono anche con musica, timer o chiamate: toccando il resto si apre ciò che è in corso. Doppio tocco e pressione lunga si scelgono in Gesti dell'isola.", "They also work with music, timers or calls: tapping the rest opens what is going on. Double tap and long press are set in Island gestures.",
-            "Fascia", "Band",
-            "Fascia del tema", "Themed band",
             "Sfumata", "Faded",
             "Solo gli elementi", "Items only",
             "Fascia alta", "Tall band",
