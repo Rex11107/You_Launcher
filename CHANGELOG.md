@@ -2,6 +2,17 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.71
+
+- **Le attività si eliminano**: una croce su ogni riga, nell'isola e nella pagina a sinistra, e "Togli fatte" per tutte quelle completate. "Annulla" le rimette dov'erano.
+- Nell'isola le attività da fare vengono prima di quelle fatte. Se sono più di cinque, "Mostra le altre" fa vedere il resto: prima non si vedevano. Nella pagina a sinistra, tenendone premuta una si modifica il testo.
+- **Annulla quando togli qualcosa**: widget, cartelle e icone tolti dalla home, e app tolte dal dock.
+- **"Aggiungi widget" dalle altre app**: ora funziona. Per widget e scorciatoie viene chiesta conferma.
+- **Widget delle app**: partono con la misura consigliata, quelli che lo permettono si possono configurare anche dopo, e il menu mostra il loro nome.
+- Le app in pausa hanno l'icona grigia.
+- Corretto: con i testi grandi di Android, nella barra dell'isola ora e batteria uscivano dal loro posto.
+- Corretto: cassetto, pagina a sinistra e impostazioni potevano finire sotto alla barra dell'isola.
+
 ## 1.0.70
 
 - **La barra sulla home ha il colore dei tuoi widget**: prende il colore e il carattere che si vedono davvero sulla prima pagina, anche se li hai cambiati widget per widget. Prima usava un tono fisso, molto più scuro.

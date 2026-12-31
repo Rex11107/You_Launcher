@@ -59,6 +59,19 @@ final class T {
             "Le più usate, da sole", "The most used, automatically",
             "Nessun evento", "No events",
             "Tocca qui", "Tap here",
+            "Attività eliminata", "Task deleted",
+            "Tolto dalla home", "Removed from home",
+            "Tolta dal dock", "Removed from the dock",
+            "Configura", "Configure",
+            "L'app non permette di configurarlo", "The app doesn't let you configure it",
+            "Aggiungere alla home?", "Add to the home screen?",
+            "Widget aggiunto alla home", "Widget added to home",
+            "Un'app chiede di aggiungere: ", "An app is asking to add: ",
+            "Completate eliminate", "Completed tasks deleted",
+            "Modifica attività", "Edit task",
+            "Togli fatte", "Clear done",
+            "Mostra le altre", "Show the rest",
+            "Torna alle prime", "Back to the first ones",
             "Nella home", "On home",
             "A riposo", "At rest",
             "Barra sulla home", "Home screen bar",
@@ -1217,6 +1230,7 @@ final class T {
             "Pausa prima di aprire", "Pause before opening",
             "Un respiro di 5 secondi prima delle app che scegli", "A 5-second breath before the apps you choose",
             " app", " apps",
+            " widget", " widgets",
             " con un respiro prima di aprirsi", " with a breath before opening",
             "Blocco rigido", "Strict block",
             "Riporta alla home anche se apri l'app dalle notifiche o dalle recenti (usa il servizio di accessibilità)", "Sends you home even if you open the app from notifications or recents (uses the accessibility service)",
@@ -1428,7 +1442,6 @@ final class T {
             "Oggi", "Today",
             "Domani", "Tomorrow",
             "(senza titolo)", "(untitled)",
-            "Attività tolta", "Task removed",
             "Nuova attività", "New task",
             "Aggiungi", "Add",
             "Scrivi qui…", "Write here…",
@@ -2021,6 +2034,7 @@ final class T {
             " app in pausa", " app paused",
             " app in pausa durante il focus", " app paused during focus",
             " app con limite", " app with a limit",
+            " widget", " widget",
             " app", " app",
             " app nascosta", " hidden app",
             " errore registrato", " error recorded"
@@ -2047,6 +2061,11 @@ final class T {
     }
 
     /** Testo che dipende da un numero: {@code one} per 1, {@code many} per gli altri. */
+    /** Tornare indietro su ciò che si è appena fatto: in inglese non è "Cancel" come nelle finestre. */
+    static String undo() {
+        return en ? "Undo" : "Annulla";
+    }
+
     static String n(long n, String one, String many) {
         if (n == 1 && en) {
             String r = EN_ONE.get(one);

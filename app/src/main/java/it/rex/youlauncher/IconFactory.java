@@ -463,4 +463,17 @@ final class IconFactory {
     }
 
     private IconFactory() {}
+
+    /** Un'app in pausa: grigia e più tenue. */
+    static Bitmap grey(Bitmap b) {
+        if (b == null) return null;
+        Bitmap o = Bitmap.createBitmap(b.getWidth(), b.getHeight(), Bitmap.Config.ARGB_8888);
+        android.graphics.ColorMatrix m = new android.graphics.ColorMatrix();
+        m.setSaturation(0);
+        Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
+        p.setColorFilter(new android.graphics.ColorMatrixColorFilter(m));
+        p.setAlpha(130);
+        new Canvas(o).drawBitmap(b, 0, 0, p);
+        return o;
+    }
 }

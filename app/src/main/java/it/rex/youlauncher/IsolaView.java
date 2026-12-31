@@ -342,10 +342,15 @@ final class IsolaView extends FrameLayout {
         return gapDp * dp;
     }
 
-    /** Caratteri degli elementi della barra: la loro grandezza non dipende dai testi dell'isola. */
+    /** Caratteri degli elementi della barra: la loro grandezza non dipende dai testi dell'isola, e con i testi grandi di Android crescono finché ci stanno. */
     private void small(Typeface f, float sp) {
         tp.setTypeface(fill == 1 && face != null ? face : f);
-        tp.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp * size / 100f, getResources().getDisplayMetrics()));
+        tp.setTextSize(sp * u() * Math.max(0.85f, Math.min(1.12f, getResources().getConfiguration().fontScale)));
+    }
+
+    /** Riga di base che mette a metà altezza numeri e maiuscole del carattere scelto. */
+    private float mid() {
+        return cy + tp.getTextSize() * 0.355f;
     }
 
     private boolean band() {
@@ -1170,14 +1175,14 @@ final class IsolaView extends FrameLayout {
     }
 
     private void draw(Canvas c, String id, float x, float q, float al) {
-        float y = cy + 5 * u();
         boolean ink = bar.tint || like();
         int f = ink ? accent(null, q) : fg(q);
         small(th.labelFace, 14);
+        float y = mid();
         switch (id) {
             case "time":
                 clock();
-                line(c, bar.time, x, cy + (bar.clock == 1 ? 7 : 5) * u(), 120 * u(), f, al);
+                line(c, bar.time, x, mid(), 120 * u(), f, al);
                 break;
             case "date": line(c, bar.date, x, y, 120 * u(), f, al); break;
             case "event": line(c, bar.event, x, y, 97 * u(), accent(null, q), al); break;
@@ -1205,7 +1210,7 @@ final class IsolaView extends FrameLayout {
                     c.drawRoundRect(t, hh, hh, pt);
                     small(th.labelFace, 13);
                     String n = String.valueOf(bar.count);
-                    line(c, n, x + (ww - tp.measureText(n)) / 2, cy + 4.6f * u(), 60 * u(), bare ? f : surface(q), al);
+                    line(c, n, x + (ww - tp.measureText(n)) / 2, mid(), 60 * u(), bare ? f : surface(q), al);
                     break;
                 }
                 if (bar.icons.isEmpty()) {
@@ -1308,7 +1313,7 @@ final class IsolaView extends FrameLayout {
                 at += 10 * u();
             }
             small(th.labelFace, 13);
-            line(c, String.valueOf(bar.battery), at, cy + 4.6f * u(), 60 * u(), n, al);
+            line(c, String.valueOf(bar.battery), at, mid(), 60 * u(), n, al);
             c.restoreToCount(save);
         }
     }
@@ -1554,7 +1559,7 @@ final class IsolaView extends FrameLayout {
     private String signature() {
         StringBuilder x = new StringBuilder(a.key).append(a.kind).append('|').append(a.text).append('|').append(more).append(a.ringing).append(a.code);
         if (a.kind == IsolaItem.MEDIA) x.append(a.title).append(DotNotifications.mPlaying).append(DotNotifications.extras().size());
-        if (a.kind == IsolaItem.PANEL) x.append(IsolaPhone.sounds(getContext())).append(Isola.torchOn()).append(prefs.getString("tasks", "")).append(a.text).append(DotNotifications.stamp).append(DotNotifications.mPlaying).append(DotNotifications.mTitle).append(State.wOk);
+        if (a.kind == IsolaItem.PANEL) x.append(IsolaPhone.sounds(getContext())).append(Isola.torchOn()).append(prefs.getString("tasks", "")).append(from).append(Tasks.canUndo()).append(a.text).append(DotNotifications.stamp).append(DotNotifications.mPlaying).append(DotNotifications.mTitle).append(State.wOk);
         if (a.note != null) {
             x.append(a.note.big);
             for (Notification.Action k : a.note.actions) if (k != null) x.append(k.title);
@@ -1953,7 +1958,11 @@ final class IsolaView extends FrameLayout {
 
     // ---------- pannello rapido ----------
 
-    private static final int SHOWN = 5;
+    private static final int SHOWN = 5, GONE = 30, REST = 31;
+    /** Altezza di una riga delle attività. */
+    private static final float ROW = 42;
+    /** Da quale attività comincia l'elenco: se sono tante si vedono a gruppi. */
+    private int from;
     /** Pagine scelte: tools, tasks, apps, volumes. */
     private String[] pages = {"tools"};
     private String[] apps = {};
@@ -1962,7 +1971,7 @@ final class IsolaView extends FrameLayout {
 
     /** A quale pagina appartiene una riga di tasti. */
     private static String home(int group) {
-        return group == 3 || group == 4 ? "tasks" : group == 5 ? "apps" : group == 6 ? "today" : group == 7 || group == 9 ? "inbox" : "tools";
+        return group == 3 || group == 4 || group == GONE || group == REST ? "tasks" : group == 5 ? "apps" : group == 6 ? "today" : group == 7 || group == 9 ? "inbox" : "tools";
     }
 
     private void panelButtons() {
@@ -1981,6 +1990,8 @@ final class IsolaView extends FrameLayout {
         page = Math.min(page, pages.length - 1);
         if (want != a) { // appena aperto: si va alla pagina chiesta
             want = a;
+            from = 0;
+            Tasks.forget();
             page = Math.max(0, java.util.Arrays.asList(pages).indexOf(a.text));
             turn.stop();
             turn.value = page;
@@ -1997,15 +2008,24 @@ final class IsolaView extends FrameLayout {
         }
         apps = IsolaActs.list(prefs, "isolaApps", "");
         for (final String pkg : apps) add(5, pkg, 0, 4, 1, () -> Isola.act("app:" + pkg, null));
-        tasks = IsolaPhone.tasks(prefs);
-        for (int i = 0; i < Math.min(SHOWN, tasks.length()); i++) {
-            final int k = i;
-            add(3, "", 0, 4, 1, () -> IsolaPhone.check(prefs, k));
+        tasks = Tasks.all(prefs);
+        final int[] order = Tasks.order(tasks); // nelle righe al posto del simbolo c'è la posizione nell'elenco
+        if (from >= order.length) from = 0;
+        for (int i = from; i < Math.min(from + SHOWN, order.length); i++) {
+            final int k = order[i];
+            final String x = Tasks.text(tasks, k);
+            add(3, x, k, 4, 1, () -> Tasks.check(prefs, k, x));
+            add(GONE, T.t("Elimina") + ": " + x, 0xe5cd, 4, 1, () -> Tasks.remove(prefs, k, x));
         }
+        final int next = from + SHOWN < order.length ? from + SHOWN : 0;
+        if (order.length > SHOWN) add(REST, next == 0 ? T.t("Torna alle prime") : T.t("Mostra le altre") + " (" + (order.length - next) + ")", 0xe5cf, 4, 1, () -> from = next);
         add(4, T.t("Aggiungi"), 0xe145, 1, 1, () -> type(T.t("Nuova attività"), EditorInfo.IME_ACTION_DONE, x -> {
-            IsolaPhone.addTask(prefs, x);
+            Tasks.add(prefs, x);
             return true;
         }));
+        final int past = Tasks.count(tasks, true);
+        if (Tasks.canUndo()) add(4, T.undo(), 0, 0, 1, () -> Tasks.undo(prefs));
+        else if (past > 0) add(4, T.t("Togli fatte") + " (" + past + ")", 0, 0, 1, () -> Tasks.clearDone(prefs));
     }
 
     private float panelH(int n) {
@@ -2018,7 +2038,13 @@ final class IsolaView extends FrameLayout {
         if (p.equals("tools")) return top + 208 * dp;
         if (p.equals("volumes")) return top + 4 * 48 * dp + 30 * dp;
         if (p.equals("apps")) return top + Math.max(1, (apps.length + 3) / 4) * 78 * dp + 26 * dp;
-        return top + Math.max(1, Math.min(SHOWN, tasks.length())) * 38 * dp + 10 * dp + 46 * dp + 26 * dp;
+        return top + rows() * ROW * dp + 10 * dp + 46 * dp + 26 * dp;
+    }
+
+    /** Righe della pagina delle attività, con quella che mostra le altre. */
+    private int rows() {
+        int n = Tasks.order(tasks).length;
+        return n == 0 ? 1 : Math.min(SHOWN, n - from) + (n > SHOWN ? 1 : 0);
     }
 
     /** Dove comincia il contenuto delle pagine: subito sotto alla fascia, o sotto al titolo. */
@@ -2339,30 +2365,37 @@ final class IsolaView extends FrameLayout {
 
     private void list(Canvas c, float off, float q, float al) {
         float l = s.left + 18 * dp + off, r = s.right - 18 * dp + off, y = oy + panelY();
-        int left = 0;
-        for (int i = 0; i < tasks.length(); i++) if (tasks.optJSONObject(i) != null && !tasks.optJSONObject(i).optBoolean("d")) left++;
+        int left = Tasks.count(tasks, false);
         title(c, off, 0xe9de, T.t("Attività"), "", tasks.length() == 0 ? "" : left == 0 ? T.t("Tutte fatte") : left + T.t(" da fare"), -1, q, al);
         if (tasks.length() == 0) {
             font(th.bodyFace, 14);
             line(c, T.t("Niente da fare per ora"), l, y + 24 * dp, r - l, dimFg(q), al);
-            y += 38 * dp;
+            y += ROW * dp;
         }
-        int n = 0;
+        float mid = ROW / 2 * dp, x = r - 32 * dp; // in fondo alla riga, la croce che elimina
         for (Btn k : btns) {
-            if (k.group != 3) continue;
-            JSONObject o = tasks.optJSONObject(n++);
-            boolean done = o != null && o.optBoolean("d");
-            k.r.set(l - 6 * dp, y, r + 6 * dp, y + 38 * dp);
+            if (k.group != 3 && k.group != GONE && k.group != REST) continue;
+            boolean gone = k.group == GONE;
+            if (gone) y -= ROW * dp;
+            k.r.set(gone ? x : l - 6 * dp, y, k.group == 3 ? x : r + 10 * dp, y + ROW * dp);
             if (k == down) {
                 pt.setColor(Theme.alpha(fg(q), 0.1f * clamp(squeeze.value) * al));
                 c.drawRoundRect(k.r, 14 * dp, 14 * dp, pt);
             }
-            Symbols.draw(c, done ? 0xe9de : 0xe835, l + 11 * dp, y + 19 * dp, 22 * dp, pt, Theme.alpha(done ? accent(a, q) : dimFg(q), al), done);
-            font(th.bodyFace, 15);
-            tp.setStrikeThruText(done);
-            line(c, o == null ? "" : o.optString("t"), l + 34 * dp, y + 24 * dp, r - l - 34 * dp, done ? dimFg(q) : fg(q), al);
-            tp.setStrikeThruText(false);
-            y += 38 * dp;
+            if (gone) Symbols.draw(c, k.icon, k.r.centerX(), y + mid, 18 * dp, pt, Theme.alpha(dimFg(q), al), false);
+            else if (k.group == REST) {
+                Symbols.draw(c, k.icon, l + 11 * dp, y + mid, 22 * dp, pt, Theme.alpha(accent(a, q), al), false);
+                font(th.labelFace, 14);
+                line(c, k.label, l + 34 * dp, y + mid + 5 * dp, r - l - 34 * dp, accent(a, q), al);
+            } else {
+                boolean done = Tasks.done(tasks, k.icon);
+                Symbols.draw(c, done ? 0xe9de : 0xe835, l + 11 * dp, y + mid, 22 * dp, pt, Theme.alpha(done ? accent(a, q) : dimFg(q), al), done);
+                font(th.bodyFace, 15);
+                tp.setStrikeThruText(done);
+                line(c, k.label, l + 34 * dp, y + mid + 5 * dp, x - l - 38 * dp, done ? dimFg(q) : fg(q), al);
+                tp.setStrikeThruText(false);
+            }
+            y += ROW * dp;
         }
         y += 10 * dp;
         if (pages[page].equals("tasks")) rowAt(y);
@@ -2751,7 +2784,6 @@ final class IsolaView extends FrameLayout {
         }
         if (a.kind == IsolaItem.PANEL) {
             if (b.group == TABS || b.group == 6) return IsolaActs.name(b.label);
-            if (b.group == 3) return tasks.optJSONObject(i) == null ? "" : tasks.optJSONObject(i).optString("t");
             if (b.group == 5) return ShadeNote.label(getContext(), b.label);
             if (b.group == 7) return i < mail.size() ? mail.get(i).title : "";
         }

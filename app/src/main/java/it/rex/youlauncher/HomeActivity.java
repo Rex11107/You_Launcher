@@ -117,7 +117,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private static final int REQ_POP_BIND = 14;
     private static final int REQ_FILES = 16;
     private static final int REQ_POP_CONFIG = 15;
-    private static final int HOST_ID = 0x0D07;
+    private static final int REQ_RECONF = 17;
+    static final int HOST_ID = 0x0D07;
 
     private SharedPreferences prefs;
     private Theme th;
@@ -187,6 +188,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         int cat = -1;     // categoria dichiarata dall'app (ApplicationInfo.CATEGORY_*)
         String origLabel; // nome originale (se l'utente l'ha rinominata)
         boolean game;
+        boolean paused; // messa in pausa dal Benessere digitale o da chi gestisce il telefono: l'icona è grigia
     }
 
     // ---------- ricevitori ----------
@@ -223,6 +225,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         @Override public void onPackageChanged(String p, UserHandle u) { reloadAppsSoon(); }
         @Override public void onPackagesAvailable(String[] p, UserHandle u, boolean r) { reloadAppsSoon(); }
         @Override public void onPackagesUnavailable(String[] p, UserHandle u, boolean r) { reloadAppsSoon(); }
+        @Override public void onPackagesSuspended(String[] p, UserHandle u) { reloadAppsSoon(); }
+        @Override public void onPackagesUnsuspended(String[] p, UserHandle u) { reloadAppsSoon(); }
     };
 
     // ---------- ciclo di vita ----------
@@ -387,7 +391,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             final Runnable undo = themeSnack;
             final String what = themeSnackText;
             themeSnack = null;
-            root.post(() -> snack(what, T.t("Annulla"), undo));
+            root.post(() -> snack(what, T.undo(), undo));
         }
     }
 
@@ -618,6 +622,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     @Override
     protected void onStop() {
         super.onStop();
+        flushRemoved();
         IconLanding.end();
         wasStopped = true;
         leftAt = android.os.SystemClock.elapsedRealtime();
@@ -1222,6 +1227,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 @Override public void closePanel() { HomeActivity.this.closePanel(); }
                 @Override public void startSafe(Intent i) { safeStart(i); }
                 @Override public void toast(String s) { HomeActivity.this.toast(s); }
+                @Override public void undo(String s, Runnable run) { snack(s, T.undo(), run); }
                 @Override public void requestCalendar() {
                     requestPermissions(new String[]{Manifest.permission.READ_CALENDAR}, REQ_CAL);
                 }
@@ -1426,12 +1432,13 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             noScrim = coversTop();
             if (th.wall) scrim.set(noScrim ? 0 : r[1], r[3], th.light ? 0x99FFFFFF : 0x80000000);
             homeBox.setPadding(r[0], r[1] + px(8), r[2], r[3] + px(6));
-            drawer.setPadding(px(16) + r[0], r[1] + px(20), px(16) + r[2], r[7]);
+            drawer.setPadding(px(16) + r[0], Math.max(r[1] + px(20), drawerOpen ? drawer.getPaddingTop() : 0), px(16) + r[2], r[7]);
             grid.setPadding(0, 0, 0, px(24) + (r[7] > 0 ? 0 : r[3]));
             secView.setPadding(0, 0, 0, r[7] > 0 ? 0 : r[3]);
             secView.setEdgeGuard(r[4], r[5]);
-            if (panel != null) panel.setInsets(r[1], Math.max(r[3], r[7]));
-            if (settings != null) settings.setInsets(r[1], r[3]);
+            int pageTop = Math.max(r[1], Isola.barBottom());
+            if (panel != null) panel.setInsets(pageTop, Math.max(r[3], r[7]));
+            if (settings != null) settings.setInsets(pageTop, r[3]);
             gestureBottom = r[6];
             insTop = r[1];
             insBottom = Math.max(r[3], r[7]);
@@ -2417,6 +2424,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         float W = Math.max(1, root.getWidth()), p = Math.min(1f, px / W);
         if (!pullingPanel) {
             pullingPanel = true;
+            underBar(panel);
             Move.stop(panel);
             Move.stop(homeBox);
             menuRest(panel);
@@ -2449,8 +2457,15 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     private float panelSpeed;
 
+    /** Le pagine a schermo intero cominciano sotto alla barra dell'isola, che può scendere più della barra di stato. */
+    private void underBar(View page) {
+        int top = Math.max(insTop, Isola.barBottom());
+        if (page.getPaddingTop() != top) page.setPadding(page.getPaddingLeft(), top, page.getPaddingRight(), page.getPaddingBottom());
+    }
+
     private void openPanel() {
         if (panel == null || panelOpen || drawerOpen) return;
+        underBar(panel);
         panelOpen = true;
         if (panel.getVisibility() != View.VISIBLE) {
             menuFrom(panel, -Math.max(1, root.getWidth()), 0);
@@ -2486,6 +2501,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private void openDrawer(boolean keyboard) {
         if (drawerOpen) return;
         drawerOpen = true;
+        int top = Math.max(insTop + px(20), Isola.barBottom() + px(8));
+        if (top != drawer.getPaddingTop()) drawer.setPadding(drawer.getPaddingLeft(), top, drawer.getPaddingRight(), drawer.getPaddingBottom());
         if (drawerDirty) rebuildDrawer();
         if (keyboard) enterSearch();
         else exitSearch();
@@ -4438,6 +4455,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 acts.add(() -> chooseTone(cur));
             }
         }
+        if (cur != null && cur.isSys()) configureItem(cur, labels, acts);
         final String[] fam = it.isStack() ? null : Widgets.family(it.type);
         if (fam != null) {
             labels.add(T.t("Cambia variante"));
@@ -4611,7 +4629,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             cancelPopup();
             return;
         }
-        if (info.configure != null) {
+        if (mustConfigure(info)) {
             try {
                 host.startAppWidgetConfigureActivityForResult(this, id, 0, REQ_POP_CONFIG, null);
                 return;
@@ -4723,7 +4741,14 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     private String itemTitle(Item it) {
         if (it.isApp() || "shortcut".equals(it.type)) return labelFor(it.data);
-        if (it.isSys()) return "Widget";
+        if (it.isSys()) {
+            try {
+                AppWidgetProviderInfo info = awm.getAppWidgetInfo(Integer.parseInt(it.data));
+                if (info != null) return info.loadLabel(getPackageManager());
+            } catch (NumberFormatException ignored) {
+            }
+            return "Widget";
+        }
         if ("folder".equals(it.type)) return FolderTile.name(it);
         if (it.isStack() && it.view instanceof StackTile) {
             Item k = ((StackTile) it.view).currentKid();
@@ -4902,7 +4927,29 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     }
 
     private void removeItem(Item it) {
+        flushRemoved();
         items.remove(it);
+        saveLayout();
+        buildPages();
+        removed = it; // widget e scorciatoia si lasciano andare solo quando non si può più tornare indietro
+        ui.postDelayed(freeRemoved, SNACK + 500);
+        snack(T.t("Tolto dalla home"), T.undo(), () -> {
+            if (removed != it) return;
+            removed = null;
+            ui.removeCallbacks(freeRemoved);
+            addItem(it, Math.min(it.page, pages - 1), it.col, it.row);
+        });
+    }
+
+    /** L'ultimo elemento tolto dalla home, finché si può rimettere. */
+    private Item removed;
+    private final Runnable freeRemoved = this::flushRemoved;
+
+    private void flushRemoved() {
+        Item it = removed;
+        removed = null;
+        ui.removeCallbacks(freeRemoved);
+        if (it == null) return;
         if ("shortcut".equals(it.type)) {
             String[] sp = scParts(it.data);
             try {
@@ -4911,8 +4958,6 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             }
         }
         releaseWidgets(it);
-        saveLayout();
-        buildPages();
     }
 
     private void removePage(int page) {
@@ -5721,8 +5766,11 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     }
 
     private void bindWidget(AppWidgetProviderInfo info) {
+        bindWidget(info, host.allocateAppWidgetId());
+    }
+
+    private void bindWidget(AppWidgetProviderInfo info, int id) {
         prefs.edit().putString("pendPos", pendingPage + "," + pendingCol + "," + pendingRow).apply();
-        int id = host.allocateAppWidgetId();
         pendingWidgetId = id;
         boolean ok;
         try {
@@ -5752,7 +5800,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             cancelPending();
             return;
         }
-        if (info.configure != null) {
+        if (mustConfigure(info)) {
             try {
                 host.startAppWidgetConfigureActivityForResult(this, id, 0, REQ_CONFIG, null);
                 return;
@@ -5760,6 +5808,58 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             }
         }
         finishAdd(id);
+    }
+
+    /** Vero se il widget va regolato prima di aggiungerlo: da Android 12 molti dicono che si può fare anche dopo. */
+    private static boolean mustConfigure(AppWidgetProviderInfo info) {
+        if (info.configure == null) return false;
+        return Build.VERSION.SDK_INT < 31 || !canReconfigure(info) || (info.widgetFeatures & AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL) == 0;
+    }
+
+    private static boolean canReconfigure(AppWidgetProviderInfo info) {
+        return Build.VERSION.SDK_INT >= 28 && info != null && info.configure != null && (info.widgetFeatures & AppWidgetProviderInfo.WIDGET_FEATURE_RECONFIGURABLE) != 0;
+    }
+
+    /** "Configura" nel menu di un widget di sistema, se la sua app lo permette. */
+    private void configureItem(Item w, List<String> labels, List<Runnable> acts) {
+        final int id;
+        try {
+            id = Integer.parseInt(w.data);
+        } catch (NumberFormatException e) {
+            return;
+        }
+        if (!canReconfigure(awm.getAppWidgetInfo(id))) return;
+        labels.add(T.t("Configura"));
+        acts.add(() -> {
+            try {
+                host.startAppWidgetConfigureActivityForResult(this, id, 0, REQ_RECONF, null);
+            } catch (Exception e) {
+                toast(T.t("L'app non permette di configurarlo"));
+            }
+        });
+    }
+
+    /** Widget chiesti da un'altra app con "Aggiungi alla schermata Home": qui si collegano, si configurano se serve e trovano posto. */
+    private void consumePendingWidgets() {
+        Set<String> pend = prefs.getStringSet("pendingWid", null);
+        if (pend == null || pend.isEmpty() || grids.isEmpty() || pendingWidgetId != -1) return;
+        String next = pend.iterator().next();
+        Set<String> rest = new HashSet<>(pend);
+        rest.remove(next);
+        prefs.edit().putStringSet("pendingWid", rest).apply(); // uno alla volta: ognuno può chiedere di essere configurato
+        String[] w = next.split("\\|"); // numero, profilo, chi lo disegna
+        pendingPage = pager.getCurrent();
+        pendingCol = pendingRow = 0;
+        try {
+            for (AppWidgetProviderInfo info : awm.getInstalledProvidersForProfile(userManager().getUserForSerialNumber(Long.parseLong(w[1])))) {
+                if (!info.provider.flattenToString().equals(w[2])) continue;
+                bindWidget(info, Integer.parseInt(w[0]));
+                return;
+            }
+            host.deleteAppWidgetId(Integer.parseInt(w[0])); // l'app è stata tolta nel frattempo
+        } catch (Exception e) {
+            toast(T.t("Impossibile aggiungere il widget"));
+        }
     }
 
     private void finishAdd(int id) {
@@ -5774,6 +5874,10 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         float gap = grids.isEmpty() ? 12 * dp : grids.get(0).getGap();
         int w = Math.max(1, Math.min(TileGrid.COLS, (int) Math.ceil((info.minWidth + gap) / (cell + gap))));
         int h = Math.max(1, Math.min(rows(), (int) Math.ceil((info.minHeight + gap) / (cellH + gap))));
+        if (Build.VERSION.SDK_INT >= 31) { // la misura in celle che l'app consiglia, se la dice
+            if (info.targetCellWidth > 0) w = Math.min(TileGrid.COLS, Math.max(w, info.targetCellWidth));
+            if (info.targetCellHeight > 0) h = Math.min(rows(), Math.max(h, info.targetCellHeight));
+        }
         Item it = new Item("sys", pendingCol, pendingRow, w, h, 0, pendingPage);
         it.data = String.valueOf(id);
         pendingWidgetId = -1;
@@ -5927,6 +6031,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                             ApplicationInfo ai = i.getApplicationInfo();
                             a.cat = ai.category;
                             a.game = (ai.flags & ApplicationInfo.FLAG_IS_GAME) != 0;
+                            a.paused = (ai.flags & ApplicationInfo.FLAG_SUSPENDED) != 0;
                         } catch (Exception ignored) {
                         }
                         try {
@@ -6060,7 +6165,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private Bitmap shapedIcon(AppEntry a, int size, String style, boolean red, int mode, IconPacks pack, Integer shape) {
         IconFactory.own.set(shape);
         try {
-            return plainIcon(a, size, style, red, mode, pack);
+            Bitmap b = plainIcon(a, size, style, red, mode, pack);
+            return a.paused ? IconFactory.grey(b) : b;
         } finally {
             IconFactory.own.remove();
         }
@@ -6413,8 +6519,11 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         bar.setTranslationY(px(24));
         bar.animate().alpha(1f).translationY(0).setDuration(Motion.ENTER).setInterpolator(Motion.EASE_OUT).start();
         bar.announceForAccessibility(text);
-        ui.postDelayed(hide, 8000);
+        ui.postDelayed(hide, SNACK);
     }
+
+    /** Quanto resta un avviso con un'azione. */
+    private static final long SNACK = 8000;
 
     private int iconStyleWait;
 
@@ -8874,7 +8983,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                 {"Cambia icona", Draw.PHOTO}, {"Stile icona", SectionIcons.PALETTE}, {"Forma dell'icona", SectionIcons.SHAPES},
                 {"Perché è in questa sezione?", SectionIcons.INFO}, {"Aggiungi a una cartella", SectionIcons.PLUS},
                 {"Nascondi dal cassetto", SectionIcons.EYE_OFF}, {"Azione scorrendo in su…", SectionIcons.SWIPE_UP},
-                {"Mostra il widget", SectionIcons.WIDGETS}, {"Ridimensiona", SectionIcons.RESIZE}, {"Personalizza", SectionIcons.PALETTE},
+                {"Mostra il widget", SectionIcons.WIDGETS}, {"Ridimensiona", SectionIcons.RESIZE}, {"Configura", SectionIcons.SLIDERS}, {"Personalizza", SectionIcons.PALETTE},
                 {"Colore", SectionIcons.PALETTE}, {"Widget nella pila…", SectionIcons.WIDGETS}, {"Pila intelligente", SectionIcons.STAR},
                 {"Aggiungi un widget alla pila", SectionIcons.PLUS}, {"Crea una pila con un altro widget", SectionIcons.WIDGETS},
                 {"Sblocca la home", SectionIcons.LOCK}, {"Sposta alla pagina successiva", SectionIcons.PAGES},
@@ -9548,8 +9657,14 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
                     uninstall(a);
                 } else if (tZone == 1) {
                     if (src == SRC_HOME && it != null) removeItem(it);
-                    else if (src == SRC_DOCK) removeFromDock(key);
-                    else if (a != null) appInfo(a);
+                    else if (src == SRC_DOCK) {
+                        final List<String> was = dockKeys();
+                        removeFromDock(key);
+                        snack(T.t("Tolta dal dock"), T.undo(), () -> {
+                            saveDock(was);
+                            buildDock();
+                        });
+                    } else if (a != null) appInfo(a);
                 }
                 return;
             case T_DOCK: {
@@ -9951,6 +10066,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     /** Scorciatoie arrivate da "Aggiungi alla schermata Home" mentre la home non era aperta. */
     private void consumePendingShortcuts() {
+        ui.post(this::consumePendingWidgets);
         Set<String> pend = prefs.getStringSet("pendingSc", null);
         if (pend == null || pend.isEmpty()) return;
         List<String> keys = new ArrayList<>(pend);
@@ -10328,6 +10444,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
 
     private void showSettings() {
         mountSettings();
+        underBar(settings);
         settings.leaving = false;
         if (settingsOpen) { // una modifica: si ridisegna la pagina restando dove si è
             int y = settings.scrollY();

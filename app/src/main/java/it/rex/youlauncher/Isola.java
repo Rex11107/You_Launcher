@@ -661,6 +661,12 @@ final class Isola {
 
     // ---------- al posto della barra di stato ----------
 
+    /** Fin dove scende la barra sulla home (in pixel), 0 se non c'è: chi apre una pagina a schermo intero comincia sotto. */
+    static int barBottom() {
+        Isola i = now;
+        return i == null || i.view == null || !bar() || i.view.stage() == IsolaView.OPEN ? 0 : Math.round(i.view.touch().bottom);
+    }
+
     /** Sulla home l'isola fa da barra di stato; se per qualche motivo non può comparire, quella di Android deve restare. */
     static boolean bar() {
         Isola i = now;

@@ -37,14 +37,11 @@ Launcher Android in stile Material You, scritto in Java senza librerie esterne. 
 | 2026-12-20 | DotNotifications, DotAccessibility e le preferenze "dot" mantengono il nome | rinominarli toglierebbe permessi e impostazioni già salvati |
 | 2026-12-20 | Sveglie e timer all'app Orologio | Dot Sveglia tolta |
 
-## Problemi aperti
-- Il primo passaggio non è stato compilato con l'SDK Android: verificare la build su GitHub Actions.
-- Da provare sul telefono: contrasto dei colori, dimensioni dei simboli nei widget, schermate meno usate.
-
-## Prossimi passi
-1. Verificare build e test su GitHub Actions e correggere gli errori.
-2. Provare l'APK di prova sul telefono, schermata per schermata.
-3. Fasi 1-3 della roadmap concluse: decidere con l'utente i prossimi passi.
+## Problemi aperti (revisione del 31 dicembre 2026)
+- Spazio privato di Android 15 e successivi: le app che contiene non compaiono nel cassetto.
+- Attività senza scadenza né promemoria.
+- `HomeActivity` è molto grande: ogni nuova funzione dovrebbe nascere in una classe sua.
+- Da provare sempre su telefoni veri diversi dal Pixel.
 
 ## Registro delle sessioni
 - 2026-12-20: creato You Launcher da Dot Launcher; restyling Material You (tema, icone, caratteri, widget, impostazioni, fogli, icona dell'app).

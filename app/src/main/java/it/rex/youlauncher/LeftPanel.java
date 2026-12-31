@@ -38,7 +38,6 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import org.json.JSONArray;
-import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -64,6 +63,8 @@ class LeftPanel extends FrameLayout {
         void closePanel();
         void startSafe(Intent i);
         void toast(String s);
+        /** Avviso con "Annulla". */
+        void undo(String s, Runnable run);
         void requestCalendar();
         /** Apre la pagina che mostra cosa viene inviato all'IA e a chi. */
         void aiTransparency();
@@ -142,6 +143,7 @@ class LeftPanel extends FrameLayout {
         rebuildHeaderDate();
         refreshNews(false);
         refreshCalendar();
+        if (tasksRender != null) tasksRender.run(); // possono essere cambiate dall'isola
     }
 
     void shutdown() {
@@ -369,7 +371,7 @@ class LeftPanel extends FrameLayout {
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, fs * (13));
         h.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         for (View a : actions) h.addView(a);
-        c.addView(h, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(40)));
+        c.addView(h, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.round(px(40) * Math.max(1f, fs * act.getResources().getConfiguration().fontScale))));
         return c;
     }
 
@@ -1150,26 +1152,20 @@ class LeftPanel extends FrameLayout {
         Runnable[] render = new Runnable[1];
         render[0] = () -> {
             list.removeAllViews();
-            JSONArray a = tasks();
-            int nDone = 0;
-            for (int i = 0; i < a.length(); i++) {
-                JSONObject o = a.optJSONObject(i);
-                if (o != null && o.optBoolean("d")) nDone++;
-            }
+            JSONArray a = Tasks.all(prefs);
+            int nDone = Tasks.count(a, true);
             clear.setVisibility(nDone > 0 ? View.VISIBLE : View.GONE);
             clear.setText(T.t("Togli completate") + " (" + nDone + ")");
-            for (int i = 0; i < a.length(); i++) {
-                JSONObject o = a.optJSONObject(i);
-                if (o == null) continue;
-                final int idx = i;
-                boolean done = o.optBoolean("d");
+            for (final int idx : Tasks.order(a)) {
+                final String what = Tasks.text(a, idx);
+                final boolean done = Tasks.done(a, idx);
                 LinearLayout row = new LinearLayout(act);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(px(4), px(8), px(4), px(8));
+                row.setPadding(px(4), 0, 0, 0);
                 Check ck = new Check(act, done);
                 row.addView(ck, new LinearLayout.LayoutParams(px(22), px(22)));
-                TextView t = text(o.optString("t"), 15, done ? th.sub : th.onTile);
+                TextView t = text(what, 15, done ? th.sub : th.onTile);
                 if (done) t.setPaintFlags(t.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
                 t.setPadding(px(12), 0, 0, 0);
                 row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -1185,22 +1181,21 @@ class LeftPanel extends FrameLayout {
                 });
                 ck.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 row.setOnClickListener(v -> {
-                    JSONArray b = tasks();
-                    try {
-                        b.getJSONObject(idx).put("d", !done);
-                    } catch (Exception ignored) {
-                    }
-                    saveTasks(b);
+                    Tasks.check(prefs, idx, what);
                     render[0].run();
                 });
                 row.setOnLongClickListener(v -> {
-                    JSONArray b = tasks();
-                    b.remove(idx);
-                    saveTasks(b);
-                    render[0].run();
-                    host.toast(T.t("Attività tolta"));
+                    Sheet.input(act, th, T.t("Modifica attività"), T.t("Nuova attività"), what, x -> {
+                        if (x.trim().isEmpty()) return;
+                        Tasks.rename(prefs, idx, what, x.trim());
+                        render[0].run();
+                    });
                     return true;
                 });
+                row.addView(iconButton(SectionIcons.CLOSE, v -> {
+                    Tasks.remove(prefs, idx, what);
+                    gone(T.t("Attività eliminata"));
+                }, T.t("Elimina") + ": " + what));
                 list.addView(row);
             }
         };
@@ -1215,12 +1210,7 @@ class LeftPanel extends FrameLayout {
         Runnable add = () -> {
             String s = in.getText().toString().trim();
             if (s.isEmpty()) return;
-            JSONArray b = tasks();
-            try {
-                b.put(new JSONObject().put("t", s).put("d", false));
-            } catch (Exception ignored) {
-            }
-            saveTasks(b);
+            Tasks.add(prefs, s);
             in.setText("");
             render[0].run();
         };
@@ -1240,26 +1230,18 @@ class LeftPanel extends FrameLayout {
 
     private Runnable tasksRender;
 
-    private JSONArray tasks() {
-        try {
-            return new JSONArray(prefs.getString("tasks", "[]"));
-        } catch (Exception e) {
-            return new JSONArray();
-        }
-    }
-
-    private void saveTasks(JSONArray a) {
-        prefs.edit().putString("tasks", a.toString()).apply();
-    }
-
     private void clearDone() {
-        JSONArray a = tasks(), keep = new JSONArray();
-        for (int i = 0; i < a.length(); i++) {
-            JSONObject o = a.optJSONObject(i);
-            if (o != null && !o.optBoolean("d")) keep.put(o);
-        }
-        saveTasks(keep);
-        if (tasksRender != null) tasksRender.run();
+        Tasks.clearDone(prefs);
+        gone(T.t("Completate eliminate"));
+    }
+
+    /** Dopo aver eliminato: si aggiorna l'elenco e si può tornare indietro. */
+    private void gone(String said) {
+        tasksRender.run();
+        host.undo(said, () -> {
+            Tasks.undo(prefs);
+            if (tasksRender != null) tasksRender.run();
+        });
     }
 
     /** Casella a puntino: cerchio vuoto o pieno rosso. */

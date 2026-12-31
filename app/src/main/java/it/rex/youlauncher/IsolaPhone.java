@@ -4,7 +4,6 @@ import android.app.AlarmManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
@@ -13,8 +12,6 @@ import android.os.BatteryManager;
 import android.os.Build;
 import android.provider.AlarmClock;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
 
 import java.util.Date;
 import java.util.HashMap;
@@ -254,36 +251,6 @@ final class IsolaPhone {
             c.startActivity(new Intent(AlarmClock.ACTION_SHOW_TIMERS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (Exception ignored) {
         }
-    }
-
-    // ---------- attività (le stesse della pagina a sinistra) ----------
-
-    static JSONArray tasks(SharedPreferences p) {
-        try {
-            return new JSONArray(p.getString("tasks", "[]"));
-        } catch (Exception e) {
-            return new JSONArray();
-        }
-    }
-
-    static void check(SharedPreferences p, int i) {
-        JSONArray a = tasks(p);
-        JSONObject o = a.optJSONObject(i);
-        if (o == null) return;
-        try {
-            o.put("d", !o.optBoolean("d"));
-        } catch (Exception ignored) {
-        }
-        p.edit().putString("tasks", a.toString()).apply();
-    }
-
-    static void addTask(SharedPreferences p, String text) {
-        JSONArray a = tasks(p);
-        try {
-            a.put(new JSONObject().put("t", text).put("d", false));
-        } catch (Exception ignored) {
-        }
-        p.edit().putString("tasks", a.toString()).apply();
     }
 
     // ---------- icone e colori delle app ----------
