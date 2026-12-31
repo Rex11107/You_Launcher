@@ -101,4 +101,16 @@ public class LookTest {
         org.junit.Assert.assertFalse(Palette.clash(0xFF36673D, 0xFF506352));  // verde spento: va bene
         org.junit.Assert.assertFalse(Palette.clash(0xFF36673D, 0xFF5E5E5E));  // grigio: va bene
     }
+
+    /** La barra "Come i widget" segue il loro colore ma i testi piccoli si leggono sempre. */
+    @Test
+    public void laBarraSiLeggeConOgniColore() {
+        for (int c : new int[]{0xFF486C59, 0xFF628366, 0xFF3E4F40, 0xFF808080, 0xFFC6B8E8, 0xFFEFE8D8, 0xFF101510, 0xFFB03A2E})
+            for (int shade = -20; shade <= 20; shade += 10) {
+                float l = Palette.lstar(IsolaView.cloth(c, shade));
+                org.junit.Assert.assertTrue(Integer.toHexString(c) + " " + l, l < 46 || l > 65);
+            }
+        float l = Palette.lstar(IsolaView.cloth(0xFF486C59, 0));
+        org.junit.Assert.assertEquals(Palette.lstar(0xFF486C59), l, 1.5f); // il verde visto sul telefono resta com'è
+    }
 }

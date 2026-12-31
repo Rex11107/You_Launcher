@@ -433,6 +433,24 @@ class WidgetTile extends View {
         return item.tone == 1 ? th.tileAlt : item.tone == 2 ? th.accent : th.tile;
     }
 
+    /** Com'è il fondo visto sopra a uno sfondo di questo colore, trasparenza compresa; 0 se il widget non ha una scheda sua. */
+    int seen(int wall) {
+        readLook();
+        if (clear() || "photo".equals(item.type) || "smartspace".equals(item.type)) return 0;
+        int c = bgColor();
+        return Theme.blend(0xFF000000 | wall, 0xFF000000 | c, (c >>> 24) / 255f);
+    }
+
+    int seenAccent() {
+        readLook();
+        return 0xFF000000 | acc();
+    }
+
+    String seenFont() {
+        String f = WData.get(item, "font", "");
+        return f.isEmpty() ? globalFont : f;
+    }
+
     /** Il testo sta sullo sfondo del telefono, nudo (trasparente) o dietro un vetro: segue i colori dello sfondo. */
     private boolean wallish() {
         return item.tone >= 3;

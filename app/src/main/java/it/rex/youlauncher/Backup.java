@@ -22,7 +22,7 @@ import java.util.Set;
 final class Backup {
     // dati temporanei che non ha senso copiare
     private static final List<String> SKIP = Arrays.asList(
-            "themeApplied", "themeUndo", "wjson", "wt", "blurWallId", "wallSeeds", "askedLoc", "wcity", "layoutBeforeFit", "pagesBeforeFit",
+            "themeApplied", "themeUndo", "wjson", "wt", "blurWallId", "wallSeeds", "isolaBarSeen", "isolaBarSeenAcc", "isolaBarSeenFont", "askedLoc", "wcity", "layoutBeforeFit", "pagesBeforeFit",
             "stepDay", "stepBase", "stepLast", "stepAcc", "stepToday", "pendPos", "newsCache", "newsTime",
             "pendIcon", "customIcons", "font", "focusUntil", "focusDndSet", "onboardPage", "crashAt", "crashNew", "layoutBad", "batTest", "setPlace");
 
@@ -31,7 +31,7 @@ final class Backup {
             "drawerAll", "ghost", "labels", "panel", "scHint", "wall", "h24", "badges", "dockBg", "hideStatus", "locked", "focusDnd", "hardBlock", "onboarded", "hiddenLock", "hiddenSearch", "oneHand",
             "dimIcons", "newDot", "rowsFill", "smoothCorners", "tiltLight", "wallDim", "wallRipple", "wallScroll", "widgetLabels",
             "inboxSeen", "workSec", "cloudAll"));
-    private static final Set<String> INTS = new HashSet<>(Arrays.asList("isolaStyle", "isolaIcon", "isolaBarShape", "isolaBarFill", "isolaBarEdge", "isolaBarTall", "isolaBarCurve", "isolaBarText", "isolaBarGap", "isolaBarClock", "isolaBarSky", "isolaBarNotes", "isolaBarIcons", "isolaBarBatt", "isolaBarOpen", "isolaBarOwn", "isolaNotes", "isolaOpenW", "isolaHead", "isolaRows", "isolaTall", "isolaSideW", "isolaRound", "isolaGap", "isolaRoundC", "isolaText", "isolaAlpha", "isolaLight", "isolaHalo", "isolaSpeed", "isolaBounce", "isolaInk", "isolaInkColor", "isolaBack", "isolaEdge", "isolaEdgeInk", "isolaMusic", "isolaCover", "isolaIcons", "isolaSec", "isolaPause", "isolaIdle", "isolaWide", "isolaKeys", "isolaTime", "isolaBubbles", "isolaSide", "isolaX", "isolaY", "isolaSize", "shadeSplit", "shadeDim", "blurWallId", "cols", "pages", "stepAcc",
+    private static final Set<String> INTS = new HashSet<>(Arrays.asList("isolaStyle", "isolaIcon", "isolaBarShape", "isolaBarFill", "isolaBarEdge", "isolaBarTall", "isolaBarCurve", "isolaBarText", "isolaBarGap", "isolaBarClock", "isolaBarSky", "isolaBarNotes", "isolaBarIcons", "isolaBarBatt", "isolaBarOpen", "isolaBarOwn", "isolaBarFont", "isolaBarShade", "isolaNotes", "isolaOpenW", "isolaHead", "isolaRows", "isolaTall", "isolaSideW", "isolaRound", "isolaGap", "isolaRoundC", "isolaText", "isolaAlpha", "isolaLight", "isolaHalo", "isolaSpeed", "isolaBounce", "isolaInk", "isolaInkColor", "isolaBack", "isolaEdge", "isolaEdgeInk", "isolaMusic", "isolaCover", "isolaIcons", "isolaSec", "isolaPause", "isolaIdle", "isolaWide", "isolaKeys", "isolaTime", "isolaBubbles", "isolaSide", "isolaX", "isolaY", "isolaSize", "shadeSplit", "shadeDim", "blurWallId", "cols", "pages", "stepAcc",
             "stepGoal", "stepToday", "wallVer", "dockRows", "accentC", "iconShape", "widgetShape", "drawerBgL", "panelBgL", "drawerNames", "labelColor", "indicator", "dockAlpha",
             "dockRadius", "arcRadius", "arcSpeed", "panelCard", "panelRadius", "panelTitle", "drawerCols", "themeFrom", "themeTo", "rows", "dockMax", "pageAnim", "menuAnim", "animSpeed", "animBounce", "openAnim",
             "badgeStyle", "badgeSize", "badgePos", "badgeColor",

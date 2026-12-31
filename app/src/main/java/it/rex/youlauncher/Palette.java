@@ -79,7 +79,7 @@ final class Palette {
         return new Palette(c, false, wallpaperSeed(c));
     }
 
-    private static float hueGap(int a, int b) {
+    static float hueGap(int a, int b) {
         float d = Math.abs(hsl(a)[0] - hsl(b)[0]) % 360f;
         return d > 180f ? 360f - d : d;
     }
@@ -179,6 +179,24 @@ final class Palette {
     static float lstar(int col) {
         double y = 0.2126 * lin(col >> 16 & 255) + 0.7152 * lin(col >> 8 & 255) + 0.0722 * lin(col & 255);
         return (float) (y <= 0.008856 ? y * 903.3 : 116 * Math.cbrt(y) - 16);
+    }
+
+    /** Lo stesso colore più chiaro o più scuro: stessa tinta, luminosità percepita l (0..100). */
+    static int relight(int col, float l) {
+        float[] k = hsl(col);
+        float lo = 0, hi = 1;
+        for (int i = 0; i < 12; i++) {
+            float mid = (lo + hi) / 2f;
+            if (lstar(rgb(k[0], k[1], mid)) < l) lo = mid;
+            else hi = mid;
+        }
+        return rgb(k[0], k[1], (lo + hi) / 2f);
+    }
+
+    /** Quanto due colori sembrano diversi: la luminosità conta di più, poi la tinta. */
+    static double distance(int a, int b) {
+        double l = lstar(a) - lstar(b), r = (a >> 16 & 255) - (b >> 16 & 255), g = (a >> 8 & 255) - (b >> 8 & 255), u = (a & 255) - (b & 255);
+        return Math.abs(l) * 2 + Math.sqrt(r * r + g * g + u * u) / 4;
     }
 
     private static double lin(int v) {

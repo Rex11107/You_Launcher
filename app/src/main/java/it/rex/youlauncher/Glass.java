@@ -47,6 +47,19 @@ final class Glass {
         return out;
     }
 
+    /** Colore medio di un'immagine. */
+    static int mean(Bitmap b) {
+        long r = 0, g = 0, u = 0;
+        int[] px = pixels(b);
+        for (int c : px) {
+            r += c >> 16 & 255;
+            g += c >> 8 & 255;
+            u += c & 255;
+        }
+        int n = Math.max(1, px.length);
+        return 0xFF000000 | (int) (r / n) << 16 | (int) (g / n) << 8 | (int) (u / n);
+    }
+
     private static int[] pixels(Bitmap b) {
         int[] px = new int[b.getWidth() * b.getHeight()];
         b.getPixels(px, 0, b.getWidth(), 0, 0, b.getWidth(), b.getHeight());

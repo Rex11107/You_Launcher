@@ -167,8 +167,15 @@ final class IsolaView extends FrameLayout {
         this.cr = cr;
         card = Theme.blend(0xFF000000 | th.sheetBg, 0xFF000000 | th.tileAlt, th.light ? 0.45f : 0.38f);
         boolean same = prefs.getInt("isolaBarOwn", 0) == 0;
-        wear = same ? WidgetTile.palette(c, th, prefs.getString("widgetColor", "")) : th.palette;
-        face = same ? Fonts.face(c, prefs.getString("widgetFont", "")) : null;
+        // la home segna com'è il suo widget più rappresentativo: colore già mescolato allo sfondo, accento e carattere
+        int seen = same ? prefs.getInt("isolaBarSeen", 0) : 0, acc = prefs.getInt("isolaBarSeenAcc", 0);
+        wear = !same ? th.palette : seen == 0 || acc == 0 ? WidgetTile.palette(c, th, prefs.getString("widgetColor", ""))
+                : Palette.hueGap(acc, th.palette.tone(Palette.A1, 40)) < 25f ? th.palette : Palette.from(acc);
+        face = prefs.getInt("isolaBarFont", same ? 0 : 1) == 0 ? Fonts.face(c, prefs.getString("isolaBarSeenFont", prefs.getString("widgetFont", ""))) : null;
+        cloth = cloth(seen != 0 ? seen : wear.tone(Palette.A2, th.light ? 90 : 24), prefs.getInt("isolaBarShade", 0));
+        float l = Palette.lstar(cloth);
+        pastel = l > 54;
+        deep = 0xFF000000 | Palette.relight(cloth, pastel ? Math.min(97, l + 9) : Math.max(6, l - 13));
         Symbols.init(c);
         dp = getResources().getDisplayMetrics().density;
         base = Math.max(cr * 2 + 6 * dp, Math.max(cr * 2 + 12 * dp, 34 * dp) + look.tall * dp);
@@ -608,6 +615,17 @@ final class IsolaView extends FrameLayout {
 
     /** Colori e carattere scelti per i widget: valgono dove l'isola è "Come i widget"; carattere null = quello del launcher. */
     private final Palette wear;
+    /** Fondo della barra "Come i widget", e se è chiaro (testi scuri). */
+    private final int cloth;
+    /** Lo stesso, più profondo: aperta copre i widget, e con il loro identico colore non si vedrebbe dove finisce. */
+    private final int deep;
+    private final boolean pastel;
+
+    /** Colore dei widget portato dove i testi piccoli si leggono: i toni di mezzo non vanno né col bianco né col nero. shade = più chiara o più scura. */
+    static int cloth(int seen, int shade) {
+        float l = Palette.lstar(seen);
+        return 0xFF000000 | Palette.relight(seen, l > 56 ? Math.max(66, Math.min(97, l + shade)) : Math.max(5, Math.min(45, Math.min(43, l) + shade)));
+    }
     private final Typeface face;
 
     /** Superficie tinta con il colore principale: da sola, sopra a qualsiasi app, un grigio neutro sembrerebbe spento. */
@@ -616,18 +634,18 @@ final class IsolaView extends FrameLayout {
     private int surface(float q) {
         int own = Theme.blend(look.back == 0 ? 0xFF000000 : 0xFF000000 | look.back, card, q);
         float k = dress();
-        return k < 0.01f ? own : Theme.blend(own, wear.tone(Palette.A2, th.light ? 90 : 24), k);
+        return k < 0.01f ? own : Theme.blend(own, Theme.blend(cloth, deep, clamp(open.value)), k);
     }
 
     private int fg(float q) {
         if (bare) return 0xFF000000 | th.onWall;
-        if (like()) return wear.tone(Palette.N1, th.light ? 10 : 95);
+        if (like()) return wear.tone(Palette.N1, pastel ? 10 : 99);
         return q < 0.5f ? (pale() ? 0xFF1B1B1F : 0xFFFFFFFF) : 0xFF000000 | th.onTile;
     }
 
     private int dimFg(float q) {
         if (bare) return Theme.alpha(th.onWall, 0.75f);
-        if (like()) return wear.tone(Palette.N2, th.light ? 30 : 80);
+        if (like()) return Theme.blend(cloth, wear.tone(Palette.N2, pastel ? 10 : 99), 0.84f);
         return q < 0.5f ? (pale() ? 0xFF46464F : 0xFFC4C7C5) : 0xFF000000 | th.sub;
     }
 
@@ -653,33 +671,33 @@ final class IsolaView extends FrameLayout {
 
     private int accent(IsolaItem i, float q) {
         if (bare) return 0xFF000000 | th.onWall;
-        if (like()) return pal(i).tone(Palette.A1, th.light ? 35 : 88);
+        if (like()) return pal(i).tone(Palette.A1, pastel ? 25 : 93);
         return q < 0.5f ? pal(i).tone(Palette.A1, pale() ? 40 : 80) : 0xFF000000 | th.accent;
     }
 
     /** Quello che c'è sotto i testi è scuro: dipende da dove l'isola prende il fondo in questo momento. */
     private boolean dark(float q) {
-        return bare ? (th.onWall & 255) > 128 : like() || q >= 0.5f ? !th.light : !pale();
+        return bare ? (th.onWall & 255) > 128 : like() ? !pastel : q >= 0.5f ? !th.light : !pale();
     }
 
     /** Verde e rosso degli avvisi, chiari sul nero e sui temi scuri, scuri su quelli chiari. */
     private int small(IsolaItem i, float q) {
         boolean dark = dark(q);
-        return i.tint == GREEN ? (dark ? 0xFF7DDB83 : GREEN) : i.tint == Theme.RED ? (dark ? 0xFFFFB4AB : RED) : accent(i, q);
+        return i.tint == GREEN ? (dark ? like() ? 0xFFC3F5C5 : 0xFF7DDB83 : like() ? 0xFF14521A : GREEN) : i.tint == Theme.RED ? low(q) : accent(i, q);
     }
 
     private int onAccent(IsolaItem i, float q) {
-        if (like()) return pal(i).tone(Palette.A1, th.light ? 100 : 15);
+        if (like()) return pal(i).tone(Palette.A1, pastel ? 100 : 15);
         return q < 0.5f ? pal(i).tone(Palette.A1, pale() ? 100 : 20) : 0xFF000000 | th.onAccent;
     }
 
     private int tonal(IsolaItem i, float q) {
-        if (like()) return pal(i).tone(Palette.A2, th.light ? 80 : 38);
+        if (like()) return Theme.blend(cloth, pal(i).tone(Palette.A1, pastel ? 30 : 90), 0.17f);
         return q < 0.5f ? pale() ? pal(i).tone(Palette.A1, 90) : Theme.blend(pal(i).tone(Palette.A1, 30), 0xFFFFFFFF, 0.09f) : 0xFF000000 | th.secondaryContainer;
     }
 
     private int onTonal(IsolaItem i, float q) {
-        if (like()) return pal(i).tone(Palette.A1, th.light ? 10 : 92);
+        if (like()) return pal(i).tone(Palette.A1, pastel ? 10 : 97);
         return q < 0.5f ? pal(i).tone(Palette.A1, pale() ? 10 : 90) : 0xFF000000 | th.onSecondaryContainer;
     }
 
@@ -1239,7 +1257,7 @@ final class IsolaView extends FrameLayout {
 
     /** Rosso che si legge su qualunque fondo. */
     private int low(float q) {
-        return dark(q) ? 0xFFFFB4AB : RED;
+        return dark(q) ? like() ? 0xFFFFDAD6 : 0xFFFFB4AB : like() ? 0xFF93000A : RED;
     }
 
     /** Wi-Fi: un punto e tre archi, pieni quanto il segnale. */

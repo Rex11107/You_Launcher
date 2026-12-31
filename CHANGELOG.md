@@ -2,6 +2,14 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.70
+
+- **La barra sulla home ha il colore dei tuoi widget**: prende il colore e il carattere che si vedono davvero sulla prima pagina, anche se li hai cambiati widget per widget. Prima usava un tono fisso, molto più scuro.
+- **Più scura o più chiara**: un nuovo cursore per ritoccarla, insieme alla scelta del colore e del carattere della barra.
+- **Impostazioni dell'isola divise in tre**: "Barra sulla home", "Isola nelle app" e "Per tutte e due". Ognuna delle prime due ha la sua anteprima.
+- **Anteprime nuove**: mostrano dove ti trovi (dentro un'app o sulla home, con i widget sotto) e come diventa l'isola a riposo, con un avviso, la musica, la ricarica e da aperta.
+- Aperta, la barra è di un tono più profondo, così si stacca dai widget che copre.
+
 ## 1.0.69
 
 - La barra dell'isola, i cerchi delle icone e i cursori non diventano più marroni con un tema verde: Android a volte abbina al colore principale un secondario di tutt'altra tinta, ora il launcher lo ricava dal principale. Chi preferisce i colori di prima li trova in "Colori", "Quelli scelti da Android".
