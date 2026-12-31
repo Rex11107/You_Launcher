@@ -2,6 +2,10 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.69
+
+- La barra dell'isola, i cerchi delle icone e i cursori non diventano più marroni con un tema verde: Android a volte abbina al colore principale un secondario di tutt'altra tinta, ora il launcher lo ricava dal principale. Chi preferisce i colori di prima li trova in "Colori", "Quelli scelti da Android".
+
 ## 1.0.68
 
 **Colori**

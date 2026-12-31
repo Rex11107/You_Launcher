@@ -94,4 +94,11 @@ public class LookTest {
         java.util.Arrays.fill(px, 0xFF9A7B4F);
         org.junit.Assert.assertEquals(1, Palette.seeds(px).length);  // tutto marrone: marrone va bene
     }
+
+    @Test
+    public void ilSecondarioMarroneNonVaColVerde() {
+        org.junit.Assert.assertTrue(Palette.clash(0xFF36673D, 0xFF75584A));   // il caso visto sul telefono
+        org.junit.Assert.assertFalse(Palette.clash(0xFF36673D, 0xFF506352));  // verde spento: va bene
+        org.junit.Assert.assertFalse(Palette.clash(0xFF36673D, 0xFF5E5E5E));  // grigio: va bene
+    }
 }

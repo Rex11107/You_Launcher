@@ -31,13 +31,28 @@ final class Palette {
     private final boolean system;
     private final float hue;
     private final float sat;
+    /** Il secondario del sistema è di tutt'altra tinta: si calcola qui da quello principale. */
+    private final boolean second;
 
     private Palette(Context c, boolean system, int seed) {
+        this(c, system, seed, false);
+    }
+
+    private Palette(Context c, boolean system, int seed, boolean second) {
         this.c = c;
         this.system = system;
+        this.second = second;
         float[] hsl = hsl(seed);
         hue = hsl[0];
-        sat = hsl[1];
+        sat = second ? Math.max(hsl[1], 0.45f) : hsl[1];
+    }
+
+    /**
+     * Con certi stili Android abbina al verde un secondario marrone: su barre, cerchi e cursori (superfici grandi) sembra
+     * che il tema sia marrone. Il secondario deve restare una versione spenta del principale, come nello stile di base.
+     */
+    static boolean clash(int first, int second) {
+        return hsl(first)[1] >= 0.08f && hsl(second)[1] >= 0.08f && hueGap(first, second) > 35f;
     }
 
     /**
@@ -57,7 +72,8 @@ final class Palette {
             // Android guarda quanto un colore è esteso (un fondo beige dà un tema marrone), segue l'ultimo sfondo cambiato
             // anche se è quello della schermata di blocco, e con uno sfondo animato a volte tiene i colori di prima:
             // se la sua tinta è lontana da quella che si vede sulla home, la palette si calcola qui
-            if (live == 0 || hueGap(sys.tone(A1, 40), live) < 30f) return sys;
+            if (live == 0 || hueGap(sys.tone(A1, 40), live) < 30f)
+                return clash(sys.tone(A1, 40), sys.tone(A2, 40)) ? new Palette(c, true, sys.tone(A1, 40), true) : sys;
         }
         if (live != 0) return new Palette(c, false, live);
         return new Palette(c, false, wallpaperSeed(c));
@@ -70,7 +86,7 @@ final class Palette {
 
     /** Colore della famiglia f al tono t (0..100). */
     int tone(int f, int t) {
-        if (system) {
+        if (system && !(second && f == A2)) {
             Integer v = systemTone(f, t);
             if (v != null) return v;
         }
