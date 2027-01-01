@@ -11756,9 +11756,9 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
             showSettings();
             return;
         }
-        Sheet.list(this, th, T.t("Solo l'isola, senza il riquadro di Android"), new String[]{T.t("App per app, dal telefono"), T.t("Tutte insieme, con un computer")}, -1, w -> {
-            if (w == 0) isolaTwice();
-            else isolaGrant();
+        Sheet.list(this, th, T.t("Solo l'isola, senza il riquadro di Android"), new String[]{T.t("Tutte insieme, solo dal telefono"), T.t("Tutte insieme, con un computer"), T.t("App per app, dal telefono")}, -1, w -> {
+            if (w == 2) isolaTwice();
+            else isolaGrant(w == 1);
         });
     }
 
@@ -11778,9 +11778,11 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         });
     }
 
-    private void isolaGrant() {
-        final String cmd = HeadsUp.command(this);
-        Sheet.confirm(this, th, T.t("Tutte insieme, con un computer"), T.t("Si fa una volta sola e resta anche dopo riavvii e aggiornamenti.\n\n1. Sul telefono attiva Opzioni sviluppatore e Debug USB.\n2. Collega il telefono al computer, dove serve ADB di Google.\n3. Sul computer scrivi il comando qui sotto.\n4. Spegni il Debug USB: non serve più.\n\n")
+    private void isolaGrant(boolean pc) {
+        final String cmd = (pc ? "adb shell " : "") + HeadsUp.command(this);
+        String how = pc ? T.t("1. Sul telefono attiva Opzioni sviluppatore e Debug USB.\n2. Collega il telefono al computer, dove serve ADB di Google.\n3. Sul computer scrivi il comando qui sotto.\n4. Spegni il Debug USB: non serve più.")
+                : T.t("1. Installa aShell You, gratuita e open source, da F-Droid o GitHub. Se usi già Shizuku, va bene anche con quello.\n2. Con il Wi-Fi acceso, attiva Opzioni sviluppatore e Debug wireless.\n3. In aShell You scegli il debug wireless e associa questo telefono con il codice.\n4. Incolla ed esegui il comando qui sotto.\n5. Spegni il Debug wireless: non serve più, e puoi togliere aShell You.");
+        Sheet.confirm(this, th, pc ? T.t("Tutte insieme, con un computer") : T.t("Tutte insieme, solo dal telefono"), T.t("Si fa una volta sola e resta anche dopo riavvii e aggiornamenti.") + "\n\n" + how + "\n\n"
                 + cmd + T.t("\n\nPoi torna qui e tocca di nuovo la voce. Prima di disinstallare You Launcher spegnila, altrimenti il riquadro resta spento."), T.t("Copia il comando"), () -> {
             android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("You Launcher", cmd));

@@ -14,7 +14,7 @@ import java.util.Map;
 
 /**
  * Il riquadro con cui Android annuncia le notifiche, da togliere quando le mostra già l'isola. Ci sono due strade: spegnerlo del
- * tutto, con un permesso che si concede una volta sola da un computer, oppure a mano per ogni tipo di avviso dalle impostazioni
+ * tutto, con un permesso che si concede una volta sola (dal telefono con il debug wireless, o da un computer), oppure a mano per ogni tipo di avviso dalle impostazioni
  * di Android. Con la prima si spegne solo mentre l'isola può comparire: a schermo intero o in orizzontale Android torna a mostrarlo.
  */
 final class HeadsUp {
@@ -30,7 +30,7 @@ final class HeadsUp {
     }
 
     static String command(Context c) {
-        return "adb shell pm grant " + c.getPackageName() + " " + Manifest.permission.WRITE_SECURE_SETTINGS;
+        return "pm grant " + c.getPackageName() + " " + Manifest.permission.WRITE_SECURE_SETTINGS;
     }
 
     static boolean off(Context c) {

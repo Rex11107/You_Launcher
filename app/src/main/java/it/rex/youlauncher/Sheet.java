@@ -2,6 +2,7 @@ package it.rex.youlauncher;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
@@ -241,8 +242,17 @@ final class Sheet {
     }
 
     private static Dialog message(Activity a, Theme th, String title, String message, String ok, boolean cancel, Runnable onOk) {
-        float dp = a.getResources().getDisplayMetrics().density;
         Dialog d = base(a);
+        show(d, letter(a, th, title, message, ok, cancel ? d : null, () -> {
+            d.dismiss();
+            onOk.run();
+        }), a.getResources().getDisplayMetrics().density);
+        return d;
+    }
+
+    /** Titolo, testo e pulsanti. Un testo lungo scorre, e i pulsanti restano sempre a portata. */
+    static LinearLayout letter(Context a, Theme th, String title, String message, String ok, Dialog cancel, Runnable onOk) {
+        float dp = a.getResources().getDisplayMetrics().density;
         LinearLayout box = panel(a, th, title);
         TextView msg = new TextView(a);
         msg.setText(T.t(message));
@@ -250,13 +260,11 @@ final class Sheet {
         msg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         msg.setTextColor(th.sub);
         msg.setPadding(px(dp, 14), 0, px(dp, 14), px(dp, 8));
-        box.addView(msg);
-        box.addView(buttons(a, th, dp, cancel ? d : null, ok, () -> {
-            d.dismiss();
-            onOk.run();
-        }));
-        show(d, box, dp);
-        return d;
+        ScrollView sv = new ScrollView(a);
+        sv.addView(msg);
+        box.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        box.addView(buttons(a, th, dp, cancel, ok, onOk));
+        return box;
     }
 
     /** Pannello con un testo che si aggiorna (es. avanzamento di un download). out[0] riceve il testo. */
@@ -464,7 +472,7 @@ final class Sheet {
         return false;
     }
 
-    private static LinearLayout panel(Activity a, Theme th, String title) {
+    private static LinearLayout panel(Context a, Theme th, String title) {
         title = T.t(title);
         float dp = a.getResources().getDisplayMetrics().density;
         LinearLayout box = new LinearLayout(a);
@@ -491,7 +499,7 @@ final class Sheet {
         return box;
     }
 
-    private static View buttons(Activity a, Theme th, float dp, Dialog d, String ok, Runnable onOk) {
+    private static View buttons(Context a, Theme th, float dp, Dialog d, String ok, Runnable onOk) {
         LinearLayout row = new LinearLayout(a);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.END);
@@ -505,7 +513,7 @@ final class Sheet {
         return row;
     }
 
-    private static TextView pill(Activity a, Theme th, float dp, String text, boolean primary, View.OnClickListener l) {
+    private static TextView pill(Context a, Theme th, float dp, String text, boolean primary, View.OnClickListener l) {
         TextView b = new TextView(a);
         b.setText(T.t(text));
         b.setTypeface(Fonts.medium);

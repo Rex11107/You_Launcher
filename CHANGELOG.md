@@ -2,6 +2,10 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.74
+
+- **Solo l'isola, anche senza computer**: il permesso che spegne il riquadro di Android per tutte le notifiche si può dare dal telefono, una volta sola. I passaggi e il comando sono in "Contenuto e durata".
+
 ## 1.0.73
 
 - **Solo l'isola, senza il riquadro di Android**: una voce nuova in "Contenuto e durata" per non vedere due volte la stessa notifica. Si può fare dal telefono, un tipo di avviso alla volta, oppure per tutte insieme con un comando da computer, una volta sola.
