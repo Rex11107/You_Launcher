@@ -23,7 +23,7 @@ final class Backup {
     // dati temporanei che non ha senso copiare
     private static final List<String> SKIP = Arrays.asList(
             "themeApplied", "themeUndo", "wjson", "wt", "blurWallId", "wallSeeds", "isolaBarSeen", "isolaBarSeenAcc", "isolaBarSeenFont", "askedLoc", "wcity", "layoutBeforeFit", "pagesBeforeFit",
-            "stepDay", "stepBase", "stepLast", "stepAcc", "stepToday", "pendPos", "askedNotif", "pendingWid", "pendingSc", "newsCache", "newsTime",
+            "stepDay", "stepBase", "stepLast", "stepAcc", "stepToday", "pendPos", "askedNotif", "headsOurs", "isolaOnly", "pendingWid", "pendingSc", "newsCache", "newsTime",
             "pendIcon", "customIcons", "font", "focusUntil", "focusDndSet", "onboardPage", "crashAt", "crashNew", "layoutBad", "batTest", "setPlace");
 
     // tipi attesi delle impostazioni lette come numeri o sì/no (le altre sono testi o insiemi)
@@ -272,6 +272,7 @@ final class Backup {
         }
         ed.putBoolean("dockInit", true);
         ed.commit();
+        Reminders.update(); // le scadenze sono quelle della copia
         return droppedSys;
     }
 

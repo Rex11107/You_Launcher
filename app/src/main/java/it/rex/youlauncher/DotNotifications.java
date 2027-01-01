@@ -138,6 +138,7 @@ public class DotNotifications extends NotificationListenerService {
                 for (StatusBarNotification n : l) {
                     Ranking r = new Ranking();
                     if (!rank.getRanking(n.getKey(), r) || r.getImportance() < android.app.NotificationManager.IMPORTANCE_DEFAULT || !r.matchesInterruptionFilter()) continue;
+                    if (!n.isOngoing()) HeadsUp.saw(s, n.getPackageName(), r);
                     out.add(new Object[]{n, r.getImportance()});
                 }
             }

@@ -2,6 +2,12 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.73
+
+- **Solo l'isola, senza il riquadro di Android**: una voce nuova in "Contenuto e durata" per non vedere due volte la stessa notifica. Si può fare dal telefono, un tipo di avviso alla volta, oppure per tutte insieme con un comando da computer, una volta sola.
+- Con la seconda strada il riquadro di Android torna da solo quando l'isola non può comparire: in orizzontale, a schermo intero o se la spegni.
+- Corretto: dopo il ripristino di un backup, i promemoria delle attività si preparano subito.
+
 ## 1.0.72
 
 - **Attività con scadenza**: scrivi "pane domani alle 18", "bollette entro venerdì" o "pizza tra 20 minuti" e la data si capisce da sola. Nella pagina a sinistra c'è anche un orologio su ogni riga per sceglierla.

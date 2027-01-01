@@ -38,6 +38,7 @@ Ogni permesso serve a una funzione precisa e quasi tutti si chiedono solo quando
 - **Modifica delle impostazioni di sistema** (da concedere a mano, facoltativo): solo la luminosità, dal pannello dell'isola.
 - **Notifiche sensibili**: da Android 15 serve per riconoscere i codici di verifica e proporre "Copia codice". Lo dà Android al launcher predefinito; i codici restano sul telefono.
 - **Notifiche e sveglie precise**: solo per i promemoria delle attività, anche dopo un riavvio.
+- **Impostazioni protette** (facoltativo, si concede solo da un computer): spegne il riquadro di Android per le notifiche mentre le mostra l'isola.
 - **Profili nascosti**: lo Spazio privato di Android 15, che si apre dal lucchetto nel cassetto. Le sue app non entrano in ricerca, sezioni o copie.
 - **Impronta o PIN**: app nascoste e app bloccate.
 - **Installazione e rimozione di app**: aggiornamenti dell'app e voce Disinstalla.

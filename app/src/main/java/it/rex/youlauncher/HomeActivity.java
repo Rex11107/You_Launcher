@@ -11732,7 +11732,9 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         st.section(T.t("Cosa mostrare"));
         st.row(SectionIcons.SLIDERS, T.t("Cosa mostrare"), T.t("Musica, chiamate, cuffie, ricarica e altro"), this::isolaWhat);
         isolaPick(st, Draw.BELL, T.t("Avvisi nell'isola"), "isolaNotes", 0, new String[]{T.t("Solo quelli senza il banner di Android"),
-                T.t("Tutti (con alcuni vedrai anche il banner)"), T.t("Nessuno")});
+                HeadsUp.off(this) ? T.t("Tutti") : T.t("Tutti (con alcuni vedrai anche il banner)"), T.t("Nessuno")});
+        boolean only = prefs.getBoolean(HeadsUp.PREF, false) && HeadsUp.granted(this);
+        st.row(Draw.BELL, T.t("Solo l'isola, senza il riquadro di Android"), only ? T.t("Attivo: il riquadro torna quando l'isola non può comparire") : T.t("Evita di vedere due volte la stessa notifica"), this::isolaOnly);
         isolaToggle(st, SectionIcons.STATUS, T.t("Ricarica sempre visibile"), T.t("Finché il cavo è attaccato; aperta mostra tempo, watt e temperatura"), "isolaCharge", false);
         st.section(T.t("Per quanto tempo"));
         isolaSlide(st, SectionIcons.TIMER, T.t("Durata degli avvisi"), "isolaSec", 2, 15, 5, " s", -1);
@@ -11742,6 +11744,48 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         isolaToggle(st, SectionIcons.PLAY, T.t("Musica anche nella sua app"), T.t("Mostra l'isola pure mentre guardi il lettore che sta suonando"), "isolaSelf", true);
         isolaApps(st, T.t("Non mostrare nulla di queste app"), Isola.MUTE, T.t(" app ignorate"));
         isolaApps(st, T.t("Nascondi l'isola in queste app"), Isola.SKIP, T.t(" app escluse"));
+    }
+
+    /** Togliere il riquadro di Android: tutto insieme con un permesso, oppure un tipo di avviso alla volta. */
+    private void isolaOnly() {
+        if (HeadsUp.granted(this)) {
+            boolean on = !prefs.getBoolean(HeadsUp.PREF, false);
+            prefs.edit().putBoolean(HeadsUp.PREF, on).apply();
+            Isola.sync();
+            toast(on ? T.t("Ora gli avvisi compaiono solo nell'isola") : T.t("Il riquadro di Android è tornato"));
+            showSettings();
+            return;
+        }
+        Sheet.list(this, th, T.t("Solo l'isola, senza il riquadro di Android"), new String[]{T.t("App per app, dal telefono"), T.t("Tutte insieme, con un computer")}, -1, w -> {
+            if (w == 0) isolaTwice();
+            else isolaGrant();
+        });
+    }
+
+    private void isolaTwice() {
+        final Map<String, Intent> l = HeadsUp.twice();
+        if (l.isEmpty()) {
+            Sheet.info(this, th, T.t("App per app, dal telefono"), T.t("Qui compaiono gli avvisi arrivati con il riquadro di Android. Ora non ce ne sono: torna dopo averne ricevuto uno."));
+            return;
+        }
+        final String[] names = l.keySet().toArray(new String[0]);
+        Sheet.list(this, th, T.t("Tocca un avviso e spegni \"Visualizza sullo schermo\""), names, -1, w -> {
+            try {
+                startActivity(new Intent(l.get(names[w])).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (Exception e) {
+                toast(T.t("Impossibile aprire le impostazioni"));
+            }
+        });
+    }
+
+    private void isolaGrant() {
+        final String cmd = HeadsUp.command(this);
+        Sheet.confirm(this, th, T.t("Tutte insieme, con un computer"), T.t("Si fa una volta sola e resta anche dopo riavvii e aggiornamenti.\n\n1. Sul telefono attiva Opzioni sviluppatore e Debug USB.\n2. Collega il telefono al computer, dove serve ADB di Google.\n3. Sul computer scrivi il comando qui sotto.\n4. Spegni il Debug USB: non serve più.\n\n")
+                + cmd + T.t("\n\nPoi torna qui e tocca di nuovo la voce. Prima di disinstallare You Launcher spegnila, altrimenti il riquadro resta spento."), T.t("Copia il comando"), () -> {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("You Launcher", cmd));
+            toast(T.t("Comando copiato"));
+        });
     }
 
     private void isolaGest(SettingsScreen st) {

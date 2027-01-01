@@ -163,6 +163,7 @@ final class Isola {
         if (!on) {
             ui.removeCallbacksAndMessages(null);
             remove();
+            HeadsUp.sync(s, prefs, false);
         }
         if (on == listening) return;
         listening = on;
@@ -525,13 +526,15 @@ final class Isola {
         Map<String, Long> all = new HashMap<>();
         List<IsolaItem> news = new ArrayList<>();
         int mode = prefs.getInt("isolaNotes", 0);
+        boolean alone = HeadsUp.off(s); // Android non mostra più il suo riquadro: qui si vedono tutte, anche dell'app davanti
         for (Object[] o : DotNotifications.alerts()) {
             StatusBarNotification n = (StatusBarNotification) o[0];
             all.put(n.getKey(), n.getPostTime());
             Long old = seen == null ? null : seen.get(n.getKey());
             if (seen == null || mode == 2 || old != null && (old == n.getPostTime() || (n.getNotification().flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0)) continue;
             if (System.currentTimeMillis() - n.getPostTime() > 60000) continue; // rimaste in attesa (Non disturbare): non sono appena arrivate
-            if (mode == 0 && (int) o[1] >= 4 || !Reminders.QUIET.equals(n.getNotification().getChannelId()) && (n.getPackageName().equals(inFront()) || n.getPackageName().equals(s.getPackageName()))) continue;
+            boolean banner = (int) o[1] >= 4;
+            if (mode == 0 && banner && !alone || !Reminders.QUIET.equals(n.getNotification().getChannelId()) && (n.getPackageName().equals(inFront()) && !(banner && alone) || n.getPackageName().equals(s.getPackageName()))) continue;
             if (prefs.getStringSet(MUTE, new HashSet<>()).contains(n.getPackageName())) continue;
             IsolaItem i = new IsolaItem(IsolaItem.NOTE, n.getKey());
             i.note = ShadeNote.of(s, n, false);
@@ -984,6 +987,7 @@ final class Isola {
             }
         }
         String why = stopped();
+        HeadsUp.sync(s, prefs, why == null && prefs.getInt("isolaNotes", 0) != 2 && wanted(IsolaItem.NOTE));
         boolean ok = why == null, bar = ok && asBar();
         if (bar && l.isEmpty()) l.add(home);
         StringBuilder now = new StringBuilder(ok ? "mostra" : "ferma: " + why);
