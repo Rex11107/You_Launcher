@@ -127,6 +127,11 @@ public class DotNotifications extends NotificationListenerService {
         return false;
     }
 
+    /** "Solo l'isola" spenta: torna il riquadro di Android dove l'avevamo tolto. */
+    static void bannersBack(android.content.SharedPreferences p) {
+        if (instance != null) HeadsUp.raise(instance, p);
+    }
+
     /** Notifiche che suonano o vibrano, con l'importanza data da Android (4 = mostra già il suo banner). */
     static List<Object[]> alerts() {
         List<Object[]> out = new ArrayList<>();
@@ -380,6 +385,10 @@ public class DotNotifications extends NotificationListenerService {
 
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
+        try {
+            if (sbn != null && (!sbn.isOngoing() || HeadsUp.urgent(sbn.getNotification()))) HeadsUp.arrived(this, getSharedPreferences("dot", MODE_PRIVATE), sbn);
+        } catch (RuntimeException ignored) { // gli avvisi si leggono comunque
+        }
         // un download avvisa più volte al secondo: gli avanzamenti di chi c'è già si leggono insieme, tutto il resto subito
         boolean step = false;
         if (sbn != null && sbn.isOngoing() && sbn.getNotification().extras != null && sbn.getNotification().extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0)

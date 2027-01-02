@@ -2,6 +2,12 @@
 
 Ogni versione ufficiale ha un numero progressivo (1.0.N) e si trova nelle [release](https://github.com/Rex11107/You_Launcher/releases).
 
+## 1.0.75
+
+- **Solo l'isola, senza debug né computer**: in "Contenuto e durata" scegli un dispositivo Bluetooth già associato, per esempio le cuffie, e confermi la finestra di Android. Ogni tipo di avviso mostra il riquadro un'ultima volta, poi compare solo nell'isola.
+- Suoni e tendina non cambiano, e chiamate e sveglie mantengono il loro riquadro. Spegnendo la voce tutto torna com'era: fallo prima di disinstallare You Launcher.
+- Serve Android 13 o successivo. Le altre strade, con il debug o a mano, restano.
+
 ## 1.0.74
 
 - **Solo l'isola, anche senza computer**: il permesso che spegne il riquadro di Android per tutte le notifiche si può dare dal telefono, una volta sola. I passaggi e il comando sono in "Contenuto e durata".

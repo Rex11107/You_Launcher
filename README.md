@@ -38,6 +38,7 @@ Ogni permesso serve a una funzione precisa e quasi tutti si chiedono solo quando
 - **Modifica delle impostazioni di sistema** (da concedere a mano, facoltativo): solo la luminosità, dal pannello dell'isola.
 - **Notifiche sensibili**: da Android 15 serve per riconoscere i codici di verifica e proporre "Copia codice". Lo dà Android al launcher predefinito; i codici restano sul telefono.
 - **Notifiche e sveglie precise**: solo per i promemoria delle attività, anche dopo un riavvio.
+- **Dispositivi vicini** (facoltativo): serve solo a scegliere il dispositivo Bluetooth già associato con cui Android permette di togliere il riquadro delle notifiche che mostra già l'isola. You Launcher non cerca né collega dispositivi.
 - **Impostazioni protette** (facoltativo, si concede una volta con il debug wireless o da un computer): spegne il riquadro di Android per le notifiche mentre le mostra l'isola.
 - **Profili nascosti**: lo Spazio privato di Android 15, che si apre dal lucchetto nel cassetto. Le sue app non entrano in ricerca, sezioni o copie.
 - **Impronta o PIN**: app nascoste e app bloccate.

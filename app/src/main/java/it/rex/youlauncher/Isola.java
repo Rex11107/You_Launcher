@@ -678,6 +678,11 @@ final class Isola {
 
     private int deep;
 
+    /** Come sotto, per gli avvisi di un'altra app: non se l'isola la ignora. */
+    static boolean tells(String pkg) {
+        return tells() && !now.prefs.getStringSet(MUTE, java.util.Collections.emptySet()).contains(pkg);
+    }
+
     /** L'isola è accesa e mostra le notifiche: un nostro avviso compare lì, senza anche il riquadro di Android. */
     static boolean tells() {
         Isola i = now;

@@ -50,6 +50,17 @@
         android:name="android.permission.SCHEDULE_EXACT_ALARM"
         android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Facoltativo: per scegliere il dispositivo già associato con cui Android permette di togliere i riquadri. Chiesto solo lì -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-feature
+        android:name="android.software.companion_device_setup"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.bluetooth"
+        android:required="false" />
     <!-- Facoltativo: lo può concedere solo la persona, con un comando di debug. Serve a spegnere il riquadro delle notifiche quando c'è l'isola -->
     <uses-permission
         android:name="android.permission.WRITE_SECURE_SETTINGS"

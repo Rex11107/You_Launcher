@@ -118,6 +118,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
     private static final int REQ_FILES = 16;
     private static final int REQ_POP_CONFIG = 15;
     private static final int REQ_RECONF = 17;
+    private static final int REQ_BT = 19;
+    private static final int REQ_LINK = 20;
     static final int HOST_ID = 0x0D07;
 
     private SharedPreferences prefs;
@@ -11733,8 +11735,8 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         st.row(SectionIcons.SLIDERS, T.t("Cosa mostrare"), T.t("Musica, chiamate, cuffie, ricarica e altro"), this::isolaWhat);
         isolaPick(st, Draw.BELL, T.t("Avvisi nell'isola"), "isolaNotes", 0, new String[]{T.t("Solo quelli senza il banner di Android"),
                 HeadsUp.off(this) ? T.t("Tutti") : T.t("Tutti (con alcuni vedrai anche il banner)"), T.t("Nessuno")});
-        boolean only = prefs.getBoolean(HeadsUp.PREF, false) && HeadsUp.granted(this);
-        st.row(Draw.BELL, T.t("Solo l'isola, senza il riquadro di Android"), only ? T.t("Attivo: il riquadro torna quando l'isola non può comparire") : T.t("Evita di vedere due volte la stessa notifica"), this::isolaOnly);
+        boolean debug = HeadsUp.granted(this), only = prefs.getBoolean(HeadsUp.PREF, false) && (debug || HeadsUp.linked(this));
+        st.row(Draw.BELL, T.t("Solo l'isola, senza il riquadro di Android"), only ? debug ? T.t("Attivo: il riquadro torna quando l'isola non può comparire") : T.t("Attivo: ogni avviso nuovo mostra il riquadro una volta sola") : T.t("Evita di vedere due volte la stessa notifica"), this::isolaOnly);
         isolaToggle(st, SectionIcons.STATUS, T.t("Ricarica sempre visibile"), T.t("Finché il cavo è attaccato; aperta mostra tempo, watt e temperatura"), "isolaCharge", false);
         st.section(T.t("Per quanto tempo"));
         isolaSlide(st, SectionIcons.TIMER, T.t("Durata degli avvisi"), "isolaSec", 2, 15, 5, " s", -1);
@@ -11746,26 +11748,73 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         isolaApps(st, T.t("Nascondi l'isola in queste app"), Isola.SKIP, T.t(" app escluse"));
     }
 
-    /** Togliere il riquadro di Android: tutto insieme con un permesso, oppure un tipo di avviso alla volta. */
+    /** Togliere il riquadro di Android: con un accessorio abbinato, con un permesso di debug, oppure a mano. */
     private void isolaOnly() {
-        if (HeadsUp.granted(this)) {
-            boolean on = !prefs.getBoolean(HeadsUp.PREF, false);
-            prefs.edit().putBoolean(HeadsUp.PREF, on).apply();
-            Isola.sync();
-            toast(on ? T.t("Ora gli avvisi compaiono solo nell'isola") : T.t("Il riquadro di Android è tornato"));
-            showSettings();
+        boolean debug = HeadsUp.granted(this);
+        if (debug || HeadsUp.linked(this)) {
+            isolaOnlySet(!prefs.getBoolean(HeadsUp.PREF, false), debug);
             return;
         }
-        Sheet.list(this, th, T.t("Solo l'isola, senza il riquadro di Android"), new String[]{T.t("Tutte insieme, solo dal telefono"), T.t("Tutte insieme, con un computer"), T.t("App per app, dal telefono")}, -1, w -> {
-            if (w == 2) isolaTwice();
-            else isolaGrant(w == 1);
+        List<String> names = new ArrayList<>();
+        List<Runnable> acts = new ArrayList<>();
+        if (HeadsUp.canLink()) {
+            names.add(T.t("Con un tuo dispositivo Bluetooth (consigliato)"));
+            acts.add(this::isolaLink);
+        }
+        names.add(T.t("Con il debug, solo dal telefono"));
+        acts.add(() -> isolaGrant(false));
+        names.add(T.t("Con il debug, da un computer"));
+        acts.add(() -> isolaGrant(true));
+        names.add(T.t("A mano, un avviso alla volta"));
+        acts.add(this::isolaTwice);
+        Sheet.list(this, th, T.t("Solo l'isola, senza il riquadro di Android"), names.toArray(new String[0]), -1, w -> acts.get(w).run());
+    }
+
+    private void isolaOnlySet(boolean on, boolean debug) {
+        prefs.edit().putBoolean(HeadsUp.PREF, on).apply();
+        if (!on) DotNotifications.bannersBack(prefs);
+        Isola.sync();
+        toast(!on ? T.t("Il riquadro di Android è tornato") : debug ? T.t("Ora gli avvisi compaiono solo nell'isola") : T.t("Fatto: ogni tipo di avviso mostra il riquadro un'ultima volta"));
+        showSettings();
+    }
+
+    private void isolaLink() {
+        Sheet.confirm(this, th, T.t("Con un tuo dispositivo Bluetooth"), T.t("Android lascia cambiare gli avvisi delle altre app solo a chi è abbinato a un accessorio. Scegli un dispositivo già associato al telefono, per esempio le cuffie: You Launcher non lo usa e non lo collega.\n\nOgni tipo di avviso mostra il riquadro un'ultima volta, poi compare solo nell'isola. Suoni e tendina restano uguali. Chiamate e sveglie non cambiano.\n\nIn orizzontale e a schermo intero, dove l'isola non c'è, questi avvisi si sentono ma non si vedono. Spegnendo la voce torna tutto com'era."), T.t("Scegli il dispositivo"), () -> {
+            if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED)
+                requestPermissions(new String[]{android.Manifest.permission.BLUETOOTH_CONNECT}, REQ_BT);
+            else isolaDevice();
         });
+    }
+
+    @android.annotation.SuppressLint("MissingPermission") // chiesto appena prima
+    private void isolaDevice() {
+        List<String> names = new ArrayList<>(), macs = new ArrayList<>();
+        try {
+            android.bluetooth.BluetoothManager bm = (android.bluetooth.BluetoothManager) getSystemService(BLUETOOTH_SERVICE);
+            if (bm == null || bm.getAdapter() == null || !bm.getAdapter().isEnabled()) {
+                toast(T.t("Accendi il Bluetooth e riprova"));
+                return;
+            }
+            for (android.bluetooth.BluetoothDevice d : bm.getAdapter().getBondedDevices()) {
+                names.add(d.getName() == null ? d.getAddress() : d.getName());
+                macs.add(d.getAddress());
+            }
+        } catch (RuntimeException e) {
+            toast(T.t("Serve il permesso per i dispositivi vicini"));
+            return;
+        }
+        if (names.isEmpty()) {
+            toast(T.t("Nessun dispositivo associato: collegane prima uno dalle impostazioni Bluetooth"));
+            return;
+        }
+        Sheet.list(this, th, T.t("Scegli il dispositivo"), names.toArray(new String[0]), -1, w ->
+                HeadsUp.link(this, macs.get(w), REQ_LINK, () -> isolaOnlySet(true, false), () -> toast(T.t("Abbinamento non riuscito"))));
     }
 
     private void isolaTwice() {
         final Map<String, Intent> l = HeadsUp.twice();
         if (l.isEmpty()) {
-            Sheet.info(this, th, T.t("App per app, dal telefono"), T.t("Qui compaiono gli avvisi arrivati con il riquadro di Android. Ora non ce ne sono: torna dopo averne ricevuto uno."));
+            Sheet.info(this, th, T.t("A mano, un avviso alla volta"), T.t("Qui compaiono gli avvisi arrivati con il riquadro di Android. Ora non ce ne sono: torna dopo averne ricevuto uno."));
             return;
         }
         final String[] names = l.keySet().toArray(new String[0]);
@@ -11782,7 +11831,7 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         final String cmd = (pc ? "adb shell " : "") + HeadsUp.command(this);
         String how = pc ? T.t("1. Sul telefono attiva Opzioni sviluppatore e Debug USB.\n2. Collega il telefono al computer, dove serve ADB di Google.\n3. Sul computer scrivi il comando qui sotto.\n4. Spegni il Debug USB: non serve più.")
                 : T.t("1. Installa aShell You, gratuita e open source, da F-Droid o GitHub. Se usi già Shizuku, va bene anche con quello.\n2. Con il Wi-Fi acceso, attiva Opzioni sviluppatore e Debug wireless.\n3. In aShell You scegli il debug wireless e associa questo telefono con il codice.\n4. Incolla ed esegui il comando qui sotto.\n5. Spegni il Debug wireless: non serve più, e puoi togliere aShell You.");
-        Sheet.confirm(this, th, pc ? T.t("Tutte insieme, con un computer") : T.t("Tutte insieme, solo dal telefono"), T.t("Si fa una volta sola e resta anche dopo riavvii e aggiornamenti.") + "\n\n" + how + "\n\n"
+        Sheet.confirm(this, th, pc ? T.t("Con il debug, da un computer") : T.t("Con il debug, solo dal telefono"), T.t("Si fa una volta sola e resta anche dopo riavvii e aggiornamenti.") + "\n\n" + how + "\n\n"
                 + cmd + T.t("\n\nPoi torna qui e tocca di nuovo la voce. Prima di disinstallare You Launcher spegnila, altrimenti il riquadro resta spento."), T.t("Copia il comando"), () -> {
             android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("You Launcher", cmd));
@@ -12991,6 +13040,11 @@ public class HomeActivity extends Activity implements TileGrid.Host, AppTile.Sou
         if (req == REQ_FILES) {
             if (settingsOpen) refillSettings();
             if (searchMode) grid.setQuery(search.getText().toString());
+            return;
+        }
+        if (req == REQ_BT) {
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) isolaDevice();
+            else toast(T.t("Serve il permesso per i dispositivi vicini"));
             return;
         }
         if (req == REQ_CAL || req == REQ_CONTACTS) {
